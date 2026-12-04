@@ -66,8 +66,8 @@ m.mails.length = 0;
 m.sheets.Config.grid.find(f => f[0] === 'MODO_PRUEBA')[1] = false; m.run('invalidarConfig_()');
 s = m.plain(m.run(`ejecutarEnvios_(${JSON.stringify(listas)}, {origen:'MANUAL'})`));
 t('envío real: todas las LISTAS salen', () => { assert.ok(s.ok); assert.strictEqual(s.enviados, listas.length); assert.strictEqual(s.errores, 0); });
-t('envío real: reply-to presente y SIN noReply; asunto codificado; HTML con aviso legal', () => {
-  const x = m.mails[0]; assert.ok(x.adv.replyTo && x.adv.noReply === undefined); assert.ok(/^=\?UTF-8\?B\?/.test(x.subj));
+t('envío real: sale como noReply y sin reply-to; asunto codificado; HTML con aviso legal', () => {
+  const x = m.mails[0]; assert.strictEqual(x.adv.noReply, true); assert.strictEqual(x.adv.replyTo, undefined); assert.ok(/^=\?UTF-8\?B\?/.test(x.subj));
   assert.ok(x.adv.htmlBody.includes('Secretaría de Hacienda')); assert.ok(!/PRUEBA/.test(Buffer.from(x.subj.slice(10, -2), 'base64').toString()));
 });
 c = m.plain(m.run('calcularCola_()'));

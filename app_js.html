@@ -750,7 +750,7 @@ async function abrirCuota(key) {
     const p = await api('previsualizarAviso', key);
     if (!p.ok) { dest.innerHTML = '<p>' + esc(p.error) + '</p>'; return; }
     dest.innerHTML = '<dl class="meta-correo"><dt>Asunto</dt><dd>' + esc(p.asunto) + '</dd><dt>Para</dt><dd>' + esc((p.para || []).join(', ') || 'Sin correo registrado') + '</dd>' + (p.cc ? '<dt>Con copia</dt><dd>' + esc(p.cc) + '</dd>' : '') +
-      '<dt>Responder a</dt><dd>' + esc(p.responderA) + '</dd>' + (p.pruebaDestino ? '<dt>Modo prueba</dt><dd>Llegará a ' + esc(p.pruebaDestino) + ', no al cliente.</dd>' : '') + '</dl><iframe class="marco-correo" sandbox title="Vista previa del correo"></iframe>';
+      '<dt>Responder a</dt><dd>' + (p.sinRespuesta ? 'Nadie: sale como correo de “no responder”.' : esc(p.responderA)) + '</dd>' + (p.pruebaDestino ? '<dt>Modo prueba</dt><dd>Llegará a ' + esc(p.pruebaDestino) + ', no al cliente.</dd>' : '') + '</dl><iframe class="marco-correo" sandbox title="Vista previa del correo"></iframe>';
     $('.marco-correo', dest).srcdoc = p.html;
   });
 }
@@ -1229,7 +1229,8 @@ const CONFIG_GRUPOS = [
   { t: 'Correo', n: '', p: [
     ['REMITENTE_NOMBRE', 'Nombre que ve el cliente como remitente', '', 'txt'],
     ['FIRMA_NOMBRE', 'Nombre que firma el correo', '', 'txt'],
-    ['REPLY_TO', 'Correo al que responde el cliente', 'Vacío usa el de notificaciones.', 'txt'],
+    ['ENVIO_SIN_RESPUESTA', 'Enviar como "no responder"', 'Los avisos salen de la dirección de no responder de Google Workspace y el cliente no puede contestarlos. Si lo apagas, salen de la cuenta que envía.', 'bool'],
+    ['REPLY_TO', 'Correo al que responde el cliente', 'Solo aplica con "no responder" apagado. Vacío usa el de notificaciones.', 'txt'],
     ['NOTIFICAR_A', 'Correo de notificaciones', '', 'txt'],
     ['CC_FIJO', 'Copia fija en todos los avisos', 'Varios correos separados por coma.', 'txt'],
     ['BCC_FIJO', 'Copia oculta fija', '', 'txt'],

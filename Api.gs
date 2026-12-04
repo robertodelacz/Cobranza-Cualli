@@ -391,6 +391,10 @@ function getConfigUI() {
       clave: String(r[0]).trim(), valor: r[1] === true ? 'TRUE' : r[1] === false ? 'FALSE' : String(r[1] === null || r[1] === undefined ? '' : r[1]),
       descripcion: String(r[2] || ''), sensible: /^CUENTA_/.test(String(r[0]))
     }));
+    // Parámetros nuevos que la hoja Config todavía no tiene: se muestran con su valor por omisión.
+    CONFIG_DEFAULTS.forEach(d => {
+      if (!params.some(p => p.clave === d[0])) params.push({ clave: d[0], valor: d[1] === true ? 'TRUE' : d[1] === false ? 'FALSE' : String(d[1]), descripcion: d[2], sensible: false });
+    });
     return { ok: true, params: params, inhabiles: inhabilesDelAnio_(Number(hoyKey_().slice(0, 4))).concat(inhabilesDelAnio_(Number(hoyKey_().slice(0, 4)) + 1)),
              chatConfigurado: !!webhookChat_(), triggers: triggersActivos_(), puedeConfig: puede_('config') };
   });
@@ -404,9 +408,15 @@ function setConfig(clave, valor) {
     if (VALIDADORES_CONFIG[k] && !VALIDADORES_CONFIG[k](v)) return { ok: false, error: 'Valor no válido para ' + k + '.' };
     return conCandado_(() => {
       const sh = spreadsheet_().getSheetByName(SHEETS.CONFIG);
-      const filas = sh.getRange(3, 1, sh.getLastRow() - 2, 2).getValues();
-      const i = filas.findIndex(r => String(r[0]).trim() === k);
-      if (i < 0) return { ok: false, error: 'No existe el parámetro ' + k + '.' };
+      let filas = sh.getRange(3, 1, sh.getLastRow() - 2, 2).getValues();
+      let i = filas.findIndex(r => String(r[0]).trim() === k);
+      if (i < 0) {
+        const def = CONFIG_DEFAULTS.find(d => d[0] === k);
+        if (!def) return { ok: false, error: 'No existe el parámetro ' + k + '.' };
+        sh.getRange(sh.getLastRow() + 1, 1, 1, 3).setValues([[def[0], def[1], def[2]]]);
+        filas = sh.getRange(3, 1, sh.getLastRow() - 2, 2).getValues();
+        i = filas.findIndex(r => String(r[0]).trim() === k);
+      }
       const actual = filas[i][1];
       let nuevo = v;
       if (typeof actual === 'boolean' || /^(TRUE|FALSE)$/i.test(v)) nuevo = /^(TRUE|VERDADERO|SI|SÍ|1)$/i.test(v);

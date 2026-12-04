@@ -29,6 +29,8 @@ function asuntoCodificado_(asunto) {
   return '=?UTF-8?B?' + Utilities.base64Encode(Utilities.newBlob(asunto).getBytes()) + '?=';
 }
 
+function sinRespuesta_() { return cfgBool_('ENVIO_SIN_RESPUESTA', true); }
+
 function replyTo_() {
   return cfgStr_('REPLY_TO', '') || cfgStr_('NOTIFICAR_A', '') || usuarioActual_().email;
 }
@@ -44,7 +46,7 @@ function previsualizar_(key) {
   const mail = construirCorreo_(item, { montoAnterior: reg && reg.ultimo ? reg.ultimo.total : null, esReenvio: false });
   const d = destinoReal_(item);
   return { ok: true, asunto: mail.asunto, html: mail.html, para: item.destinatarios, cc: cfgStr_('CC_FIJO', ''),
-           desde: usuarioActual_().email, responderA: replyTo_(), pruebaDestino: d.prueba ? d.to[0] : '',
+           desde: usuarioActual_().email, responderA: replyTo_(), sinRespuesta: sinRespuesta_(), pruebaDestino: d.prueba ? d.to[0] : '',
            item: item };
 }
 
@@ -106,7 +108,8 @@ function ejecutarEnvios_(keys, opts) {
       const tipo = esReenvio ? 'REENVIO' : item.accion;
       try {
         const asunto = (destino.prueba ? '[PRUEBA] ' : '') + mail.asunto;
-        const advanced = { htmlBody: mail.html, name: cfgStr_('REMITENTE_NOMBRE', 'Cobranza Cualli'), replyTo: replyTo_() };
+        const advanced = { htmlBody: mail.html, name: cfgStr_('REMITENTE_NOMBRE', 'Cobranza Cualli') };
+        if (sinRespuesta_()) advanced.noReply = true; else advanced.replyTo = replyTo_();
         if (destino.cc) advanced.cc = destino.cc;
         if (destino.bcc) advanced.bcc = destino.bcc;
         MailApp.sendEmail(destino.to.join(','), asuntoCodificado_(asunto), mail.plain, advanced);

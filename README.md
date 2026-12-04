@@ -39,4 +39,8 @@ Significa que algún archivo del proyecto de Apps Script es de una versión ante
 - El envío es manual con selección; el envío automático existe (`ENVIO_AUTOMATICO`) pero está apagado.
 
 ## Pruebas incluidas (carpeta `pruebas/` (necesitan `maestro.json`, un volcado del libro, que no se versiona))
-124 pruebas de Node contra los datos reales del libro (calendario, motor, flujo de envío, ajustes, Chat, roles, cartera, ficha de cliente y hoja de trabajo/traza del cálculo) y una prueba de interfaz con Playwright (56 verificaciones: dos cargas separadas y reporte en tarjeta equivocada, enviar, cinta, hoja de trabajo con sus totales, cartera, historial, ajustes, móvil). No se despliegan en Apps Script.
+131 pruebas de Node contra los datos reales del libro (calendario, motor, flujo de envío, ajustes, Chat, roles, cartera, ficha de cliente y hoja de trabajo/traza del cálculo) y una prueba de interfaz con Playwright (56 verificaciones: dos cargas separadas y reporte en tarjeta equivocada, enviar, cinta, hoja de trabajo con sus totales, cartera, historial, ajustes, móvil). No se despliegan en Apps Script.
+
+## Desde qué dirección salen los correos
+
+Apps Script envía siempre con la cuenta que ejecuta el código (la que implementó la aplicación web o la que instaló los disparadores); no admite elegir otro remitente con `MailApp`. Por eso, por omisión los avisos salen como **"no responder"** (`ENVIO_SIN_RESPUESTA` = TRUE, Configuración → Correo): el cliente ve el nombre de `REMITENTE_NOMBRE` y no puede contestar. Solo funciona en cuentas de Google Workspace. Si se apaga, salen de la cuenta que envía y las respuestas van a `REPLY_TO`. El parámetro aparece en Configuración aunque la hoja Config aún no tenga la fila: al cambiarlo se crea solo.
