@@ -43,18 +43,27 @@ t('sin días elegidos vuelve la regla anterior (cada día)', () => {
   dias(''); hoy('2026-12-08'); const e = J(m.run('estadoTanda_()')); assert.strictEqual(e.modo, 'uniforme'); assert.strictEqual(e.inicioTanda, true); assert.deepStrictEqual(e.calendario, []);
   dias('1,4');
 });
-t('vigencia: el reporte del lunes vale lun-mié y vence el jueves', () => {
-  dias('1,4'); corte('2026-12-07');
-  const f = d => { hoy(d); return J(m.run('calcularFrescura_(leerCorteMeta_(spreadsheet_().getSheetByName(SHEETS.CACHE_REP1)), leerCorteMeta_(spreadsheet_().getSheetByName(SHEETS.CACHE_REP9)), hoyKey_(), 1)')); };
-  assert.ok(f('2026-12-07').rep1.ok && f('2026-12-09').rep1.ok && f('2026-12-09').rep9.ok);
-  assert.ok(!f('2026-12-10').rep1.ok && !f('2026-12-10').rep9.ok);
+const FR = (c1, c9, h, cub) => J(m.run(`calcularFrescura_({fechaKey:${JSON.stringify(c1)}}, {fechaKey:${JSON.stringify(c9)}}, ${JSON.stringify(h)}, 1, ${JSON.stringify(cub)})`));
+t('Rep9: solo vale el mismo día (por omisión), aunque el Rep1 siga vigente', () => {
+  dias('1,4');
+  assert.ok(FR('2026-12-07', '2026-12-08', '2026-12-08', '2026-12-16').rep9.ok);
+  assert.ok(!FR('2026-12-07', '2026-12-07', '2026-12-08', '2026-12-16').rep9.ok);
+  assert.ok(FR('2026-12-07', '2026-12-07', '2026-12-08', '2026-12-16').rep1.ok);
 });
-t('vigencia: la descarga del jueves vale jue y vie (el lunes toca otra)', () => {
-  corte('2026-12-10'); hoy('2026-12-11');
-  const fr = J(m.run('calcularFrescura_(leerCorteMeta_(spreadsheet_().getSheetByName(SHEETS.CACHE_REP1)), leerCorteMeta_(spreadsheet_().getSheetByName(SHEETS.CACHE_REP9)), hoyKey_(), 1)'));
-  assert.ok(fr.rep1.ok); assert.strictEqual(fr.rep1.max, 1); hoy('2026-12-14');
-  const fr2 = J(m.run('calcularFrescura_(leerCorteMeta_(spreadsheet_().getSheetByName(SHEETS.CACHE_REP1)), leerCorteMeta_(spreadsheet_().getSheetByName(SHEETS.CACHE_REP9)), hoyKey_(), 1)'));
-  assert.ok(!fr2.rep1.ok);
+t('Rep1: vale hasta donde llegue lo cargado; el del lunes (hasta el 16) cubre lun-mié y vence el jueves', () => {
+  const f = d => FR('2026-12-07', d, d, '2026-12-16').rep1;
+  assert.ok(f('2026-12-07').ok && f('2026-12-08').ok && f('2026-12-09').ok); assert.ok(!f('2026-12-10').ok);
+  assert.strictEqual(f('2026-12-07').hasta, '2026-12-09');
+});
+t('Rep1: si bajas más rango (todo diciembre) vale más días, sin importar los días de la semana', () => {
+  const f = d => FR('2026-12-07', d, d, '2026-12-31').rep1;
+  assert.ok(f('2026-12-17').ok && f('2026-12-23').ok); assert.ok(!f('2026-12-24').ok); // el 24 ya necesita pagos del 4-ene (1-ene inhábil)
+});
+t('Rep1: sin nada cargado no vale; el tope MAX_EDAD_REP1 (si se llena) también aplica', () => {
+  assert.ok(!FR(null, '2026-12-08', '2026-12-08', null).rep1.ok);
+  m.run("cfg_().MAX_EDAD_REP1_DIAS_HABILES = '1'");
+  assert.ok(!FR('2026-12-07', '2026-12-09', '2026-12-09', '2026-12-31').rep1.ok);
+  m.run("cfg_().MAX_EDAD_REP1_DIAS_HABILES = ''");
 });
 
 // ── Propiedad: con cualquier combinación de días, todo aviso de todo día de envío cae dentro de la ventana que se descargó ──
@@ -74,14 +83,14 @@ t('propiedad: 31 combinaciones de días × nov-2026 a feb-2027, el aviso 1 y el 
         [['a1', a1], ['a2', a2]].forEach(([n, p]) => {
           comprobados++;
           if (p < v.pagoDesde || p > v.pagoHasta) fallos.push(set.join(',') + ' envío ' + s + ' ' + n + ' paga ' + p + ' fuera de ' + v.pagoDesde + '..' + v.pagoHasta);
-          // en fechas nominales: la fecha de vencimiento (o el fin de semana previo) que paga p debe estar en el filtro
           for (let nom = p; ; nom = addDays_(nom, -1)) { if (nom < v.nominalDesde || nom > v.nominalHasta) { fallos.push(set.join(',') + ' envío ' + s + ' nominal ' + nom + ' fuera del filtro'); break; } if (esHabil_(addDays_(nom, -1))) break; }
         });
-        const c1 = { fechaKey: f }, fr = calcularFrescura_(c1, c1, s, 1);
-        if (!fr.rep1.ok || !fr.rep9.ok) fallos.push(set.join(',') + ' envío ' + s + ' con reportes de ' + f + ' marcado vencido');
+        // si el Rep1 se baja con el rango recomendado, y el Rep9 del día, ambos valen ese día
+        const fr = calcularFrescura_({ fechaKey: f }, { fechaKey: s }, s, 1, v.nominalHasta);
+        if (!fr.rep1.ok || !fr.rep9.ok) fallos.push(set.join(',') + ' envío ' + s + ' con Rep1 de ' + f + ' marcado vencido');
       }
-      // el día de la siguiente descarga, el reporte anterior ya no vale
-      for (let i = 1; i < cargas.length; i++) { const fr = calcularFrescura_({ fechaKey: cargas[i-1] }, { fechaKey: cargas[i-1] }, cargas[i], 1); if (fr.rep1.ok) fallos.push(set.join(',') + ' el reporte de ' + cargas[i-1] + ' sigue vigente el día de la descarga ' + cargas[i]); }
+      // el día de la siguiente descarga, el Rep1 recomendado de la anterior ya no alcanza
+      for (let i = 1; i < cargas.length; i++) { const fr = calcularFrescura_({ fechaKey: cargas[i-1] }, { fechaKey: cargas[i] }, cargas[i], 1, ventanaDescarga_(cargas[i-1]).nominalHasta); if (fr.rep1.ok) fallos.push(set.join(',') + ' el Rep1 de ' + cargas[i-1] + ' sigue vigente el día de la descarga ' + cargas[i]); }
     }
     return { fallos: fallos.slice(0, 8), n: fallos.length, comprobados: comprobados };
   })()`);
@@ -93,36 +102,53 @@ t('propiedad: 31 combinaciones de días × nov-2026 a feb-2027, el aviso 1 y el 
 // ── Recordatorios ──
 m.run(`guardarWebhookChat('https://chat.googleapis.com/v1/spaces/AAA/messages?key=k&token=t')`);
 m.run("cfg_().NOTIFICAR_A = 'mesa@cualli.mx'");
+m.run("var __CUBRE = null; maxFechaRep1_ = function () { return __CUBRE; };");
+const cubre = k => m.run(`__CUBRE = ${JSON.stringify(k)}`);
 const ultimoChat = () => JSON.parse(m.fetches.slice(-1)[0].o.payload).text;
-t('víspera: miércoles 9-dic avisa que el jueves toca, con el rango exacto, por Chat y correo', () => {
-  dias('1,4'); hoy('2026-12-09'); corte('2026-12-07'); const nf = m.fetches.length, nm = m.mails.length;
-  m.run('avisoVisperaDescarga()');
-  assert.strictEqual(m.fetches.length, nf + 1); assert.strictEqual(m.mails.length, nm + 1);
+const nuevos = f => { const n = m.fetches.length; f(); return m.fetches.length - n; };
+t('mañana con todo vencido (lunes 7): pide Rep1 con su rango y Rep9 de hoy', () => {
+  dias('1,4'); hoy('2026-12-07'); corte('2026-12-04'); cubre(null);
+  assert.strictEqual(nuevos(() => m.run('recordatorioDescarga()')), 1);
+  const p = ultimoChat(); console.log('   ' + p.split('\n').join('\n    '));
+  assert.ok(p.includes('Hoy toca descargar los reportes') && p.includes('08/12/2026') && p.includes('16/12/2026') && p.includes('Rep9'));
+  assert.ok(m.mails.slice(-1)[0].to === 'mesa@cualli.mx');
+});
+t('martes con Rep1 vigente: solo recuerda el Rep9 de hoy; si ya lo cargaste, calla', () => {
+  hoy('2026-12-08'); cubre('2026-12-16'); m.sheets.Cache_Rep1.grid[1][1] = "'2026-12-07 09:00:00"; m.sheets.Cache_Rep9.grid[1][1] = "'2026-12-07 09:00:00";
+  assert.strictEqual(nuevos(() => m.run('recordatorioDescarga()')), 1);
+  assert.ok(ultimoChat().includes('Hoy baja el Rep9') && !ultimoChat().includes('*Rep1*'));
+  m.sheets.Cache_Rep9.grid[1][1] = "'2026-12-08 09:00:00";
+  assert.strictEqual(nuevos(() => { m.run('recordatorioDescarga()'); m.run('escalarDescarga()'); }), 0);
+});
+t('escalación: Rep9 sin cargar a las 9 insiste, y dice que no sale ningún aviso', () => {
+  m.sheets.Cache_Rep9.grid[1][1] = "'2026-12-07 09:00:00";
+  assert.strictEqual(nuevos(() => m.run('escalarDescarga()')), 1); assert.ok(ultimoChat().includes('Rep9 con corte de hoy') && !ultimoChat().includes('vencimientos del'));
+});
+t('víspera: miércoles 9 avisa que el jueves el Rep1 ya no cubre; trae rango, fin de semana y por qué', () => {
+  hoy('2026-12-09'); cubre('2026-12-16'); const nm = m.mails.length;
+  assert.strictEqual(nuevos(() => m.run('avisoVisperaDescarga()')), 1); assert.strictEqual(m.mails.length, nm + 1);
   const p = ultimoChat(); console.log('   ' + p.split('\n').join('\n    '));
   assert.ok(p.includes('Mañana toca') && p.includes('11/12/2026') && p.includes('18/12/2026') && p.includes('sáb 12-dic') && p.includes('lun 14-dic'));
-  assert.ok(m.mails.slice(-1)[0].to === 'mesa@cualli.mx' && m.mails.slice(-1)[0].subj.includes('Mañana toca'));
 });
-t('víspera: el viernes avisa del lunes y el martes no avisa nada', () => {
-  hoy('2026-12-11'); let n = m.fetches.length; m.run('avisoVisperaDescarga()'); assert.strictEqual(m.fetches.length, n + 1);
-  assert.ok(ultimoChat().includes('El lunes toca') && ultimoChat().includes('lun 14-dic'));
-  hoy('2026-12-08'); n = m.fetches.length; m.run('avisoVisperaDescarga()'); assert.strictEqual(m.fetches.length, n);
+t('víspera: si bajaste más rango (todo diciembre) no avisa; el viernes avisa del lunes si no alcanza', () => {
+  hoy('2026-12-09'); cubre('2026-12-31'); assert.strictEqual(nuevos(() => m.run('avisoVisperaDescarga()')), 0);
+  hoy('2026-12-11'); cubre('2026-12-16'); assert.strictEqual(nuevos(() => m.run('avisoVisperaDescarga()')), 1); assert.ok(ultimoChat().includes('El lunes toca'));
 });
-t('mañana de descarga: avisa; si ya se cargó todo hoy, no insiste', () => {
-  hoy('2026-12-10'); corte('2026-12-07'); let n = m.fetches.length; m.run('recordatorioDescarga()'); assert.strictEqual(m.fetches.length, n + 1);
-  assert.ok(ultimoChat().includes('Hoy toca descargar') && ultimoChat().includes('11/12/2026'));
-  corte('2026-12-10'); n = m.fetches.length; m.run('recordatorioDescarga()'); assert.strictEqual(m.fetches.length, n);
+t('día de descarga del Rep1 (jueves 10) sin cargar: recuerda y escala', () => {
+  hoy('2026-12-10'); cubre('2026-12-16'); m.sheets.Cache_Rep9.grid[1][1] = "'2026-12-10 09:00:00";
+  assert.strictEqual(nuevos(() => m.run('recordatorioDescarga()')), 1); assert.ok(ultimoChat().includes('Hoy toca descargar el Rep1') && ultimoChat().includes('11/12/2026'));
+  assert.strictEqual(nuevos(() => m.run('escalarDescarga()')), 1); assert.ok(ultimoChat().includes('Rep1') && !ultimoChat().includes('Rep9 con corte'));
 });
-t('escalación: el día de la descarga sin cargar insiste; ya cargado, calla', () => {
-  corte('2026-12-07'); let n = m.fetches.length; m.run('escalarDescarga()'); assert.strictEqual(m.fetches.length, n + 1); assert.ok(ultimoChat().includes('Falta cargar'));
-  corte('2026-12-10'); n = m.fetches.length; m.run('escalarDescarga()'); assert.strictEqual(m.fetches.length, n);
+t('atraso: el viernes 11 (no era día de descarga) con el Rep1 vencido avisa que no sale ningún aviso', () => {
+  hoy('2026-12-11'); cubre('2026-12-16'); m.sheets.Cache_Rep9.grid[1][1] = "'2026-12-11 09:00:00";
+  assert.strictEqual(nuevos(() => m.run('recordatorioDescarga()')), 1); const p = ultimoChat(); assert.ok(p.includes('Atraso') && p.includes('12/12/2026'), p);
 });
-t('atraso: se pasó la descarga del jueves y el viernes avisa que hoy no sale nada, con el rango para retomar', () => {
-  hoy('2026-12-11'); corte('2026-12-07'); let n = m.fetches.length; m.run('recordatorioDescarga()'); assert.strictEqual(m.fetches.length, n + 1);
-  const p = ultimoChat(); assert.ok(p.includes('Atraso') && p.includes('no sale ningún aviso') && p.includes('12/12/2026'), p);
-  n = m.fetches.length; m.run('escalarDescarga()'); assert.strictEqual(m.fetches.length, n + 1); assert.ok(ultimoChat().includes('Siguen sin cargarse'));
+t('Rep1 cargado de todo el mes: el jueves 10 solo falta el Rep9 (no insiste con el Rep1)', () => {
+  hoy('2026-12-10'); cubre('2026-12-31'); m.sheets.Cache_Rep9.grid[1][1] = "'2026-12-09 09:00:00";
+  assert.strictEqual(nuevos(() => m.run('recordatorioDescarga()')), 1); assert.ok(ultimoChat().includes('Hoy baja el Rep9') && !ultimoChat().includes('*Rep1*'));
 });
-t('un día sin descarga y con reportes vigentes: ningún mensaje', () => {
-  hoy('2026-12-08'); corte('2026-12-07'); const n = m.fetches.length; m.run('recordatorioDescarga()'); m.run('escalarDescarga()'); assert.strictEqual(m.fetches.length, n);
+t('fin de semana y feriado: no hay recordatorios', () => {
+  hoy('2026-12-12'); cubre(null); assert.strictEqual(nuevos(() => { m.run('recordatorioDescarga()'); m.run('escalarDescarga()'); m.run('avisoVisperaDescarga()'); }), 0);
 });
 t('instalar triggers incluye la víspera con su hora', () => {
   const r = J(m.run('instalarTriggers()')); assert.ok(r.triggers.some(x => x === 'avisoVisperaDescarga ~16:05'), r.triggers.join());

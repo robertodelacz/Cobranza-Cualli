@@ -27,12 +27,12 @@ const SHEETS = {
 
 // Parámetros nuevos de la v2. inicializarV2() los agrega a Config SOLO si no existen.
 const CONFIG_DEFAULTS = [
-  ['DIAS_DESCARGA', '1,4', 'Días de la semana en que se descargan el Rep1 y el Rep9 (1 = lunes … 5 = viernes), separados por coma. Ej.: 1,4 = lunes y jueves. Si el día es inhábil, pasa al siguiente hábil. Vacío = usar TANDA_DIAS_HABILES.'],
+  ['DIAS_DESCARGA', '1', 'Días de la semana en que descargas el Rep1 (1 = lunes … 5 = viernes), separados por coma. Ej.: 1 = cada lunes; 1,4 = lunes y jueves. El Rep9 se baja cada día hábil con corte de hoy. Si el día es inhábil, pasa al siguiente hábil. Vacío = usar TANDA_DIAS_HABILES.'],
   ['TANDA_DIAS_HABILES', 1, 'Solo si DIAS_DESCARGA está vacío: cada cuántos días hábiles se descarga un Rep1 nuevo (1 = todos los días hábiles).'],
   ['TANDA_ANCHOR_FECHA', '', 'Fecha aaaa-mm-dd de un día hábil en que se descargó el Rep1. Solo aplica si el Rep1 se descarga cada más de un día hábil.'],
   ['BASE_MORATORIOS', 'NOMINAL', 'Hasta qué fecha se proyectan los moratorios: NOMINAL (fecha del Rep1) o EFECTIVA (día hábil de pago).'],
   ['MAX_EDAD_REP9_DIAS_HABILES', 0, 'Antigüedad máxima del Rep9 para poder enviar, en días hábiles (0 = debe ser de hoy).'],
-  ['MAX_EDAD_REP1_DIAS_HABILES', '', 'Antigüedad máxima del Rep1 en días hábiles. Vacío = días entre descargas - 1.'],
+  ['MAX_EDAD_REP1_DIAS_HABILES', '', 'Antigüedad máxima del Rep1 en días hábiles. Con DIAS_DESCARGA vacío = días entre descargas - 1; con días elegidos, vacío = sin tope (el Rep1 vale hasta donde llegue lo cargado).'],
   ['ENVIO_AUTOMATICO', false, 'TRUE = un trigger envía solo las cuotas LISTAS a HORA_ENVIO_AUTOMATICO. FALSE = solo se envía desde la plataforma.'],
   ['HORA_RECORDATORIO', 8, 'Hora (0-23) del recordatorio por Chat para descargar reportes.'],
   ['HORA_VISPERA_DESCARGA', 16, 'Hora (0-23) del aviso del día anterior: "mañana toca descargar".'],

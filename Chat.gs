@@ -88,24 +88,34 @@ function notificarEquipo_(asunto, lineas, conMencion) {
   return res;
 }
 
-/** Qué falta hoy: descarga del día, atraso de una descarga anterior, o nada. */
+/**
+ * Qué falta hoy.
+ *  Con días de descarga elegidos: el Rep9 se baja cada día hábil (corte de hoy) y el
+ *  Rep1 solo cuando lo cargado ya no cubre los avisos de hoy (obligatorio) .
+ *  Sin días elegidos: la regla anterior (Rep1 cada L días, Rep9 según MAX_EDAD_REP9).
+ */
 function situacionDescarga_() {
   const ss = spreadsheet_();
   const sh1 = ss.getSheetByName(SHEETS.CACHE_REP1), sh9 = ss.getSheetByName(SHEETS.CACHE_REP9);
   const c1 = sh1 && sh1.getLastRow() >= 5 ? leerCorteMeta_(sh1) : { fechaKey: null }, c9 = sh9 && sh9.getLastRow() >= 5 ? leerCorteMeta_(sh9) : { fechaKey: null };
-  const t = estadoTanda_({ rep1: c1, rep9: c9 });
-  const fr = calcularFrescura_(c1, c9, t.hoy, t.longitud);
-  const rep9Diario = t.modo === 'semana' || cfgNum_('MAX_EDAD_REP9_DIAS_HABILES', 0) === 0;
+  const cubre = maxFechaRep1_(sh1);
+  const t = estadoTanda_({ rep1: Object.assign({}, c1, { cubreHasta: cubre }), rep9: c9 });
+  const fr = calcularFrescura_(c1, c9, t.hoy, t.longitud, cubre);
+  const semana = t.modo === 'semana';
   const faltan = [];
-  if (t.esHabil && t.inicioTanda) {
+  if (semana) {
+    if (t.esHabil && !fr.rep1.ok) faltan.push('Rep1');
+    if (t.esHabil && !fr.rep9.ok) faltan.push('Rep9');
+  } else if (t.esHabil && t.inicioTanda) {
     if (!(c1.fechaKey && c1.fechaKey >= t.hoy)) faltan.push('Rep1');
-    if (rep9Diario && !(c9.fechaKey && c9.fechaKey >= t.hoy)) faltan.push('Rep9');
+    if (cfgNum_('MAX_EDAD_REP9_DIAS_HABILES', 0) === 0 && !(c9.fechaKey && c9.fechaKey >= t.hoy)) faltan.push('Rep9');
   }
   const vencidos = [];
   if (!fr.rep1.ok) vencidos.push('Rep1');
   if (!fr.rep9.ok) vencidos.push('Rep9');
+  // atraso: no era día de descarga y ya hay un reporte vencido (sin calendario por días solo cuenta un día sin descarga)
   const atraso = t.esHabil && !t.inicioTanda && vencidos.length > 0;
-  return { t: t, c1: c1, c9: c9, fr: fr, faltan: faltan, vencidos: vencidos, atraso: atraso };
+  return { t: t, c1: c1, c9: c9, fr: fr, cubre: cubre, semana: semana, faltan: faltan, vencidos: vencidos, atraso: atraso };
 }
 
 /** Dos líneas que explican hasta cuándo cubre una descarga y cuándo toca la siguiente. */
@@ -113,30 +123,58 @@ function lineasCobertura_(k, v) {
   const fin = sumarHabiles_(k, v.longitud - 1);
   const out = [fin === k ? '• Esta descarga cubre el envío del *' + fechaChat_(k) + '*.' : '• Esta descarga cubre los envíos del *' + fechaChat_(k) + '* al *' + fechaChat_(fin) + '*.'];
   const dows = diasDescarga_();
-  if (dows) out.push('• La siguiente descarga toca el *' + fechaChat_(siguienteDescarga_(k, dows)) + '*.');
+  if (dows) out.push('• Si bajas más rango, cubre más días: el Rep1 vale hasta donde llegue lo que cargues.');
   return out;
 }
 
-/** Víspera: si el siguiente día hábil toca descargar, se avisa hoy. */
+/** ¿Mañana (siguiente día hábil) ya no estará cubierto por el Rep1? */
+function rep1FaltaManana_(sig) {
+  const dows = diasDescarga_();
+  if (!dows) return tocaDescargar_(sig);
+  const sh1 = spreadsheet_().getSheetByName(SHEETS.CACHE_REP1);
+  const ult = ultimoEnvioCubierto_(maxFechaRep1_(sh1));
+  return !ult || sig > ult;
+}
+
+/** Víspera: si el siguiente día hábil hay que cargar el Rep1, se avisa hoy. */
 function avisoVisperaDescarga() {
   const hoy = hoyKey_();
   if (!esHabil_(hoy)) return;
   const sig = siguienteHabil_(addDays_(hoy, 1));
-  if (!tocaDescargar_(sig)) return;
+  if (!rep1FaltaManana_(sig)) return;
   const v = ventanaDescarga_(sig);
   const cuando = sig === addDays_(hoy, 1) ? 'Mañana' : 'El ' + nombreDia_(sig);
-  const lineas = ['Descárgalos ' + (cuando === 'Mañana' ? 'mañana' : 'el ' + nombreDia_(sig)) + ' a primera hora (' + fechaChat_(sig) + '):'].concat(lineasRango_(v, sig));
-  lineas.push('• Los reportes que tienes ahora valen hasta hoy: si no cargas los nuevos, ' + (cuando === 'Mañana' ? 'mañana' : 'ese día') + ' no sale ningún aviso.');
+  const dia = cuando === 'Mañana' ? 'mañana' : 'el ' + nombreDia_(sig);
+  const lineas = ['Descárgalos ' + dia + ' a primera hora (' + fechaChat_(sig) + '):'].concat(lineasRango_(v, sig));
+  lineas.push('• Lo que tienes cargado llega hasta hoy: si no cargas el Rep1 nuevo, ' + dia + ' no sale ningún aviso.');
   lineas.push('• Los vencimientos de ese día ya no van en el filtro: sus avisos salieron con la descarga anterior.');
   lineas.push.apply(lineas, lineasCobertura_(sig, v));
   const nota = notaInhabiles_(v); if (nota) lineas.push('• ' + nota);
   notificarEquipo_(cuando + ' toca descargar los reportes de cobranza', lineas, false);
 }
 
-/** Mañana: hoy toca descargar, o se pasó una descarga. */
+/** Mañana: qué hay que bajar hoy. */
 function recordatorioDescarga() {
   const s = situacionDescarga_(), t = s.t;
   if (!t.esHabil) return;
+  if (s.semana) {
+    const rep1 = s.faltan.indexOf('Rep1') >= 0, rep9 = s.faltan.indexOf('Rep9') >= 0;
+    if (!rep1 && !rep9) return;
+    const v = t.ventana, lineas = [];
+    let titulo;
+    if (rep1) {
+      lineas.push('• *Rep1*: filtra Fecha Vencimiento del *' + fechaDMA_(v.nominalDesde) + '* al *' + fechaDMA_(v.nominalHasta) + '* (' + fechaChat_(v.nominalDesde) + ' a ' + fechaChat_(v.nominalHasta) + ').');
+      lineas.push.apply(lineas, lineasCobertura_(t.hoy, v));
+      lineas.push('• Los vencimientos de hoy ya no van en el filtro: sus avisos salieron con la descarga anterior.');
+      const nota = notaInhabiles_(v); if (nota) lineas.push('• ' + nota);
+    }
+    if (rep9) lineas.push('• *Rep9*: con corte de hoy (' + fechaChat_(t.hoy) + '), todas las líneas, en pesos y en dólares.');
+    if (rep1 && rep9) titulo = t.inicioTanda ? 'Hoy toca descargar los reportes de cobranza' : 'Atraso: el Rep1 ya no cubre los avisos de hoy';
+    else if (rep1) titulo = t.inicioTanda ? 'Hoy toca descargar el Rep1' : 'Atraso: el Rep1 ya no cubre los avisos de hoy';
+    else titulo = 'Hoy baja el Rep9 con corte de hoy';
+    notificarEquipo_(titulo, lineas, true);
+    return;
+  }
   if (t.inicioTanda) {
     if (!s.faltan.length) return;                         // ya se cargó todo
     const v = t.ventana;
@@ -148,7 +186,7 @@ function recordatorioDescarga() {
     const lineas = ['Los reportes ' + s.vencidos.join(' y ') + ' ya no están al día, así que hoy no sale ningún aviso. Cárgalos hoy para retomar:'].concat(lineasRango_(v, t.hoy), lineasCobertura_(t.hoy, v));
     const nota = notaInhabiles_(v); if (nota) lineas.push('• ' + nota);
     notificarEquipo_('Atraso: faltó la descarga de reportes', lineas, true);
-  } else if (t.modo !== 'semana' && cfgNum_('MAX_EDAD_REP9_DIAS_HABILES', 0) === 0) {
+  } else if (cfgNum_('MAX_EDAD_REP9_DIAS_HABILES', 0) === 0) {
     notificarEquipo_('Hoy no toca descargar el Rep1, pero falta el Rep9', ['• *Rep9* con corte de hoy (' + fechaChat_(t.hoy) + ').'], true);
   }
 }
@@ -157,6 +195,13 @@ function recordatorioDescarga() {
 function escalarDescarga() {
   const s = situacionDescarga_(), t = s.t;
   if (!t.esHabil) return;
+  if (s.semana) {
+    if (!s.faltan.length) return;
+    const v = t.ventana;
+    const detalle = s.faltan.map(x => x === 'Rep1' ? 'Rep1 (vencimientos del ' + fechaDMA_(v.nominalDesde) + ' al ' + fechaDMA_(v.nominalHasta) + ')' : 'Rep9 con corte de hoy');
+    notificarEquipo_('Faltan reportes: hoy no sale ningún aviso hasta cargarlos', detalle.map(x => '• ' + x), true);
+    return;
+  }
   if (s.faltan.length) {
     const v = t.ventana;
     const detalle = s.faltan.map(x => x === 'Rep1' ? 'Rep1 (vencimientos del ' + fechaDMA_(v.nominalDesde) + ' al ' + fechaDMA_(v.nominalHasta) + ')' : 'Rep9 con corte de hoy');

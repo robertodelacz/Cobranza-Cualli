@@ -34,6 +34,9 @@ function longitudTanda_() {
 //  6 = sábado; solo valen 1 a 5). Si el día cae inhábil, la descarga pasa al
 //  siguiente día hábil. Cada descarga cubre los envíos hasta el día hábil
 //  anterior a la siguiente descarga. Vacío = la regla anterior (cada L días).
+//  Los días elegidos son solo del Rep1. El Rep9 se baja cada día hábil con corte
+//  de hoy (MAX_EDAD_REP9_DIAS_HABILES = 0). El Rep1 vale hasta donde llegue lo
+//  cargado: si bajas más de lo recomendado, vale más días.
 
 const DIAS_NOMBRE_ = { lun: 1, lunes: 1, mar: 2, martes: 2, mie: 3, 'mié': 3, miercoles: 3, 'miércoles': 3, jue: 4, jueves: 4, vie: 5, viernes: 5 };
 
@@ -72,6 +75,24 @@ function siguienteDescarga_(d, dows) {
   return diasDeDescargaEntre_(addDays_(d, 1), addDays_(d, 28), dows)[0];
 }
 
+/** Fecha de vencimiento más lejana que trae el Rep1 cargado (hasta dónde llega lo cargado), o null. */
+function maxFechaRep1_(sh) {
+  if (!sh || sh.getLastRow() < 5) return null;
+  let max = null;
+  sh.getRange(5, 1, sh.getLastRow() - 4, 1).getValues().forEach(r => { const k = fechaKeyDeHoja_(r[0]); if (k && (!max || k > max)) max = k; });
+  return max;
+}
+
+/**
+ * Último día de envío que cubre un Rep1 que llega hasta fechaMax: el día cuyo primer
+ * aviso (el de más anticipación) corresponde al último pago que ya viene completo.
+ */
+function ultimoEnvioCubierto_(fechaMax) {
+  if (!fechaMax) return null;
+  const dias = diasAviso_();
+  return restarHabiles_(anteriorHabil_(fechaMax), Math.max(dias.a1, dias.a2));
+}
+
 /** Días hábiles que cubre una descarga hecha en d0 (hasta la siguiente descarga). */
 function longitudDesde_(d0) {
   const dows = diasDescarga_();
@@ -101,10 +122,10 @@ function calendarioDescargas_(desde, n, cortes) {
   const dows = diasDescarga_();
   if (!dows) return [];
   const lista = diasDeDescargaEntre_(desde, addDays_(desde, 120), dows).slice(0, n);
-  const c1 = cortes && cortes.rep1 && cortes.rep1.fechaKey, c9 = cortes && cortes.rep9 && cortes.rep9.fechaKey;
+  const ult = ultimoEnvioCubierto_(cortes && cortes.rep1 && cortes.rep1.cubreHasta);
   return lista.map(f => {
     const L = longitudDesde_(f), v = ventanaDescarga_(f), sig = siguienteDescarga_(f, dows);
-    const hecha = !!(c1 && c9 && c1 >= f && c1 < sig && c9 >= f && c9 < sig);
+    const hecha = !!(ult && ult >= sumarHabiles_(f, L - 1));     // lo cargado ya llega hasta donde cubre esta descarga
     let inh = false;
     for (let k = v.nominalDesde; k <= v.nominalHasta && !inh; k = addDays_(k, 1)) if (!esHabil_(k)) inh = true;
     return { fecha: f, dow: dow_(f), longitud: L, incluyeInhabiles: inh, ventana: v, enviosDesde: f, enviosHasta: sumarHabiles_(f, L - 1), siguiente: sig, hecha: hecha };
@@ -183,6 +204,7 @@ function estadoTanda_(cortes) {
     sinAncla: !dows && L > 1 && (!anchor || !esHabil_(anchor)),
     ventana: vent,
     calendario: calendario,
+    coberturaRep1: cortes && cortes.rep1 && cortes.rep1.cubreHasta ? ultimoEnvioCubierto_(cortes.rep1.cubreHasta) : null,
     proxima: proxima ? Object.assign({ habilesFaltan: habilesEntre_(hoy, proxima.fecha) }, proxima) : null,
     dias: dias,
     linea: lineaDeTiempo_(hoy, d0, vent, dias.a1, dias.a2)

@@ -21,25 +21,41 @@
  */
 
 /**
- * Antigüedad de cada corte contra el límite (en días hábiles).
- * Con calendario por días de la semana (DIAS_DESCARGA), un reporte vale hasta el
- * día hábil anterior a la siguiente descarga después de su corte; MAX_EDAD_* no
- * se usa. Sin calendario, se usan MAX_EDAD_* (o L - 1 para el Rep1).
+ * Vigencia de cada reporte.
+ *  · Rep9 (saldos): MAX_EDAD_REP9_DIAS_HABILES (0 = debe ser de hoy).
+ *  · Rep1 con días de descarga elegidos (DIAS_DESCARGA): vale mientras lo cargado
+ *    llegue hasta las fechas que necesitan los avisos de hoy (cubreHasta = fecha de
+ *    vencimiento más lejana del Rep1). No importa cuántos días atrás lo bajaste, y
+ *    si bajaste más rango, vale más tiempo. MAX_EDAD_REP1 (si lo llenas) es un tope extra.
+ *  · Sin días elegidos (regla anterior): MAX_EDAD_REP1 o L - 1.
+ * hasta = último día de envío que cubre el reporte (null = se renueva a diario).
  */
-function calcularFrescura_(c1, c9, hoy, L) {
+function calcularFrescura_(c1, c9, hoy, L, cubreHasta) {
   const dows = diasDescarga_();
-  const lim = (c, porDefecto) => {
-    if (dows && c && c.fechaKey) return Math.max(0, habilesEntre_(c.fechaKey, siguienteDescarga_(c.fechaKey, dows)) - 1);
-    return porDefecto;
-  };
-  const max1 = lim(c1, Math.round(cfgNum_('MAX_EDAD_REP1_DIAS_HABILES', L - 1)));
-  const max9 = lim(c9, Math.round(cfgNum_('MAX_EDAD_REP9_DIAS_HABILES', 0)));
+  const max9 = Math.round(cfgNum_('MAX_EDAD_REP9_DIAS_HABILES', 0));
   const edad1 = c1 && c1.fechaKey ? Math.max(0, habilesEntre_(c1.fechaKey, hoy)) : 999;
   const edad9 = c9 && c9.fechaKey ? Math.max(0, habilesEntre_(c9.fechaKey, hoy)) : 999;
-  return {
-    rep1: { corte: c1, edad: edad1, max: max1, ok: edad1 <= max1 },
-    rep9: { corte: c9, edad: edad9, max: max9, ok: edad9 <= max9 }
+  const hoyH = esHabil_(hoy) ? hoy : siguienteHabil_(hoy);
+  const r9 = { corte: c9, edad: edad9, max: max9, ok: edad9 <= max9, hasta: dows ? null : undefined };
+  if (!dows) {
+    const max1 = Math.round(cfgNum_('MAX_EDAD_REP1_DIAS_HABILES', L - 1));
+    return { rep1: { corte: c1, edad: edad1, max: max1, ok: edad1 <= max1 }, rep9: r9 };
+  }
+  const ult = ultimoEnvioCubierto_(cubreHasta);
+  const tope = cfgStr_('MAX_EDAD_REP1_DIAS_HABILES', '');
+  const max1 = tope === '' ? null : Math.round(Number(tope));
+  const ok1 = !!(c1 && c1.fechaKey && ult && hoyH <= ult && (max1 === null || isNaN(max1) || edad1 <= max1));
+  return { rep1: { corte: c1, edad: edad1, max: max1, ok: ok1, hasta: ult, cubreHasta: cubreHasta || null }, rep9: r9 };
+}
+
+function vigenciaReportes_(frescura) {
+  const f = x => {
+    if (x.hasta !== undefined) return x.hasta;            // calendario por días: lo da el reporte mismo
+    return (x.corte && x.corte.fechaKey) ? sumarHabiles_(x.corte.fechaKey, x.max) : null;
   };
+  const v1 = f(frescura.rep1), v9 = f(frescura.rep9);
+  if (!v1 || !v9) return v1 || v9 || null;
+  return v1 < v9 ? v1 : v9;
 }
 
 /**
@@ -70,13 +86,6 @@ function calendarioAvisos_(pago, dh, reg, dias, hoy, vigenciaHasta) {
 }
 
 /** Último día hábil en que los reportes cargados todavía permiten enviar. */
-function vigenciaReportes_(frescura) {
-  const f = x => (x.corte && x.corte.fechaKey) ? sumarHabiles_(x.corte.fechaKey, x.max) : null;
-  const v1 = f(frescura.rep1), v9 = f(frescura.rep9);
-  if (!v1 || !v9) return v1 || v9 || null;
-  return v1 < v9 ? v1 : v9;
-}
-
 function calcularCola_() {
   const hoy = hoyKey_();
   const ss = spreadsheet_();
@@ -89,7 +98,7 @@ function calcularCola_() {
   const dias = diasAviso_();
   const L = longitudTanda_();
   const c1 = leerCorteMeta_(sh1), c9 = leerCorteMeta_(sh9);
-  const frescura = calcularFrescura_(c1, c9, hoy, L);
+  const frescura = calcularFrescura_(c1, c9, hoy, L, maxFechaRep1_(sh1));
   const max1 = frescura.rep1.max, max9 = frescura.rep9.max;
   const vigenciaHasta = vigenciaReportes_(frescura);
 
@@ -216,7 +225,9 @@ function calcularCola_() {
     const destinatarios = contacto ? parsearDestinatarios_(contacto.correo) : [];
     if (!contacto || !destinatarios.length) bloqueos.push({ codigo: 'SIN_CORREO', texto: 'No hay un correo válido en el catálogo.' });
     if (!contacto || !contacto.stp) bloqueos.push({ codigo: 'SIN_STP', texto: 'No hay cuenta STP en el catálogo.' });
-    if (!frescura.rep1.ok) bloqueos.push({ codigo: 'REP1_VENCIDO', texto: 'El Rep1 es de ' + (c1.fechaKey || 'fecha desconocida') + ' (máximo ' + max1 + ' día(s) hábil(es) de antigüedad).' });
+    if (!frescura.rep1.ok) bloqueos.push({ codigo: 'REP1_VENCIDO', texto: frescura.rep1.hasta !== undefined
+      ? 'El Rep1 cargado llega hasta el ' + (frescura.rep1.cubreHasta || 'fecha desconocida') + ' y ya no cubre los avisos de hoy.'
+      : 'El Rep1 es de ' + (c1.fechaKey || 'fecha desconocida') + ' (máximo ' + max1 + ' día(s) hábil(es) de antigüedad).' });
     if (!frescura.rep9.ok) bloqueos.push({ codigo: 'REP9_VENCIDO', texto: 'El Rep9 es de ' + (c9.fechaKey || 'fecha desconocida') + ' (máximo ' + max9 + ' día(s) hábil(es) de antigüedad).' });
     if (x9 && moneda9 && moneda9 !== moneda1) bloqueos.push({ codigo: 'MONEDA_DISTINTA', texto: 'El Rep1 trae ' + moneda1 + ' y el Rep9 ' + moneda9 + '.' });
     if (ajustePendiente) bloqueos.push({ codigo: 'AJUSTE_PENDIENTE', texto: 'Hay un ajuste de saldo esperando aprobación.' });

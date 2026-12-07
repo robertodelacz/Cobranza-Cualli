@@ -69,8 +69,10 @@ function getEstadoInicial() {
     let triggers = [];
     try { triggers = triggersActivos_(); } catch (e) {}
     const cortes = { rep1: sh1 ? leerCorteMeta_(sh1) : { cargado: false }, rep9: sh9 ? leerCorteMeta_(sh9) : { cargado: false } };
-    const fr = calcularFrescura_(cortes.rep1, cortes.rep9, hoyKey_(), longitudTanda_());
+    const cubre = maxFechaRep1_(sh1);
+    const fr = calcularFrescura_(cortes.rep1, cortes.rep9, hoyKey_(), longitudTanda_(), cubre);
     ['rep1', 'rep9'].forEach(k => { if (cortes[k].cargado) { cortes[k].edad = fr[k].edad; cortes[k].max = fr[k].max; cortes[k].ok = fr[k].ok; } });
+    if (cortes.rep1.cargado) { cortes.rep1.cubreHasta = cubre; cortes.rep1.cubreEnviosHasta = fr.rep1.hasta === undefined ? null : fr.rep1.hasta; }
     return {
       ok: true, version: VERSION,
       usuario: u, permisos: Object.keys(PERMISOS).filter(p => puede_(p)),

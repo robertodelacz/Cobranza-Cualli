@@ -27,7 +27,7 @@ Nueve secciones en el menú lateral (cada una con su descripción corta; en Inic
 Significa que algún archivo del proyecto de Apps Script es de una versión anterior (por ejemplo, el `Email.gs` de la v1 define `construirCorreoAviso`, no `construirCorreo_`). La plataforma lo detecta y muestra un aviso rojo arriba con el nombre del archivo; también puedes ejecutar **`verificarInstalacion`** en el editor. Solución: copiar el `.gs` completo del repositorio, guardar y publicar una nueva versión de la aplicación web.
 
 ## Supuestos que conviene confirmar
-- **Cadencia de descarga**: se elige en Configuración los días de la semana en que se bajan el Rep1 y el Rep9 (`DIAS_DESCARGA`, por omisión `1,4` = lunes y jueves). Si dejas el parámetro vacío se usa la regla anterior (`TANDA_DIAS_HABILES`, cada N días hábiles). Ver la sección "Calendario de descargas y recordatorios".
+- **Cadencia de descarga**: se eligen en Configuración los días de la semana en que se baja el Rep1 (el Rep9 es diario) (`DIAS_DESCARGA`, por omisión `1` = lunes). Si dejas el parámetro vacío se usa la regla anterior (`TANDA_DIAS_HABILES`, cada N días hábiles). Ver la sección "Calendario de descargas y recordatorios".
 - **Moratorios**: se proyectan con fecha nominal (como el motor v1): capital vencido × tasa contrato × 2 ÷ 360 × días desde el corte del Rep9 al vencimiento. Parámetro `BASE_MORATORIOS` (NOMINAL / EFECTIVA). Validar con Finanzas.
 - **Antigüedad de reportes**: con días de descarga elegidos, un reporte vale hasta el día hábil anterior a la siguiente descarga; después, la cuota se bloquea hasta cargar los nuevos. Sin días elegidos se usan `MAX_EDAD_REP1/REP9_DIAS_HABILES`.
 - **Inhábiles**: 2026 = calendario CNBV verificado. 2027–2028 se calculan por regla; validar cuando la CNBV publique el suyo (se puede corregir en Configuración).
@@ -39,16 +39,19 @@ Significa que algún archivo del proyecto de Apps Script es de una versión ante
 - El envío es manual con selección; el envío automático existe (`ENVIO_AUTOMATICO`) pero está apagado.
 
 ## Pruebas incluidas (carpeta `pruebas/` (necesitan `maestro.json`, un volcado del libro, que no se versiona))
-149 pruebas de Node contra los datos reales del libro (calendario, motor, flujo de envío, ajustes, Chat, roles, cartera, ficha de cliente y hoja de trabajo/traza del cálculo) y una prueba de interfaz con Playwright (56 verificaciones: dos cargas separadas y reporte en tarjeta equivocada, enviar, cinta, hoja de trabajo con sus totales, cartera, historial, ajustes, móvil). No se despliegan en Apps Script.
+154 pruebas de Node contra los datos reales del libro (calendario, motor, flujo de envío, ajustes, Chat, roles, cartera, ficha de cliente y hoja de trabajo/traza del cálculo) y una prueba de interfaz con Playwright (56 verificaciones: dos cargas separadas y reporte en tarjeta equivocada, enviar, cinta, hoja de trabajo con sus totales, cartera, historial, ajustes, móvil). No se despliegan en Apps Script.
 
 ## Calendario de descargas y recordatorios
-**Idea:** eliges los días de la semana en que bajas los dos reportes (por ejemplo lunes y jueves). Cada descarga cubre los avisos de todos los días hábiles hasta la siguiente descarga, así que no tienes que cargar a diario.
+**Idea:** el saldo (Rep9) cambia cuando un cliente paga o pide dinero, y la cuota (Rep1) no. Por eso:
 
-- **Qué rango del Rep1 filtrar**: lo calcula la plataforma. Con avisos a 5 y 1 día hábil, una descarga hecha el día D que cubre L días hábiles necesita los pagos de D+1 hábil a D+(L−1)+5 hábiles. Los sábados, domingos y feriados que caen dentro del rango van en el filtro, porque ese vencimiento se paga y se avisa el siguiente día hábil. Los vencimientos del propio día D ya no van: sus avisos salieron con la descarga anterior.
-- **Vigencia**: el reporte de una descarga vale hasta el día hábil anterior a la siguiente. Ese día la plataforma bloquea los avisos hasta que cargues reportes nuevos.
-- **Feriados**: si un día de descarga es inhábil, se corre al siguiente día hábil (y no se duplica si ya era descarga).
-- **Pantalla**: en Inicio aparece el *Calendario de descargas* (próximas 5, con el rango exacto y los avisos que cubre cada una) y arriba la fecha de la próxima. Los días se cambian en Configuración con botones Lun a Vie.
-- **Recordatorios** (Chat y correo a `NOTIFICAR_A`, con el rango exacto): la **víspera** (~16:00, `HORA_VISPERA_DESCARGA`) "mañana toca descargar"; la **mañana** de la descarga (~8:00, `HORA_RECORDATORIO`); **escalación** (~9:00, `HORA_ESCALACION`) si sigue sin cargarse; y **atraso** si se pasó una descarga y los reportes ya vencieron. Si ya cargaste todo, no insisten. Se instalan con *Instalar o reinstalar* en Configuración (o `instalarTriggers`).
+- **Rep9: cada día hábil, con corte de hoy.** Es lo que da el saldo correcto al aviso. Si no es de hoy, los avisos se bloquean (`MAX_EDAD_REP9_DIAS_HABILES`, 0 = del mismo día).
+- **Rep1: se baja los días de la semana que elijas** (`DIAS_DESCARGA`, por omisión `1` = cada lunes; `1,4` = lunes y jueves). El Rep1 **vale hasta donde llegue lo que cargues**: si bajas todo el mes, vale todo el mes, sin importar qué día lo bajaste. Los días elegidos solo definen el rango recomendado y cuándo se recuerda.
+- **Qué rango del Rep1 filtrar** (mínimo recomendado): con avisos a 5 y 1 día hábil, una descarga hecha el día D que cubre L días hábiles necesita los pagos de D+1 a D+(L−1)+5 días hábiles. Los sábados, domingos y feriados dentro del rango van en el filtro (se pagan el siguiente día hábil). Los vencimientos del propio día D ya no van: sus avisos salieron con la descarga anterior.
+- **Hasta qué día cubre un Rep1**: el envío de un día necesita cargados los pagos de 5 días hábiles después. La plataforma lo calcula con la fecha de vencimiento más lejana del Rep1 cargado y lo muestra en la tarjeta del Rep1. `MAX_EDAD_REP1_DIAS_HABILES` (opcional) pone un tope de antigüedad adicional.
+- **Feriados**: si un día de descarga es inhábil, se corre al siguiente día hábil.
+- **Pantalla**: en Inicio aparece el *Calendario de descargas* (próximas 5, con el rango exacto de cada una) y arriba la fecha de la próxima. Los días se cambian en Configuración con botones Lun a Vie.
+- **Recordatorios** (Chat y correo a `NOTIFICAR_A`): cada mañana (~8:00) si falta el Rep9 de hoy; la **víspera** (~16:00, `HORA_VISPERA_DESCARGA`) del día en que el Rep1 deja de cubrir, con el rango exacto; ese día a las 8:00 y, si sigue sin cargarse, a las 9:00; y **atraso** si se pasó el día. Si ya cargaste todo, no insisten. Si bajaste más rango, la víspera no se manda hasta que lo cargado se acabe. Se instalan con *Instalar o reinstalar* en Configuración (o `instalarTriggers`).
+- **Supuesto**: la cuota del Rep1 no cambia entre descargas (solo el saldo). Si un cliente paga por adelantado una cuota futura, esa cuota sigue en el Rep1 viejo; para eso está *Pagos y ajustes*.
 - **Archivos a reemplazar en Apps Script**: `Tandas.gs`, `Motor.gs`, `Chat.gs`, `Config.gs`, `Api.gs`, `app_js.html` y `styles.html`. Después, *Implementar → Nueva versión* y reinstalar los recordatorios (aparece uno nuevo).
 
 ## Desde qué dirección salen los correos
