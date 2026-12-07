@@ -42,6 +42,8 @@ function build(opts) {
   Sheet.prototype.insertSheet = null;
   Sheet.prototype.setRowHeight = Sheet.prototype.setColumnWidth = Sheet.prototype.setFrozenRows = function () {};
   Object.keys(data).forEach(n => sheets[n] = new Sheet(n, data[n]));
+  // Las pruebas viejas asumen la regla uniforme (cada L días): DIAS_DESCARGA vacío salvo que se pida otra cosa.
+  if (sheets.Config) { sheets.Config.grid.push(['DIAS_DESCARGA', opts.dias === undefined ? '' : opts.dias, '']); }
 
   const ss = {
     getSheetByName: n => sheets[n] || null,

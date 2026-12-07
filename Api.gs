@@ -74,7 +74,7 @@ function getEstadoInicial() {
     return {
       ok: true, version: VERSION,
       usuario: u, permisos: Object.keys(PERMISOS).filter(p => puede_(p)),
-      tanda: estadoTanda_(),
+      tanda: estadoTanda_(cortes),
       cortes: cortes,
       chatConfigurado: !!webhookChat_(), triggers: triggers,
       modoPrueba: cfgBool_('MODO_PRUEBA', false), fechaSimulada: fechaSimulada_(),
@@ -371,6 +371,8 @@ function guardarContacto(linea, cliente, correos, stp) {
 // ─── CONFIGURACIÓN ─────────────────────────────────────────────────────────
 
 const VALIDADORES_CONFIG = {
+  DIAS_DESCARGA: v => v === '' || (v.split(/[,;\s]+/).filter(Boolean).every(x => /^[1-5]$/.test(x)) && v.split(/[,;\s]+/).filter(Boolean).length > 0),
+  HORA_VISPERA_DESCARGA: v => /^\d+$/.test(v) && Number(v) <= 23,
   TANDA_DIAS_HABILES: v => /^\d+$/.test(v) && Number(v) >= 1 && Number(v) <= 10,
   BASE_MORATORIOS: v => ['NOMINAL', 'EFECTIVA'].indexOf(String(v).toUpperCase()) >= 0,
   HORA_RECORDATORIO: v => /^\d+$/.test(v) && Number(v) <= 23,

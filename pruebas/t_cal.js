@@ -49,6 +49,7 @@ t('estadoTanda_ con __HOY__', () => {
   ctx.__HOY__ = '2026-10-09';
   // cfg_ necesita hoja: se prueba con config vacía
   ctx.SpreadsheetApp = { openById: () => ({ getSheetByName: () => null, getSpreadsheetTimeZone: () => 'America/Mexico_City' }) };
+  run("cfg_(); _cfg.DIAS_DESCARGA = ''");
   const e = run('estadoTanda_()');
   assert.strictEqual(e.inicioTanda, true); assert.strictEqual(e.ventana.nominalDesde, '2026-10-10');
   const marcas = e.linea.filter(x => x.aviso1 || x.aviso2).map(x => x.fecha + (x.aviso1 ? ':a1' : ':a2'));

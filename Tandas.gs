@@ -29,6 +29,88 @@ function longitudTanda_() {
   return Math.max(1, Math.round(cfgNum_('TANDA_DIAS_HABILES', 1)));
 }
 
+// ─── Calendario de descargas por día de la semana ──────────────────────────
+//  DIAS_DESCARGA = "1,4" → se descarga cada lunes y cada jueves (0 = domingo …
+//  6 = sábado; solo valen 1 a 5). Si el día cae inhábil, la descarga pasa al
+//  siguiente día hábil. Cada descarga cubre los envíos hasta el día hábil
+//  anterior a la siguiente descarga. Vacío = la regla anterior (cada L días).
+
+const DIAS_NOMBRE_ = { lun: 1, lunes: 1, mar: 2, martes: 2, mie: 3, 'mié': 3, miercoles: 3, 'miércoles': 3, jue: 4, jueves: 4, vie: 5, viernes: 5 };
+
+/** Días de la semana (1-5) en que se descarga, o null si no hay calendario por días. */
+function diasDescarga_() {
+  const txt = cfgStr_('DIAS_DESCARGA', '').toLowerCase();
+  if (!txt) return null;
+  const set = {};
+  txt.split(/[,;\s]+/).forEach(x => {
+    if (!x) return;
+    const n = DIAS_NOMBRE_[x] !== undefined ? DIAS_NOMBRE_[x] : Number(x);
+    if (Math.floor(n) === n && n >= 1 && n <= 5) set[n] = true;
+  });
+  const a = Object.keys(set).map(Number).sort((p, q) => p - q);
+  return a.length ? a : null;
+}
+
+/** Días de descarga (hábiles, sin repetir) entre desde y hasta, ambos incluidos. */
+function diasDeDescargaEntre_(desde, hasta, dows) {
+  const out = [], vistos = {};
+  // se arranca una semana antes: un feriado corre la descarga al siguiente día hábil
+  for (let k = addDays_(desde, -7); k <= hasta; k = addDays_(k, 1)) {
+    if (dows.indexOf(dow_(k)) < 0) continue;
+    const d = esHabil_(k) ? k : siguienteHabil_(k);
+    if (d >= desde && d <= hasta && !vistos[d]) { vistos[d] = true; out.push(d); }
+  }
+  return out.sort();
+}
+
+function esDiaDescarga_(k, dows) {
+  return esHabil_(k) && diasDeDescargaEntre_(k, k, dows).length > 0;
+}
+
+/** Primera descarga estrictamente posterior a la fecha d. */
+function siguienteDescarga_(d, dows) {
+  return diasDeDescargaEntre_(addDays_(d, 1), addDays_(d, 28), dows)[0];
+}
+
+/** Días hábiles que cubre una descarga hecha en d0 (hasta la siguiente descarga). */
+function longitudDesde_(d0) {
+  const dows = diasDescarga_();
+  if (!dows) return longitudTanda_();
+  return Math.max(1, habilesEntre_(d0, siguienteDescarga_(d0, dows)));
+}
+
+/** ¿El día k toca descargar? (con calendario por días o con la regla de L días). */
+function tocaDescargar_(k) {
+  if (!esHabil_(k)) return false;
+  const dows = diasDescarga_();
+  if (dows) return esDiaDescarga_(k, dows);
+  return esInicioTanda_(k, longitudTanda_(), cfgStr_('TANDA_ANCHOR_FECHA', ''));
+}
+
+/** Ventana de una descarga hecha en la fecha k. */
+function ventanaDescarga_(k) {
+  const dias = diasAviso_();
+  return ventanaTanda_(k, longitudDesde_(k), dias.a1, dias.a2);
+}
+
+/**
+ * Las próximas descargas (desde la fecha dada), con el rango del Rep1 y los
+ * envíos que cubre cada una. cortes (opcional) marca las ya hechas.
+ */
+function calendarioDescargas_(desde, n, cortes) {
+  const dows = diasDescarga_();
+  if (!dows) return [];
+  const lista = diasDeDescargaEntre_(desde, addDays_(desde, 120), dows).slice(0, n);
+  const c1 = cortes && cortes.rep1 && cortes.rep1.fechaKey, c9 = cortes && cortes.rep9 && cortes.rep9.fechaKey;
+  return lista.map(f => {
+    const L = longitudDesde_(f), v = ventanaDescarga_(f), sig = siguienteDescarga_(f, dows);
+    const hecha = !!(c1 && c9 && c1 >= f && c1 < sig && c9 >= f && c9 < sig);
+    let inh = false;
+    for (let k = v.nominalDesde; k <= v.nominalHasta && !inh; k = addDays_(k, 1)) if (!esHabil_(k)) inh = true;
+    return { fecha: f, dow: dow_(f), longitud: L, incluyeInhabiles: inh, ventana: v, enviosDesde: f, enviosHasta: sumarHabiles_(f, L - 1), siguiente: sig, hecha: hecha };
+  });
+}
+
 /** Día hábil que se toma como D0: hoy si es hábil, si no el siguiente. */
 function diaBaseTanda_(hoy) { return esHabil_(hoy) ? hoy : siguienteHabil_(hoy); }
 
@@ -78,23 +160,30 @@ function lineaDeTiempo_(hoy, d0, vent, a1, a2) {
   return out;
 }
 
-/** Estado completo de la tanda de hoy (lo consume el front). */
-function estadoTanda_() {
+/** Estado completo de la descarga de hoy (lo consume el front). cortes (opcional): marca las descargas hechas. */
+function estadoTanda_(cortes) {
   const hoy = hoyKey_();
-  const L = longitudTanda_();
   const dias = diasAviso_();
   const d0 = diaBaseTanda_(hoy);
+  const dows = diasDescarga_();
+  const L = longitudDesde_(d0);
   const anchor = cfgStr_('TANDA_ANCHOR_FECHA', '');
   const vent = ventanaTanda_(d0, L, dias.a1, dias.a2);
+  const calendario = calendarioDescargas_(d0, 6, cortes);
+  const proxima = calendario.find(c => c.fecha > hoy) || null;
   return {
     hoy: hoy,
     esHabil: esHabil_(hoy),
     motivoInhabil: motivoInhabil_(hoy),
     d0: d0,
     longitud: L,
-    inicioTanda: esHabil_(hoy) && esInicioTanda_(d0, L, anchor),
-    sinAncla: L > 1 && (!anchor || !esHabil_(anchor)),
+    modo: dows ? 'semana' : 'uniforme',
+    diasDescarga: dows || [],
+    inicioTanda: tocaDescargar_(hoy),
+    sinAncla: !dows && L > 1 && (!anchor || !esHabil_(anchor)),
     ventana: vent,
+    calendario: calendario,
+    proxima: proxima ? Object.assign({ habilesFaltan: habilesEntre_(hoy, proxima.fecha) }, proxima) : null,
     dias: dias,
     linea: lineaDeTiempo_(hoy, d0, vent, dias.a1, dias.a2)
   };

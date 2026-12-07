@@ -536,4 +536,13 @@ button.rec:hover { border-color: var(--g600); }
 .centro { text-align: center; }
 .tabla.hoja tbody tr.resaltada td, .tabla.hoja tbody tr.resaltada td.s0 { background: var(--amarillo-suave); }
 .fechas-chips .dentro { background: var(--amarillo-suave); }
+
+.dias-chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.dia-chip { min-width: 52px; padding: 8px 12px; border-radius: 999px; border: 1.5px solid var(--g200); background: #fff; color: var(--g600); font: inherit; font-weight: 600; cursor: pointer; }
+.dia-chip[aria-pressed="true"] { background: var(--amarillo); border-color: var(--amarillo); color: var(--g900); }
+.dia-chip:focus-visible { outline: 2px solid var(--g900); outline-offset: 2px; }
+.dia-chip:disabled { opacity: .55; cursor: default; }
+.brief .sub.proxima { margin-top: 6px; font-weight: 500; color: var(--g800); }
+.descargas tr.fila-hoy td { background: var(--amarillo-suave); }
+.sub-nota { display: block; margin-top: 2px; color: var(--g500); font-size: 12.5px; }
 </style>

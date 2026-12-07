@@ -94,7 +94,11 @@ t('sin webhook, el Chat falla con mensaje claro', () => assert.strictEqual(m.pla
 m.run(`guardarWebhookChat('https://chat.googleapis.com/v1/spaces/AAA/messages?key=k&token=t')`);
 t('webhook sólo acepta chat.googleapis.com', () => assert.strictEqual(m.plain(m.run(`guardarWebhookChat('https://evil.example.com/x')`)).ok, false));
 t('recordatorio: rango de Rep1 exacto en el mensaje', () => {
+  const orig = m.sheets.Cache_Rep1.grid[1][1];
+  let n = m.fetches.length; m.run('recordatorioDescarga()'); assert.strictEqual(m.fetches.length, n, 'si ya se cargó todo hoy, no insiste');
+  m.sheets.Cache_Rep1.grid[1][1] = "'2026-08-25 11:00:00";
   m.run('recordatorioDescarga()'); const p = JSON.parse(m.fetches.slice(-1)[0].o.payload).text;
+  m.sheets.Cache_Rep1.grid[1][1] = orig;
   assert.ok(p.includes('27/08/2026') && p.includes('02/09/2026') && p.includes('<users/all>')); console.log('   ' + p.split('\n').join('\n    '));
 });
 t('escalación: callada si los reportes de hoy ya están; avisa si falta el Rep1', () => {
@@ -102,6 +106,6 @@ t('escalación: callada si los reportes de hoy ya están; avisa si falta el Rep1
   m.sheets.Cache_Rep1.grid[1][1] = "'2026-08-25 11:00:00"; m.run('escalarDescarga()'); assert.strictEqual(m.fetches.length, n + 1);
   assert.ok(JSON.parse(m.fetches.slice(-1)[0].o.payload).text.includes('Rep1'));
 });
-t('instalar triggers crea recordatorio y escalación (y no envío automático si está apagado)', () => { const r = m.plain(m.run('instalarTriggers()')); assert.strictEqual(r.triggers.length, 2); });
+t('instalar triggers crea víspera, recordatorio y escalación (y no envío automático si está apagado)', () => { const r = m.plain(m.run('instalarTriggers()')); assert.strictEqual(r.triggers.length, 3); assert.ok(r.triggers.some(x => x.startsWith('avisoVisperaDescarga'))); });
 t('fin de semana: no hay recordatorio', () => { const n = m.fetches.length; m.ctx.__HOY__ = '2026-08-29'; m.run('recordatorioDescarga()'); assert.strictEqual(m.fetches.length, n); });
 console.log('\n' + ok + ' pruebas OK');

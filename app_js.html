@@ -140,7 +140,7 @@ function pintarCtx() {
   const e = S.estado; if (!e) return;
   const t = e.tanda;
   $('#ctx-fecha').textContent = dLargaAnio(t.hoy);
-  $('#ctx-tanda').textContent = t.esHabil ? 'El Rep1 de hoy cubre vencimientos del ' + dma(t.ventana.nominalDesde) + ' al ' + dma(t.ventana.nominalHasta) : 'Hoy es ' + t.motivoInhabil.toLowerCase() + ': no sale ningún aviso';
+  $('#ctx-tanda').textContent = t.esHabil && t.modo === 'semana' && !t.inicioTanda && t.proxima ? 'Próxima descarga de reportes: ' + dCorta(t.proxima.fecha) : t.esHabil ? 'El Rep1 de hoy cubre vencimientos del ' + dma(t.ventana.nominalDesde) + ' al ' + dma(t.ventana.nominalHasta) : 'Hoy es ' + t.motivoInhabil.toLowerCase() + ': no sale ningún aviso';
   $('#ctx-reportes').innerHTML = ['rep1', 'rep9'].map(tp => {
     const c = e.cortes[tp], st = estadoReporte(tp);
     const txt = st === 'falta' ? 'sin cargar' : (st === 'vencido' ? 'vencido, ' : '') + cuandoTxt(c.fechaHora);
@@ -252,6 +252,28 @@ function reglaHTML(t) {
     '<p class="nota" style="margin-top:6px">Un pago que cae en día inhábil se avisa y se cobra el siguiente día hábil.</p>';
 }
 
+function proximaTxt(t) {
+  if (!t.proxima) return '';
+  const n = t.proxima.habilesFaltan;
+  return 'Próxima descarga de reportes: ' + dLarga(t.proxima.fecha) + (n === 1 ? ' (mañana)' : ' (en ' + n + ' días hábiles)') + '.';
+}
+
+function descargasHTML(t) {
+  if (t.modo !== 'semana' || !t.calendario.length) return '';
+  const dias = t.diasDescarga.map(n => DOW_L[n]).join(' y ').replace(/, ([^,]*)$/, ' y $1');
+  const filas = t.calendario.slice(0, 5).map(c => {
+    const v = c.ventana, hoy = c.fecha === t.hoy;
+    const est = c.hecha ? '<span class="chip suave">' + ico('ok') + 'Cargada</span>' : hoy ? '<span class="chip amarillo">Toca hoy</span>' : '<span class="chip">' + (c.fecha === t.proxima.fecha ? 'Siguiente' : 'Después') + '</span>';
+    return '<tr' + (hoy ? ' class="fila-hoy"' : '') + '><td><div class="quien"><b>' + dLarga(c.fecha) + '</b><small>' + (hoy ? 'hoy' : 'descarga') + '</small></div></td>' +
+      '<td>Rep1: vencimientos del <b>' + dma(v.nominalDesde) + '</b> al <b>' + dma(v.nominalHasta) + '</b>' + '' + '</td>' +
+      '<td class="oculta-m">' + (c.enviosDesde === c.enviosHasta ? 'solo el ' + dCorta(c.enviosDesde) : 'del ' + dCorta(c.enviosDesde) + ' al ' + dCorta(c.enviosHasta)) + '</td><td class="der">' + est + '</td></tr>';
+  }).join('');
+  return '<div class="panel descargas"><div class="panel-cab"><div><h3>Calendario de descargas</h3><p>Bajas el Rep1 y el Rep9 el ' + esc(dias) + '. Cada descarga cubre los avisos hasta la siguiente; el Rep9 siempre con corte del día de la descarga.</p></div>' +
+    (can('config') ? '<button class="btn chico" data-ir="config">Cambiar días</button>' : '') + '</div>' +
+    '<div class="tabla-wrap" style="border:0;border-radius:0"><table class="tabla"><thead><tr><th>Descarga</th><th>Qué filtras en el Rep1</th><th class="oculta-m">Avisos que cubre</th><th class="der">Estado</th></tr></thead><tbody>' + filas + '</tbody></table></div>' +
+    '<div class="panel-cuerpo nota">Los sábados, domingos y feriados que caen dentro del rango sí van en el filtro: se pagan el siguiente día hábil. Los vencimientos del día de la descarga ya no van: sus avisos salieron con la descarga anterior. Te llega un recordatorio por Chat y correo la víspera y la mañana de cada descarga.</div></div>';
+}
+
 function kpisHoyHTML() {
   if (!(S.cola && S.cola.ok)) return '';
   const it = S.cola.items, hoyList = it.filter(i => i.accion), g = grupos();
@@ -302,9 +324,10 @@ function pintarHoy() {
 
   raiz.innerHTML =
     '<div class="panel brief"><h1>' + esc(tx.h) + '</h1><p class="sub">' + esc(tx.s) + '</p>' +
+    (t.modo === 'semana' && t.proxima && !(t.inicioTanda && !reportesOk) ? '<p class="sub proxima">' + esc(proximaTxt(t)) + '</p>' : '') +
     (acc ? '<div class="brief-acc">' + acc + '</div>' : '') + '<div class="recorrido">' + rec + '</div>' +
     '<div class="calendario"><h3>Calendario de avisos</h3>' + reglaHTML(t) + avisoHoyTxt(t) + '</div></div>' +
-    '<div style="height:18px"></div>' + kpisHoyHTML() +
+    '<div style="height:18px"></div>' + (descargasHTML(t) ? descargasHTML(t) + '<div style="height:18px"></div>' : '') + kpisHoyHTML() +
     '<div class="cargas" data-cargas>' + tarjetaCarga('rep1') + tarjetaCarga('rep9') + '</div>' +
     '<div class="dos-col">' + pendientesHTML() + carteraResumenHTML() + '</div>' + guiaHTML();
   enlazarGeneral(raiz); enlazarCargas(raiz);
@@ -1216,13 +1239,14 @@ function pintarDatos() {
 /* ═══════════════════════ CONFIGURACIÓN ═════════════════════════════════════ */
 const CONFIG_GRUPOS = [
   { t: 'Calendario de avisos', n: 'Cuándo se descargan los reportes y cuándo sale cada aviso.', p: [
-    ['TANDA_DIAS_HABILES', 'Cada cuántos días hábiles se descarga un Rep1 nuevo', 'Con 1 se descarga todos los días hábiles.', 'num'],
-    ['TANDA_ANCHOR_FECHA', 'Fecha de arranque del ciclo de descarga', 'Solo cuando el Rep1 se descarga cada más de un día hábil. Formato aaaa-mm-dd.', 'txt'],
+    ['DIAS_DESCARGA', 'Días de la semana en que descargas el Rep1 y el Rep9', 'Cada descarga cubre los avisos hasta la siguiente. Si el día es inhábil, la descarga pasa al siguiente día hábil. Si no eliges ninguno, se usa la regla de "cada cuántos días" de abajo.', 'dias'],
+    ['TANDA_DIAS_HABILES', 'Sin días elegidos: cada cuántos días hábiles se descarga', 'Solo se usa si no hay días de la semana elegidos. Con 1 se descarga todos los días hábiles.', 'num'],
+    ['TANDA_ANCHOR_FECHA', 'Sin días elegidos: fecha de arranque del ciclo', 'Solo cuando se descarga cada más de un día hábil. Formato aaaa-mm-dd.', 'txt'],
     ['DIAS_TIPO_T_MENOS_5', 'Primer aviso: días hábiles antes del pago', '', 'num'],
     ['DIAS_TIPO_T_MENOS_1', 'Segundo aviso: días hábiles antes del pago', '', 'num'],
     ['SEPARACION_MINIMA_DIAS', 'Separación mínima entre avisos, en días hábiles', 'Si el primer aviso salió hace menos, el segundo se omite.', 'num'],
-    ['MAX_EDAD_REP9_DIAS_HABILES', 'Antigüedad máxima del Rep9', 'En días hábiles. Con 0 debe ser de hoy.', 'num'],
-    ['MAX_EDAD_REP1_DIAS_HABILES', 'Antigüedad máxima del Rep1', 'En días hábiles. Vacío usa los días entre descargas menos uno.', 'num']] },
+    ['MAX_EDAD_REP9_DIAS_HABILES', 'Antigüedad máxima del Rep9', 'Solo sin días de descarga elegidos. En días hábiles; con 0 debe ser de hoy.', 'num'],
+    ['MAX_EDAD_REP1_DIAS_HABILES', 'Antigüedad máxima del Rep1', 'Solo sin días de descarga elegidos. En días hábiles; vacío usa los días entre descargas menos uno.', 'num']] },
   { t: 'Cálculo de moratorios', n: '', p: [
     ['FACTOR_TASA_MORATORIA', 'Veces la tasa del contrato', 'La tasa moratoria es la del contrato multiplicada por este número.', 'num'],
     ['BASE_MORATORIOS', 'Hasta qué fecha se proyectan', 'NOMINAL usa la fecha de vencimiento del Rep1; EFECTIVA usa el día hábil de pago.', 'sel:NOMINAL,EFECTIVA']] },
@@ -1231,14 +1255,15 @@ const CONFIG_GRUPOS = [
     ['FIRMA_NOMBRE', 'Nombre que firma el correo', '', 'txt'],
     ['ENVIO_SIN_RESPUESTA', 'Enviar como "no responder"', 'Los avisos salen de la dirección de no responder de Google Workspace y el cliente no puede contestarlos. Si lo apagas, salen de la cuenta que envía.', 'bool'],
     ['REPLY_TO', 'Correo al que responde el cliente', 'Solo aplica con "no responder" apagado. Vacío usa el de notificaciones.', 'txt'],
-    ['NOTIFICAR_A', 'Correo de notificaciones', '', 'txt'],
+    ['NOTIFICAR_A', 'Correo de notificaciones', 'Aquí llegan también los recordatorios de descarga, además del Chat.', 'txt'],
     ['CC_FIJO', 'Copia fija en todos los avisos', 'Varios correos separados por coma.', 'txt'],
     ['BCC_FIJO', 'Copia oculta fija', '', 'txt'],
     ['ASUNTO_RFC2047', 'Codificar el asunto como en la v1', 'Déjalo activo salvo que el asunto se vea mal en algún cliente de correo.', 'bool']] },
   { t: 'Envío automático y Chat', n: 'Un espacio de Chat recibe el recordatorio de descarga, el aviso de reportes faltantes y el resumen de cada envío.', p: [
     ['ENVIO_AUTOMATICO', 'Enviar solo los avisos listos', 'Si está apagado, los avisos se mandan únicamente desde esta pantalla.', 'bool'],
     ['HORA_ENVIO_AUTOMATICO', 'Hora del envío automático', 'De 0 a 23.', 'num'],
-    ['HORA_RECORDATORIO', 'Hora del recordatorio para descargar reportes', 'De 0 a 23.', 'num'],
+    ['HORA_VISPERA_DESCARGA', 'Hora del aviso de la víspera ("mañana toca descargar")', 'De 0 a 23. Se manda el día hábil anterior a cada descarga.', 'num'],
+    ['HORA_RECORDATORIO', 'Hora del recordatorio del día de la descarga', 'De 0 a 23.', 'num'],
     ['HORA_ESCALACION', 'Hora del aviso si siguen sin cargarse', 'De 0 a 23.', 'num'],
     ['CHAT_MENCION', 'A quién mencionar en el Chat', 'all, o el ID de usuario (users/123…). Vacío no menciona.', 'txt']], chat: true },
   { t: 'Ajustes de saldo', n: '', p: [
@@ -1259,6 +1284,11 @@ async function cargarConfig() {
 function controlParam(clave, valor, tipo, dis) {
   const d = dis ? ' disabled' : '';
   if (tipo === 'bool') return '<label class="conmutador"><input type="checkbox" data-clave="' + esc(clave) + '" data-bool ' + (String(valor).toUpperCase() === 'TRUE' ? 'checked' : '') + d + '><span></span></label>';
+  if (tipo === 'dias') {
+    const sel = String(valor).split(/[,;\s]+/).filter(Boolean);
+    return '<div class="dias-chips" data-dias="' + esc(clave) + '" role="group" aria-label="Días de descarga">' + [[1, 'Lun'], [2, 'Mar'], [3, 'Mié'], [4, 'Jue'], [5, 'Vie']].map(d =>
+      '<button type="button" class="dia-chip" aria-pressed="' + (sel.indexOf(String(d[0])) >= 0) + '" data-d="' + d[0] + '"' + (dis ? ' disabled' : '') + '>' + d[1] + '</button>').join('') + '</div>';
+  }
   if (tipo.indexOf('sel:') === 0) return '<select data-clave="' + esc(clave) + '"' + d + '>' + tipo.slice(4).split(',').map(o => '<option ' + (o === valor ? 'selected' : '') + '>' + o + '</option>').join('') + '</select>';
   return '<input data-clave="' + esc(clave) + '" value="' + esc(valor) + '"' + (tipo === 'num' ? ' inputmode="decimal" style="max-width:140px"' : '') + d + '>';
 }
@@ -1302,6 +1332,14 @@ function pintarConfig() {
       const r = await api('setConfig', inp.dataset.clave, valor);
       if (!r.ok) { toast(r.error, 'error'); cargarConfig(); return; }
       toast('Guardado.'); S.hoja = null; await refrescarEstado(); if (inp.dataset.clave === 'MODO_PRUEBA') cargarConfig(); if (S.cola) cargarCola(true);
+    }));
+    $$('[data-dias]', raiz).forEach(g => g.addEventListener('click', async ev => {
+      const b = ev.target.closest('.dia-chip'); if (!b || b.disabled) return;
+      b.setAttribute('aria-pressed', b.getAttribute('aria-pressed') === 'true' ? 'false' : 'true');
+      const valor = $$('.dia-chip', g).filter(x => x.getAttribute('aria-pressed') === 'true').map(x => x.dataset.d).join(',');
+      const r = await api('setConfig', g.dataset.dias, valor);
+      if (!r.ok) { toast(r.error, 'error'); cargarConfig(); return; }
+      toast(valor ? 'Días de descarga guardados.' : 'Sin días elegidos: se usa la regla de cada cuántos días.'); S.hoja = null; await refrescarEstado(); if (S.cola) cargarCola(true);
     }));
     if (q('#cfg-fecha-g')) q('#cfg-fecha-g').addEventListener('click', async () => { const r = await api('setFechaSimulada', q('#cfg-fecha').value); if (!r.ok) toast(r.error, 'error'); else { toast('Fecha simulada aplicada.'); S.hoja = null; await refrescarEstado(); if (S.cola) cargarCola(true); } });
     q('#inh-g').addEventListener('click', async () => { const r = await api('guardarInhabil', q('#inh-f').value, q('#inh-d').value, q('#inh-e').value); if (!r.ok) toast(r.error, 'error'); else { toast('Calendario actualizado.'); await refrescarEstado(); cargarConfig(); } });

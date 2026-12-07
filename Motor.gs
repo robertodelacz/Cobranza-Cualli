@@ -20,10 +20,20 @@
  *    VENCE_HOY / VENCIDA   salen del flujo preventivo.
  */
 
-/** Antigüedad de cada corte contra el límite configurado (en días hábiles). */
+/**
+ * Antigüedad de cada corte contra el límite (en días hábiles).
+ * Con calendario por días de la semana (DIAS_DESCARGA), un reporte vale hasta el
+ * día hábil anterior a la siguiente descarga después de su corte; MAX_EDAD_* no
+ * se usa. Sin calendario, se usan MAX_EDAD_* (o L - 1 para el Rep1).
+ */
 function calcularFrescura_(c1, c9, hoy, L) {
-  const max1 = Math.round(cfgNum_('MAX_EDAD_REP1_DIAS_HABILES', L - 1));
-  const max9 = Math.round(cfgNum_('MAX_EDAD_REP9_DIAS_HABILES', 0));
+  const dows = diasDescarga_();
+  const lim = (c, porDefecto) => {
+    if (dows && c && c.fechaKey) return Math.max(0, habilesEntre_(c.fechaKey, siguienteDescarga_(c.fechaKey, dows)) - 1);
+    return porDefecto;
+  };
+  const max1 = lim(c1, Math.round(cfgNum_('MAX_EDAD_REP1_DIAS_HABILES', L - 1)));
+  const max9 = lim(c9, Math.round(cfgNum_('MAX_EDAD_REP9_DIAS_HABILES', 0)));
   const edad1 = c1 && c1.fechaKey ? Math.max(0, habilesEntre_(c1.fechaKey, hoy)) : 999;
   const edad9 = c9 && c9.fechaKey ? Math.max(0, habilesEntre_(c9.fechaKey, hoy)) : 999;
   return {
