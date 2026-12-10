@@ -5,8 +5,9 @@
  * ═══════════════════════════════════════════════════════════════════════════
  *
  *  Regla (CONTEO_DIAS_AVISO = NATURALES, la de uso): "5 días" y "1 día" son días de
- *  calendario antes de la fecha de pago efectiva (la nominal pasada al siguiente
- *  día hábil). El aviso sale ESE día, aunque sea sábado, domingo o inhábil: el
+ *  calendario antes de la fecha de VENCIMIENTO (la nominal del Rep1). El aviso sale
+ *  ESE día, aunque sea sábado, domingo o inhábil, y dice como fecha de pago la del
+ *  siguiente día hábil (vence sábado → aviso el viernes, paga el lunes). El
  *  envío automático corre todos los días y usa los reportes del último día hábil
  *  (el Rep9 del viernes sirve para el sábado y el domingo). Así no hay que
  *  descargar reportes en fin de semana: la descarga del último día hábil antes
@@ -24,28 +25,38 @@
 
 /**
  * Cómo se cuentan los "5 días" y "1 día" de los avisos (CONTEO_DIAS_AVISO):
- *  · NATURALES (por omisión): días de calendario antes de la fecha de pago efectiva.
- *    El aviso sale exactamente ese día; si es sábado, domingo o inhábil sale igual
- *    (envío automático) con los reportes del último día hábil.
- *  · HABILES: días hábiles antes del pago (regla anterior).
+ *  · NATURALES (por omisión): días de calendario antes de la fecha de VENCIMIENTO (la nominal del Rep1).
+ *    El aviso sale exactamente ese día, aunque sea sábado, domingo o inhábil (envío automático con los
+ *    reportes del último día hábil). Un vencimiento en sábado o domingo se avisa el día antes de su fecha
+ *    (viernes o sábado) y el aviso dice que paga el siguiente día hábil.
+ *  · HABILES: días hábiles antes de la fecha de pago (regla anterior).
  */
 function conteoNatural_() { return cfgStr_('CONTEO_DIAS_AVISO', 'NATURALES').toUpperCase() !== 'HABILES'; }
 
-/** Día en que sale el aviso con antelación a (en días) para un pago efectivo. */
-function diaDeEnvio_(pago, a) {
-  if (!conteoNatural_()) return restarHabiles_(pago, a);
-  return addDays_(pago, -a);
+/** Día en que sale el aviso con antelación a (en días) para una cuota con esa fecha de vencimiento (nominal). */
+function diaDeEnvio_(nominal, a) {
+  if (!conteoNatural_()) return restarHabiles_(siguienteHabil_(nominal), a);
+  return addDays_(nominal, -a);
 }
 
 /**
- * Pagos efectivos (siempre días hábiles) a los que les toca, el día de envío e, el aviso de antelación a.
- * Con días naturales, e puede ser cualquier día: si e + a cae en sábado, domingo o inhábil no hay pago ese día
- * (esa fecha nominal se paga después y se avisa según la fecha de pago).
+ * Fechas de las cuotas a las que les toca, el día de envío e, el aviso de antelación a.
+ * Con días naturales son fechas de vencimiento (cualquier día de la semana): e + a.
+ * Con días hábiles es la fecha de pago (siempre hábil).
  */
 function pagosDelEnvio_(e, a) {
   if (!conteoNatural_()) return [sumarHabiles_(e, a)];
-  const p = addDays_(e, a);
-  return esHabil_(p) ? [p] : [];
+  return [addDays_(e, a)];
+}
+
+/**
+ * ¿Ya pasó lo suficiente entre el primer aviso (desde) y el segundo (hasta)? Con días naturales el segundo
+ * aviso sale siempre un día antes del vencimiento; solo se omite si el primero salió ese mismo día.
+ * Con días hábiles rige SEPARACION_MINIMA_DIAS.
+ */
+function separacionCumple_(desde, hasta, dias) {
+  if (dias.natural) return diffDays_(desde, hasta) >= 1;
+  return habilesEntre_(desde, hasta) >= dias.separacion;
 }
 
 /**
@@ -135,21 +146,15 @@ function maxFechaRep1_(sh) {
 
 /**
  * Último día de envío que cubre un Rep1 que llega hasta fechaMax: el día cuyo primer
- * aviso (el de más anticipación) corresponde al último pago que ya viene completo.
+ * aviso (el de más anticipación) corresponde al último vencimiento que ya viene completo.
  */
 function ultimoEnvioCubierto_(fechaMax, desde) {
   if (!fechaMax) return null;
   const dias = diasAviso_();
+  // Días naturales: el Rep1 trae todos los vencimientos hasta fechaMax; el envío del día s necesita hasta s + a1.
+  if (dias.natural) return addDays_(fechaMax, -Math.max(dias.a1, dias.a2));
   const pcov = anteriorHabil_(fechaMax);                    // último pago que ya viene completo
-  if (!dias.natural) return restarHabiles_(pcov, Math.max(dias.a1, dias.a2));
-  // Días naturales: desde el día "desde" (cuando se cargó o el día que interesa) se avanza hasta el primer día de envío
-  // que ya necesita un pago más lejano; el último cubierto es el día anterior. Sin "desde" se asume todo lo anterior cubierto.
-  const amax = Math.max(dias.a1, dias.a2), base = addDays_(pcov, -amax);
-  for (let s = (desde && desde > base) ? desde : base, n = 0; n < 60; s = addDays_(s, 1), n++) {
-    const ps = pagosDelEnvio_(s, dias.a1).concat(pagosDelEnvio_(s, dias.a2));
-    if (ps.some(p => p > pcov)) return addDays_(s, -1);
-  }
-  return null;
+  return restarHabiles_(pcov, Math.max(dias.a1, dias.a2));
 }
 
 /** Días hábiles que cubre una descarga hecha en d0 (hasta la siguiente descarga). */
@@ -208,23 +213,28 @@ function esInicioTanda_(d0, L, anchor) {
 function ventanaTanda_(d0, L, a1, a2) {
   const aviso1 = a1 || 5, aviso2 = a2 || 1;
   const dias = [];
-  let pagoDesde = null, pagoHasta = null;
+  let desde = null, hasta = null;
   const agregar = envio => {
     const p1 = pagosDelEnvio_(envio, aviso1), p2 = pagosDelEnvio_(envio, aviso2);
-    p1.concat(p2).forEach(p => { if (!pagoDesde || p < pagoDesde) pagoDesde = p; if (!pagoHasta || p > pagoHasta) pagoHasta = p; });
+    p1.concat(p2).forEach(p => { if (!desde || p < desde) desde = p; if (!hasta || p > hasta) hasta = p; });
     dias.push({ envio: envio, aviso1Pagos: p1, aviso2Pagos: p2, aviso1Pago: p1.length ? p1[0] : null, aviso2Pago: p2.length ? p2[0] : null });
   };
+  let nominalDesde, nominalHasta, pagoDesde, pagoHasta;
   if (conteoNatural_()) {
     // todos los días naturales, de d0 al día anterior a la siguiente descarga (fin de semana incluido)
     const fin = ultimoEnvioCiclo_(d0, L);
     for (let e = d0; e <= fin; e = addDays_(e, 1)) agregar(e);
+    if (!desde) desde = hasta = addDays_(d0, 1);
+    nominalDesde = desde; nominalHasta = hasta;                 // son fechas de vencimiento: el filtro del Rep1
+    pagoDesde = siguienteHabil_(desde); pagoHasta = siguienteHabil_(hasta);
   } else {
     let envio = d0;
     for (let k = 0; k < L; k++) { if (k > 0) envio = sumarHabiles_(envio, 1); agregar(envio); }
+    if (!desde) desde = hasta = siguienteHabil_(addDays_(d0, 1));
+    pagoDesde = desde; pagoHasta = hasta;
+    nominalDesde = addDays_(anteriorHabil_(addDays_(pagoDesde, -1)), 1);
+    nominalHasta = pagoHasta;
   }
-  if (!pagoDesde) { pagoDesde = pagoHasta = siguienteHabil_(addDays_(d0, 1)); }
-  const nominalDesde = addDays_(anteriorHabil_(addDays_(pagoDesde, -1)), 1);
-  const nominalHasta = pagoHasta;
   return { d0: d0, longitud: L, pagoDesde: pagoDesde, pagoHasta: pagoHasta,
            nominalDesde: nominalDesde, nominalHasta: nominalHasta, dias: dias };
 }

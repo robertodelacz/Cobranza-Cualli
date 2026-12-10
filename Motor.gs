@@ -67,20 +67,20 @@ function vigenciaReportes_(frescura) {
  *   cubierto: la fecha cae dentro de la vigencia de los reportes cargados; si es
  *           false, antes de esa fecha hay que cargar reportes nuevos.
  */
-function calendarioAvisos_(pago, dh, reg, dias, hoy, vigenciaHasta) {
+function calendarioAvisos_(nominal, dh, reg, dias, hoy, vigenciaHasta) {
   const hoyH = (dias.natural || esHabil_(hoy)) ? hoy : siguienteHabil_(hoy);
   const cubre = f => !vigenciaHasta || f <= vigenciaHasta;
   let a1 = null, a2 = null;
   if (reg.previo) a1 = { fecha: reg.previo.fechaKey, estado: 'ENVIADO', cubierto: true };
   else if (dh > 0) {
-    const plan = diaDeEnvio_(pago, dias.a1), tarde = plan < hoyH;
+    const plan = diaDeEnvio_(nominal, dias.a1), tarde = plan < hoyH;
     const f = tarde ? hoyH : plan;
     a1 = { fecha: f, estado: tarde ? 'ATRASADO' : (f === hoyH ? 'HOY' : 'PROGRAMADO'), previsto: plan, cubierto: cubre(f) };
   }
   if (reg.vispera) a2 = { fecha: reg.vispera.fechaKey, estado: 'ENVIADO', cubierto: true };
   else if (dh > 0) {
-    const plan = diaDeEnvio_(pago, dias.a2), f = plan < hoyH ? hoyH : plan;
-    if (a1 && habilesEntre_(a1.fecha, f) < dias.separacion) a2 = { fecha: f, estado: 'OMITIDO', cubierto: true };
+    const plan = diaDeEnvio_(nominal, dias.a2), f = plan < hoyH ? hoyH : plan;
+    if (a1 && !separacionCumple_(a1.fecha, f, dias)) a2 = { fecha: f, estado: 'OMITIDO', cubierto: true };
     else a2 = { fecha: f, estado: f === hoyH ? 'HOY' : 'PROGRAMADO', cubierto: cubre(f) };
   }
   return { a1: a1, a2: a2 };
@@ -210,18 +210,18 @@ function calcularCola_() {
     // ─── Calendario del aviso ───
     const dh = habilesEntre_(hoy, c.pago);
     // ¿ya toca el aviso de antelación a? (días naturales: el día de envío ya llegó; hábiles: faltan a días hábiles o menos)
-    const toca = a => dias.natural ? hoy >= diaDeEnvio_(c.pago, a) : dh <= a;
+    const toca = a => dias.natural ? hoy >= diaDeEnvio_(c.nominal, a) : dh <= a;
     let estado, accion = null, programadaPara = null, nota = '';
     if (dh < 0) estado = 'VENCIDA';
     else if (dh === 0) estado = 'VENCE_HOY';
     else if (reg.vispera) estado = 'COMPLETA';
     else if (!reg.previo) {
       if (toca(dias.a1)) accion = 'PREVENTIVO';
-      else { estado = 'PROGRAMADA'; programadaPara = diaDeEnvio_(c.pago, dias.a1); }
+      else { estado = 'PROGRAMADA'; programadaPara = diaDeEnvio_(c.nominal, dias.a1); }
     } else if (toca(dias.a2)) {
-      if (habilesEntre_(reg.previo.fechaKey, hoy) >= dias.separacion) accion = 'VISPERA';
+      if (separacionCumple_(reg.previo.fechaKey, hoy, dias)) accion = 'VISPERA';
       else { estado = 'COMPLETA'; nota = 'El aviso 2 se omite: el aviso 1 salió hace muy poco.'; }
-    } else { estado = 'ESPERA_VISPERA'; programadaPara = diaDeEnvio_(c.pago, dias.a2); }
+    } else { estado = 'ESPERA_VISPERA'; programadaPara = diaDeEnvio_(c.nominal, dias.a2); }
 
     // ─── Bloqueos y alertas ───
     const bloqueos = [], alertas = [];
@@ -260,7 +260,7 @@ function calcularCola_() {
       key: key, linea: linea, cliente: (contacto && contacto.cliente) || nombreRep1 || (x9 ? String(x9[REP9.NOMBRE] || '') : ''),
       nombreRep1: nombreRep1, moneda: moneda1, fechaNominal: c.nominal, fechaPago: c.pago, diasHabiles: dh,
       estado: estado, accion: accion, programadaPara: programadaPara, nota: nota,
-      calendario: calendarioAvisos_(c.pago, dh, reg, dias, hoy, vigenciaHasta),
+      calendario: calendarioAvisos_(c.nominal, dh, reg, dias, hoy, vigenciaHasta),
       previo: reg.previo, vispera: reg.vispera, reenvios: reg.reenvios, ultimo: reg.ultimo,
       bloqueos: bloqueos, alertas: alertas, destinatarios: destinatarios, cuentaSTP: contacto ? contacto.stp : '',
       tasaContrato: tasaContrato, tasaMoratoria: tasaMoratoria, diasProy: Math.max(0, diasProy),

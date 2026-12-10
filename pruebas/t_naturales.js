@@ -1,5 +1,6 @@
 // Avisos contados en DÍAS NATURALES: aviso 1 a 5 días y aviso 2 a 1 día antes de la fecha de pago.
-// El aviso sale ESE día exacto, aunque sea sábado, domingo o inhábil (envío automático con los reportes del último día hábil).
+// Se cuentan desde la fecha de VENCIMIENTO (nominal). El aviso sale ESE día exacto, aunque sea sábado, domingo o inhábil
+// (envío automático con los reportes del último día hábil); si vence en fin de semana, se avisa el día antes de su fecha y paga el lunes.
 const { build } = require('./mock');
 const assert = require('assert');
 let ok = 0; const t = (n, f) => { try { f(); ok++; console.log('ok -', n); } catch (e) { console.log('FALLA -', n, '\n   ', e.stack.split('\n').slice(0, 3).join('\n    ')); process.exitCode = 1; } };
@@ -17,24 +18,25 @@ t('vence jueves 17 y viernes 18: el aviso 1 sale el sábado 12 y el domingo 13 (
   assert.strictEqual(dE('2026-12-17', 5), '2026-12-12'); assert.strictEqual(dE('2026-12-17', 1), '2026-12-16');
   assert.strictEqual(dE('2026-12-18', 5), '2026-12-13'); assert.strictEqual(dE('2026-12-18', 1), '2026-12-17');
 });
-t('paga lunes 14 (vence sáb 12 o dom 13): aviso 1 miércoles 9, aviso 2 domingo 13', () => {
+t('vence domingo 13: aviso 2 el sábado 12; vence sábado 12: aviso 2 el viernes 11; en los dos casos paga el lunes 14 (respuesta de Roberto)', () => {
   assert.strictEqual(m.run("siguienteHabil_('2026-12-12')"), '2026-12-14'); assert.strictEqual(m.run("siguienteHabil_('2026-12-13')"), '2026-12-14');
-  assert.strictEqual(dE('2026-12-14', 5), '2026-12-09'); assert.strictEqual(dE('2026-12-14', 1), '2026-12-13');
+  assert.strictEqual(dE('2026-12-13', 1), '2026-12-12'); assert.strictEqual(dE('2026-12-12', 1), '2026-12-11');
+  assert.strictEqual(dE('2026-12-13', 5), '2026-12-08'); assert.strictEqual(dE('2026-12-12', 5), '2026-12-07');
+  assert.strictEqual(dE('2026-12-14', 1), '2026-12-13');                                             // vence lunes: aviso 2 el domingo
 });
-t('feriados: paga lun 28-dic (25-dic inhábil): aviso 2 el domingo 27, aviso 1 el miércoles 23', () => { assert.strictEqual(dE('2026-12-28', 1), '2026-12-27'); assert.strictEqual(dE('2026-12-28', 5), '2026-12-23'); });
-t('qué pagos avisa cada día natural: sábado 12 → aviso 1 del jueves 17; domingo 13 → aviso 1 del viernes 18 y aviso 2 del lunes 14', () => {
+t('feriados: vence vie 25-dic (inhábil, paga lun 28): aviso 2 el jueves 24; vence lun 28: aviso 2 el domingo 27', () => { assert.strictEqual(dE('2026-12-25', 1), '2026-12-24'); assert.strictEqual(dE('2026-12-28', 1), '2026-12-27'); });
+t('qué vencimientos avisa cada día natural: todos los días salen aviso 1 y aviso 2 (e + 5 y e + 1)', () => {
   const P = (e, a) => J(m.run(`pagosDelEnvio_('${e}', ${a})`));
-  assert.deepStrictEqual(P('2026-12-12', 5), ['2026-12-17']); assert.deepStrictEqual(P('2026-12-12', 1), []);
+  assert.deepStrictEqual(P('2026-12-11', 5), ['2026-12-16']); assert.deepStrictEqual(P('2026-12-11', 1), ['2026-12-12']);   // el viernes ya avisa al que vence el sábado
+  assert.deepStrictEqual(P('2026-12-12', 5), ['2026-12-17']); assert.deepStrictEqual(P('2026-12-12', 1), ['2026-12-13']);   // el sábado, al del domingo
   assert.deepStrictEqual(P('2026-12-13', 5), ['2026-12-18']); assert.deepStrictEqual(P('2026-12-13', 1), ['2026-12-14']);
-  assert.deepStrictEqual(P('2026-12-11', 5), ['2026-12-16']); assert.deepStrictEqual(P('2026-12-11', 1), []);   // el 12 es sábado: no hay pago
-  assert.deepStrictEqual(P('2026-12-14', 5), []);                                                                    // 19-dic es sábado: se avisa el miércoles 16
-  assert.deepStrictEqual(P('2026-12-16', 5), ['2026-12-21']);
+  assert.deepStrictEqual(P('2026-12-14', 5), ['2026-12-19']);                                                                // vence sábado 19: aviso 1 el lunes 14
 });
-t('Rep1 de la descarga del jueves 10-dic (solo jueves: envíos jue 10 a mié 16): vencimientos del 11/12 al 21/12', () => {
+t('Rep1 de la descarga del jueves 10-dic (solo jueves: envíos jue 10 a mié 16): vencimientos del 11/12 al 21/12 (sin recortar el fin de semana)', () => {
   const v = J(m.run("ventanaDescarga_('2026-12-10')"));
   assert.strictEqual(v.longitud, 5); assert.strictEqual(v.nominalDesde, '2026-12-11'); assert.strictEqual(v.nominalHasta, '2026-12-21');
   assert.deepStrictEqual(v.dias.map(d => d.envio), ['2026-12-10', '2026-12-11', '2026-12-12', '2026-12-13', '2026-12-14', '2026-12-15', '2026-12-16']);
-  const sab = v.dias.find(d => d.envio === '2026-12-12'); assert.deepStrictEqual(sab.aviso1Pagos, ['2026-12-17']);
+  const sab = v.dias.find(d => d.envio === '2026-12-12'); assert.deepStrictEqual(sab.aviso1Pagos, ['2026-12-17']); assert.deepStrictEqual(sab.aviso2Pagos, ['2026-12-13']);
 });
 t('Rep1 del viernes 11 (lunes y viernes): cubre sábado y domingo, y se filtra del 12/12 al 18/12', () => {
   m.run("cfg_().DIAS_DESCARGA = '1,5'");
@@ -45,9 +47,9 @@ t('Rep1 del viernes 11 (lunes y viernes): cubre sábado y domingo, y se filtra d
   const c = J(m.run("calendarioDescargas_('2026-12-11', 1)"))[0]; assert.strictEqual(c.enviosHasta, '2026-12-13');
   m.run("cfg_().DIAS_DESCARGA = '4'");
 });
-t('hasta qué día cubre un Rep1: al 21-dic → miércoles 16; al 18-dic → martes 15; al 17-dic → sábado 12', () => {
+t('hasta qué día cubre un Rep1 (envío = último vencimiento − 5): al 21-dic → miércoles 16; al 18-dic → domingo 13; al 17-dic → sábado 12', () => {
   assert.strictEqual(m.run("ultimoEnvioCubierto_('2026-12-21')"), '2026-12-16');
-  assert.strictEqual(m.run("ultimoEnvioCubierto_('2026-12-18')"), '2026-12-15');
+  assert.strictEqual(m.run("ultimoEnvioCubierto_('2026-12-18')"), '2026-12-13');
   assert.strictEqual(m.run("ultimoEnvioCubierto_('2026-12-17')"), '2026-12-12');
 });
 t('vigencia del Rep1 en sábado y domingo: el del viernes con rango hasta el 18 sirve el sábado 12 y el domingo 13; el Rep9 del viernes también', () => {
@@ -79,6 +81,23 @@ t('se cargó tarde: vence mar 15 y hoy es viernes 11 → el aviso 1 sale hoy con
   assert.strictEqual(c.a1.estado, 'ATRASADO'); assert.strictEqual(c.a1.fecha, '2026-12-11'); assert.strictEqual(c.a2.fecha, '2026-12-14'); assert.strictEqual(c.a2.estado, 'PROGRAMADO');
 });
 
+t('calendario: vence domingo 13 (paga lunes 14), hoy jueves 10 → aviso 2 el sábado 12; vence sábado 12 → aviso 2 el viernes 11', () => {
+  hoy('2026-12-10');
+  const c = J(m.run("calendarioAvisos_('2026-12-13', habilesEntre_('2026-12-10','2026-12-14'), {}, diasAviso_(), '2026-12-10', null)")); assert.strictEqual(c.a2.fecha, '2026-12-12'); assert.strictEqual(c.a1.previsto, '2026-12-08'); assert.strictEqual(c.a1.estado, 'ATRASADO');
+  const d = J(m.run("calendarioAvisos_('2026-12-12', habilesEntre_('2026-12-10','2026-12-14'), {}, diasAviso_(), '2026-12-10', null)")); assert.strictEqual(d.a2.fecha, '2026-12-11');
+});
+t('el aviso 2 siempre sale un día antes: solo se omite si el aviso 1 salió ese mismo día (se cargó el día anterior al vencimiento)', () => {
+  hoy('2026-12-14');
+  const sinSep = J(m.run("calendarioAvisos_('2026-12-15', habilesEntre_('2026-12-14','2026-12-15'), { previo: { fechaKey: '2026-12-11' } }, diasAviso_(), '2026-12-14', null)"));
+  assert.strictEqual(sinSep.a2.estado, 'HOY');
+  const mismo = J(m.run("calendarioAvisos_('2026-12-15', habilesEntre_('2026-12-14','2026-12-15'), { previo: { fechaKey: '2026-12-14' } }, diasAviso_(), '2026-12-14', null)"));
+  assert.strictEqual(mismo.a2.estado, 'OMITIDO');
+  // aunque en la hoja quede SEPARACION_MINIMA_DIAS = 2 (regla de días hábiles), con días naturales no estorba
+  m.run("cfg_().SEPARACION_MINIMA_DIAS = 2");
+  const dosDias = J(m.run("calendarioAvisos_('2026-12-15', habilesEntre_('2026-12-14','2026-12-15'), { previo: { fechaKey: '2026-12-13' } }, diasAviso_(), '2026-12-14', null)"));
+  assert.strictEqual(dosDias.a2.estado, 'HOY'); m.run("cfg_().SEPARACION_MINIMA_DIAS = 1");
+});
+
 // ── Propiedad, con una regla escrita aparte: todo aviso de toda cuota cae en un día cubierto por la descarga vigente ──
 t('propiedad: 31 combinaciones de días × cuotas nov-2026 a feb-2027, cada aviso cae dentro del Rep1 de su descarga', () => {
   const r = J(m.run(`(function(){
@@ -91,7 +110,7 @@ t('propiedad: 31 combinaciones de días × cuotas nov-2026 a feb-2027, cada avis
       for (let n = '2026-11-20'; n <= '2027-01-31'; n = addDays_(n, 1)) {            // n = fecha nominal de la cuota
         const P = siguienteHabil_(n);                                                    // fecha de pago efectiva
         [5, 1].forEach(a => {
-          const S = addDays_(P, -a);                                                         // día en que sale el aviso (natural exacto)
+          const S = addDays_(n, -a);                                                         // día en que sale el aviso (natural exacto, desde el vencimiento)
           if (S < primera) return;
           let f = primera; cargas.forEach(c => { if (c <= S) f = c; });                  // descarga vigente ese día
           const v = ventanaDescarga_(f); comprobados++;
@@ -115,7 +134,7 @@ t('motor: acción y fecha programada de cada cuota coinciden con la regla (19 fe
       const cola = calcularCola_();
       cola.items.forEach(i => {
         const P = i.fechaPago; if (i.estado === 'VENCE_HOY' || i.estado === 'VENCIDA' || i.vispera) return;
-        const S = a => addDays_(P, -a);
+        const S = a => addDays_(i.fechaNominal, -a);
         n++;
         if (!i.previo) {
           const toca = h >= S(5);

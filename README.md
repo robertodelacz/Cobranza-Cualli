@@ -39,12 +39,16 @@ Significa que algún archivo del proyecto de Apps Script es de una versión ante
 - El envío es manual con selección; el envío automático existe (`ENVIO_AUTOMATICO`) pero está apagado.
 
 ## Pruebas incluidas (carpeta `pruebas/` (necesitan `maestro.json`, un volcado del libro, que no se versiona))
-178 pruebas de Node contra los datos reales del libro (calendario, motor, flujo de envío, ajustes, Chat, roles, cartera, ficha de cliente y hoja de trabajo/traza del cálculo) y una prueba de interfaz con Playwright (56 verificaciones: dos cargas separadas y reporte en tarjeta equivocada, enviar, cinta, hoja de trabajo con sus totales, cartera, historial, ajustes, móvil). No se despliegan en Apps Script.
+180 pruebas de Node contra los datos reales del libro (calendario, motor, flujo de envío, ajustes, Chat, roles, cartera, ficha de cliente y hoja de trabajo/traza del cálculo) y una prueba de interfaz con Playwright (56 verificaciones: dos cargas separadas y reporte en tarjeta equivocada, enviar, cinta, hoja de trabajo con sus totales, cartera, historial, ajustes, móvil). No se despliegan en Apps Script.
 
 ## Cuándo sale cada aviso (días naturales)
-`CONTEO_DIAS_AVISO = NATURALES` (por omisión): el aviso 1 sale 5 días **naturales** antes de la fecha de pago y el aviso 2, 1 día antes. Un vencimiento en sábado, domingo o inhábil CNBV se paga el lunes y se cuenta como lunes (el saldo se calcula con la fecha original). El aviso sale **ese día exacto, aunque sea sábado, domingo o inhábil**: el envío automático corre todos los días (hay que tener `ENVIO_AUTOMATICO = TRUE`) y usa el Rep9 y el Rep1 del último día hábil (el Rep9 del viernes sirve el sábado y el domingo). Así no se descarga nada en fin de semana, pero **la descarga del último día hábil debe cubrir los envíos de sábado y domingo**. Con `HABILES` se usa la regla anterior (días hábiles antes del pago).
+`CONTEO_DIAS_AVISO = NATURALES` (por omisión): el aviso 1 sale 5 días **naturales** antes de la **fecha de vencimiento** (la del Rep1) y el aviso 2, 1 día antes. Sale **ese día exacto, aunque sea sábado, domingo o inhábil**: el envío automático corre todos los días (hay que tener `ENVIO_AUTOMATICO = TRUE`) y usa el Rep9 y el Rep1 del último día hábil (el Rep9 del viernes sirve el sábado y el domingo). Así no se descarga nada en fin de semana, pero **la descarga del último día hábil debe cubrir los envíos de sábado y domingo**.
 
-Ejemplo: vence martes 15 → aviso 1 el jueves 10 y aviso 2 el lunes 14. Vence jueves 17 → aviso 1 el sábado 12 y aviso 2 el miércoles 16. Vence viernes 18 → aviso 1 el domingo 13. Paga lunes 14 → aviso 1 el miércoles 9 y aviso 2 el domingo 13.
+Si el vencimiento cae en sábado, domingo o inhábil CNBV, la fecha de pago es el siguiente día hábil (el saldo se calcula con la fecha original), pero el aviso se manda el día antes del vencimiento: vence domingo 13 → aviso 2 el sábado 12; vence sábado 12 → aviso 2 el viernes 11; en los dos casos el aviso dice que paga el lunes 14.
+
+Ejemplos: vence martes 15 → aviso 1 el jueves 10 y aviso 2 el lunes 14. Vence jueves 17 → aviso 1 el sábado 12 y aviso 2 el miércoles 16. Vence viernes 18 → aviso 1 el domingo 13. Vence lunes 14 → aviso 2 el domingo 13.
+
+El aviso 2 sale siempre un día antes del vencimiento; solo se omite si el aviso 1 ya salió ese mismo día (por ejemplo, se cargó tarde el día anterior). Con días naturales `SEPARACION_MINIMA_DIAS` ya no aplica. Con `HABILES` se usa la regla anterior (días hábiles antes del pago y esa separación).
 
 ## Calendario de descargas y recordatorios
 **Idea:** el saldo (Rep9) cambia cuando un cliente paga o pide dinero, y la cuota (Rep1) no. Por eso:

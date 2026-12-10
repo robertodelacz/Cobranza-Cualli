@@ -249,10 +249,17 @@ function heroeBase() {
 
 function avisoHoyTxt(t) {
   if (!t.esHabil && !t.dias.natural) return '';
-  const lista = f => { const x = t.linea.filter(d => d[f]).map(d => d.fecha); return x.length < 2 ? x.map(dLarga).join('') : x.slice(0, -1).map(k => dLarga(k).replace(/ de [a-zé]+$/, '')).join(', ') + ' y ' + dLarga(x[x.length - 1]); };
+  // con días naturales las fechas son de vencimiento; si caen en fin de semana o inhábil se pagan el siguiente día hábil
+  const cuando = k => {
+    let txt = dLarga(k);
+    if (t.dias.natural) { const d = t.linea.find(x => x.fecha === k); if (d && !d.habil) { const p = t.linea.find(x => x.fecha > k && x.habil); if (p) txt += ' (paga el ' + dLarga(p.fecha) + ')'; } }
+    return txt;
+  };
+  const lista = f => { const x = t.linea.filter(d => d[f]).map(d => d.fecha); return x.length < 2 ? x.map(cuando).join('') : x.slice(0, -1).map(k => dLarga(k).replace(/ de [a-zé]+$/, '')).join(', ') + ' y ' + cuando(x[x.length - 1]); };
+  const verbo = t.dias.natural ? 'vencen' : 'pagan';
   const l2 = lista('aviso2'), l1 = lista('aviso1'), p = [];
-  if (l2) p.push('el segundo aviso a quienes pagan el ' + l2);
-  if (l1) p.push('el primero a quienes pagan el ' + l1);
+  if (l2) p.push('el segundo aviso a quienes ' + verbo + ' el ' + l2);
+  if (l1) p.push('el primero a quienes ' + verbo + ' el ' + l1);
   return p.length ? '<p class="nota" style="margin-top:12px;font-size:14.5px;color:var(--g700)">Hoy sale ' + p.join(' y ') + '.</p>' : '';
 }
 
@@ -269,7 +276,7 @@ function reglaHTML(t) {
   }).join('');
   return '<div class="regla" style="--n:' + t.linea.length + '" role="img" aria-label="Próximos días">' + celdas + '</div>' +
     '<div class="leyenda"><span><i class="h"></i>Hoy</span><span><i></i>Vencimientos que cubre el Rep1 de hoy</span><span><i class="raya"></i>' + (t.dias.natural ? 'Fin de semana o inhábil: no se paga, pero sí salen avisos' : 'Fin de semana o inhábil: no cuenta') + '</span></div>' +
-    '<p class="nota" style="margin-top:6px">' + (t.dias.natural ? 'El primer aviso sale ' + t.dias.a1 + ' días naturales antes del pago y el segundo ' + pl(t.dias.a2, 'día', 'días') + ' antes, aunque ese día sea sábado, domingo o inhábil: esos avisos salen solos con los reportes del último día hábil, sin descargar nada en fin de semana. Un vencimiento en sábado, domingo o inhábil se paga el siguiente día hábil.' : 'Un pago que cae en día inhábil se avisa y se cobra el siguiente día hábil.') + '</p>';
+    '<p class="nota" style="margin-top:6px">' + (t.dias.natural ? 'El primer aviso sale ' + t.dias.a1 + ' días naturales antes del vencimiento y el segundo ' + pl(t.dias.a2, 'día', 'días') + ' antes, aunque ese día sea sábado, domingo o inhábil: esos avisos salen solos con los reportes del último día hábil, sin descargar nada en fin de semana. Un vencimiento en sábado, domingo o inhábil se avisa el día antes de su fecha y el aviso dice que se paga el siguiente día hábil.' : 'Un pago que cae en día inhábil se avisa y se cobra el siguiente día hábil.') + '</p>';
 }
 
 function proximaTxt(t) {
@@ -625,13 +632,13 @@ function calPanelHTML(i) {
     if (a.estado === 'ENVIADO') return '<b>Enviado el ' + dLarga(a.fecha) + '</b>';
     if (a.estado === 'HOY') return '<b>Sale hoy</b>';
     if (a.estado === 'ATRASADO') return '<b>Sale hoy</b><span>Su día era el ' + dLarga(a.previsto) + '; sale en el primer envío posible.</span>';
-    if (a.estado === 'OMITIDO') return '<b>No sale</b><span>Quedaría a menos de ' + pl(dias.separacion, 'día hábil', 'días hábiles') + ' del primer aviso.</span>';
+    if (a.estado === 'OMITIDO') return '<b>No sale</b><span>' + (dias.natural ? 'El primer aviso salió ese mismo día.' : 'Quedaría a menos de ' + pl(dias.separacion, 'día hábil', 'días hábiles') + ' del primer aviso.') + '</span>';
     return '<b>Sale el ' + dLarga(a.fecha) + '</b>';
   };
   const fila = (nombre, a) => '<div class="cal-fila"><span class="cal-nom">' + nombre + '</span><div class="cal-det">' + txt(a) +
     (a && a.cubierto === false ? '<span class="cal-aviso">Esa fecha queda después de la vigencia de los reportes' + (S.cola.vigenciaHasta ? ' (' + dLarga(S.cola.vigenciaHasta) + ')' : '') + ': antes hay que cargar reportes nuevos.</span>' : '') + '</div></div>';
   return fila('Primer aviso', c.a1) + fila('Segundo aviso', c.a2) +
-    '<p class="cal-nota">El primer aviso sale ' + pl(dias.a1, dias.natural ? 'día natural' : 'día hábil', dias.natural ? 'días naturales' : 'días hábiles') + ' antes del pago y el segundo ' + pl(dias.a2, dias.natural ? 'día natural' : 'día hábil', dias.natural ? 'días naturales' : 'días hábiles') + ' antes.</p>';
+    '<p class="cal-nota">El primer aviso sale ' + pl(dias.a1, dias.natural ? 'día natural' : 'día hábil', dias.natural ? 'días naturales' : 'días hábiles') + ' antes del ' + (dias.natural ? 'vencimiento' : 'pago') + ' y el segundo ' + pl(dias.a2, dias.natural ? 'día natural' : 'día hábil', dias.natural ? 'días naturales' : 'días hábiles') + ' antes.</p>';
 }
 function chipAviso(i) { return i.accion === 'PREVENTIVO' ? '<span class="chip suave">Primer aviso</span>' : i.accion === 'VISPERA' ? '<span class="chip amarillo">Segundo aviso</span>' : ''; }
 function grupoCab(icono, titulo, cuantos, extra) { return '<div class="grupo-cab">' + ico(icono) + '<h3>' + titulo + '</h3><span class="cuantos">' + cuantos + '</span><span class="espacio"></span>' + (extra || '') + '</div>'; }
@@ -1265,10 +1272,10 @@ const CONFIG_GRUPOS = [
     ['DIAS_DESCARGA', 'Días de la semana en que descargas el Rep1', 'El Rep9 siempre se baja cada día hábil con corte de hoy. El Rep1 vale hasta donde llegue lo que cargues, así que puedes bajar más rango (incluso el mes). Estos días definen el rango recomendado y cuándo te recordamos. Si no eliges ninguno, se usa la regla de "cada cuántos días" de abajo.', 'dias'],
     ['TANDA_DIAS_HABILES', 'Sin días elegidos: cada cuántos días hábiles se descarga', 'Solo se usa si no hay días de la semana elegidos. Con 1 se descarga todos los días hábiles.', 'num'],
     ['TANDA_ANCHOR_FECHA', 'Sin días elegidos: fecha de arranque del ciclo', 'Solo cuando se descarga cada más de un día hábil. Formato aaaa-mm-dd.', 'txt'],
-    ['CONTEO_DIAS_AVISO', 'Cómo se cuentan los días de los avisos', 'NATURALES = días de calendario antes de la fecha de pago; el aviso sale ese día exacto aunque sea sábado o domingo (requiere el envío automático encendido). HABILES = días hábiles.', 'sel:NATURALES,HABILES'],
-    ['DIAS_TIPO_T_MENOS_5', 'Primer aviso: días antes del pago', 'Se cuentan como indique la opción de arriba.', 'num'],
-    ['DIAS_TIPO_T_MENOS_1', 'Segundo aviso: días antes del pago', 'Se cuentan como indique la opción de arriba.', 'num'],
-    ['SEPARACION_MINIMA_DIAS', 'Separación mínima entre avisos, en días hábiles', 'Si el primer aviso salió hace menos, el segundo se omite.', 'num'],
+    ['CONTEO_DIAS_AVISO', 'Cómo se cuentan los días de los avisos', 'NATURALES = días de calendario antes del vencimiento; el aviso sale ese día exacto aunque sea sábado o domingo (requiere el envío automático encendido) y dice que paga el siguiente día hábil. HABILES = días hábiles antes del pago.', 'sel:NATURALES,HABILES'],
+    ['DIAS_TIPO_T_MENOS_5', 'Primer aviso: días antes del vencimiento', 'Se cuentan como indique la opción de arriba.', 'num'],
+    ['DIAS_TIPO_T_MENOS_1', 'Segundo aviso: días antes del vencimiento', 'Se cuentan como indique la opción de arriba.', 'num'],
+    ['SEPARACION_MINIMA_DIAS', 'Separación mínima entre avisos, en días hábiles', 'Solo aplica con días hábiles. Con días naturales el segundo aviso siempre sale el día antes del vencimiento (solo se omite si el primero salió ese mismo día).', 'num'],
     ['MAX_EDAD_REP9_DIAS_HABILES', 'Antigüedad máxima del Rep9', 'En días hábiles. Con 0 debe ser del día; es lo que usa el calendario de descargas.', 'num'],
     ['MAX_EDAD_REP1_DIAS_HABILES', 'Antigüedad máxima del Rep1', 'Opcional. Con días de descarga elegidos, vacío = sin tope (vale hasta donde llegue lo cargado). Sin días elegidos, vacío usa los días entre descargas menos uno.', 'num']] },
   { t: 'Cálculo de moratorios', n: '', p: [
