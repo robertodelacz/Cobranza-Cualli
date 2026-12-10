@@ -72,13 +72,13 @@ function calendarioAvisos_(pago, dh, reg, dias, hoy, vigenciaHasta) {
   let a1 = null, a2 = null;
   if (reg.previo) a1 = { fecha: reg.previo.fechaKey, estado: 'ENVIADO', cubierto: true };
   else if (dh > 0) {
-    const plan = restarHabiles_(pago, dias.a1), tarde = plan < hoyH;
+    const plan = diaDeEnvio_(pago, dias.a1), tarde = plan < hoyH;
     const f = tarde ? hoyH : plan;
     a1 = { fecha: f, estado: tarde ? 'ATRASADO' : (f === hoyH ? 'HOY' : 'PROGRAMADO'), previsto: plan, cubierto: cubre(f) };
   }
   if (reg.vispera) a2 = { fecha: reg.vispera.fechaKey, estado: 'ENVIADO', cubierto: true };
   else if (dh > 0) {
-    const plan = restarHabiles_(pago, dias.a2), f = plan < hoyH ? hoyH : plan;
+    const plan = diaDeEnvio_(pago, dias.a2), f = plan < hoyH ? hoyH : plan;
     if (a1 && habilesEntre_(a1.fecha, f) < dias.separacion) a2 = { fecha: f, estado: 'OMITIDO', cubierto: true };
     else a2 = { fecha: f, estado: f === hoyH ? 'HOY' : 'PROGRAMADO', cubierto: cubre(f) };
   }
@@ -208,17 +208,19 @@ function calcularCola_() {
 
     // ─── Calendario del aviso ───
     const dh = habilesEntre_(hoy, c.pago);
+    // ¿ya toca el aviso de antelación a? (días naturales: el día de envío ya llegó; hábiles: faltan a días hábiles o menos)
+    const toca = a => dias.natural ? hoy >= diaDeEnvio_(c.pago, a) : dh <= a;
     let estado, accion = null, programadaPara = null, nota = '';
     if (dh < 0) estado = 'VENCIDA';
     else if (dh === 0) estado = 'VENCE_HOY';
     else if (reg.vispera) estado = 'COMPLETA';
     else if (!reg.previo) {
-      if (dh <= dias.a1) accion = 'PREVENTIVO';
-      else { estado = 'PROGRAMADA'; programadaPara = restarHabiles_(c.pago, dias.a1); }
-    } else if (dh <= dias.a2) {
+      if (toca(dias.a1)) accion = 'PREVENTIVO';
+      else { estado = 'PROGRAMADA'; programadaPara = diaDeEnvio_(c.pago, dias.a1); }
+    } else if (toca(dias.a2)) {
       if (habilesEntre_(reg.previo.fechaKey, hoy) >= dias.separacion) accion = 'VISPERA';
       else { estado = 'COMPLETA'; nota = 'El aviso 2 se omite: el aviso 1 salió hace muy poco.'; }
-    } else { estado = 'ESPERA_VISPERA'; programadaPara = restarHabiles_(c.pago, dias.a2); }
+    } else { estado = 'ESPERA_VISPERA'; programadaPara = diaDeEnvio_(c.pago, dias.a2); }
 
     // ─── Bloqueos y alertas ───
     const bloqueos = [], alertas = [];

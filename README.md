@@ -39,14 +39,19 @@ Significa que algún archivo del proyecto de Apps Script es de una versión ante
 - El envío es manual con selección; el envío automático existe (`ENVIO_AUTOMATICO`) pero está apagado.
 
 ## Pruebas incluidas (carpeta `pruebas/` (necesitan `maestro.json`, un volcado del libro, que no se versiona))
-154 pruebas de Node contra los datos reales del libro (calendario, motor, flujo de envío, ajustes, Chat, roles, cartera, ficha de cliente y hoja de trabajo/traza del cálculo) y una prueba de interfaz con Playwright (56 verificaciones: dos cargas separadas y reporte en tarjeta equivocada, enviar, cinta, hoja de trabajo con sus totales, cartera, historial, ajustes, móvil). No se despliegan en Apps Script.
+167 pruebas de Node contra los datos reales del libro (calendario, motor, flujo de envío, ajustes, Chat, roles, cartera, ficha de cliente y hoja de trabajo/traza del cálculo) y una prueba de interfaz con Playwright (56 verificaciones: dos cargas separadas y reporte en tarjeta equivocada, enviar, cinta, hoja de trabajo con sus totales, cartera, historial, ajustes, móvil). No se despliegan en Apps Script.
+
+## Cuándo sale cada aviso (días naturales)
+`CONTEO_DIAS_AVISO = NATURALES` (por omisión): el aviso 1 sale 5 días **naturales** antes de la fecha de pago y el aviso 2, 1 día antes. Un vencimiento en sábado, domingo o inhábil CNBV se paga el lunes y se cuenta como lunes (el saldo se calcula con la fecha original). Si el día del aviso cae en fin de semana o inhábil, **el aviso sale el día hábil anterior** (el viernes), así que los viernes se juntan los avisos del fin de semana. Con `HABILES` se usa la regla anterior (días hábiles antes del pago).
+
+Ejemplo: vence martes 15 → aviso 1 el jueves 10 y aviso 2 el lunes 14. Vence jueves 17 → aviso 1 el viernes 11 (el 12 es sábado) y aviso 2 el miércoles 16.
 
 ## Calendario de descargas y recordatorios
 **Idea:** el saldo (Rep9) cambia cuando un cliente paga o pide dinero, y la cuota (Rep1) no. Por eso:
 
 - **Rep9: cada día hábil, con corte de hoy.** Es lo que da el saldo correcto al aviso. Si no es de hoy, los avisos se bloquean (`MAX_EDAD_REP9_DIAS_HABILES`, 0 = del mismo día).
 - **Rep1: se baja los días de la semana que elijas** (`DIAS_DESCARGA`, por omisión `1` = cada lunes; `1,4` = lunes y jueves). El Rep1 **vale hasta donde llegue lo que cargues**: si bajas todo el mes, vale todo el mes, sin importar qué día lo bajaste. Los días elegidos solo definen el rango recomendado y cuándo se recuerda.
-- **Qué rango del Rep1 filtrar** (mínimo recomendado): con avisos a 5 y 1 día hábil, una descarga hecha el día D que cubre L días hábiles necesita los pagos de D+1 a D+(L−1)+5 días hábiles. Los sábados, domingos y feriados dentro del rango van en el filtro (se pagan el siguiente día hábil). Los vencimientos del propio día D ya no van: sus avisos salieron con la descarga anterior.
+- **Qué rango del Rep1 filtrar** (mínimo recomendado): la plataforma junta los pagos de todos los avisos que saldrán en los días que cubre la descarga (con días naturales, p. ej. la descarga del jueves 10-dic filtra vencimientos del 11/12 al 21/12). Los sábados, domingos y feriados dentro del rango van en el filtro (se pagan el siguiente día hábil). Los vencimientos del propio día D ya no van: sus avisos salieron con la descarga anterior.
 - **Hasta qué día cubre un Rep1**: el envío de un día necesita cargados los pagos de 5 días hábiles después. La plataforma lo calcula con la fecha de vencimiento más lejana del Rep1 cargado y lo muestra en la tarjeta del Rep1. `MAX_EDAD_REP1_DIAS_HABILES` (opcional) pone un tope de antigüedad adicional.
 - **Feriados**: si un día de descarga es inhábil, se corre al siguiente día hábil.
 - **Pantalla**: en Inicio aparece el *Calendario de descargas* (próximas 5, con el rango exacto de cada una) y arriba la fecha de la próxima. Los días se cambian en Configuración con botones Lun a Vie.

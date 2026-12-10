@@ -28,6 +28,7 @@ const SHEETS = {
 // Parámetros nuevos de la v2. inicializarV2() los agrega a Config SOLO si no existen.
 const CONFIG_DEFAULTS = [
   ['DIAS_DESCARGA', '1', 'Días de la semana en que descargas el Rep1 (1 = lunes … 5 = viernes), separados por coma. Ej.: 1 = cada lunes; 1,4 = lunes y jueves. El Rep9 se baja cada día hábil con corte de hoy. Si el día es inhábil, pasa al siguiente hábil. Vacío = usar TANDA_DIAS_HABILES.'],
+  ['CONTEO_DIAS_AVISO', 'NATURALES', 'Cómo se cuentan los días de los avisos: NATURALES = días de calendario antes de la fecha de pago (si cae en fin de semana o inhábil, sale el día hábil anterior); HABILES = días hábiles antes del pago.'],
   ['TANDA_DIAS_HABILES', 1, 'Solo si DIAS_DESCARGA está vacío: cada cuántos días hábiles se descarga un Rep1 nuevo (1 = todos los días hábiles).'],
   ['TANDA_ANCHOR_FECHA', '', 'Fecha aaaa-mm-dd de un día hábil en que se descargó el Rep1. Solo aplica si el Rep1 se descarga cada más de un día hábil.'],
   ['BASE_MORATORIOS', 'NOMINAL', 'Hasta qué fecha se proyectan los moratorios: NOMINAL (fecha del Rep1) o EFECTIVA (día hábil de pago).'],

@@ -7,7 +7,7 @@ const { build } = require('./mock');
 const inc = n => fs.readFileSync(ROOT + '/' + n + '.html', 'utf8');
 const html = inc('index').replace(/<\?!= include\('(\w+)'\); \?>/g, (_, n) => inc(n));
 const OUT = process.env.SHOTS || '/tmp/claude-0/shots'; fs.mkdirSync(OUT, { recursive: true });
-const m = build({ hoy: process.env.HOY || '2026-12-08', dias: '1' });
+const m = build({ hoy: process.env.HOY || '2026-12-08', dias: process.env.DIAS || '1', conteo: process.env.CONTEO || 'HABILES' });
 m.run('inicializarV2()');
 [m.sheets.Cache_Rep1, m.sheets.Cache_Rep9].forEach(sh => { sh.grid[1][1] = "'2026-12-07 09:00:00"; });
 m.run("maxFechaRep1_ = function () { return '2026-12-16'; }");

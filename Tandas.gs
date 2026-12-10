@@ -17,8 +17,31 @@
  *  incluye sábado y domingo cuando corresponde (por eso a veces son 7 días).
  */
 
+/**
+ * Cómo se cuentan los "5 días" y "1 día" de los avisos (CONTEO_DIAS_AVISO):
+ *  · NATURALES (por omisión): días de calendario antes de la fecha de pago efectiva.
+ *    Si ese día cae en sábado, domingo o inhábil, el aviso sale el día hábil ANTERIOR.
+ *  · HABILES: días hábiles antes del pago (regla anterior).
+ */
+function conteoNatural_() { return cfgStr_('CONTEO_DIAS_AVISO', 'NATURALES').toUpperCase() !== 'HABILES'; }
+
+/** Día en que sale el aviso con antelación a (en días) para un pago efectivo. */
+function diaDeEnvio_(pago, a) {
+  if (!conteoNatural_()) return restarHabiles_(pago, a);
+  return anteriorHabil_(addDays_(pago, -a));
+}
+
+/** Pagos efectivos (días hábiles) a los que les toca, el día de envío e, el aviso de antelación a. */
+function pagosDelEnvio_(e, a) {
+  if (!conteoNatural_()) return [sumarHabiles_(e, a)];
+  const out = [], fin = addDays_(siguienteHabil_(addDays_(e, 1)), -1);   // e y los días inhábiles que le siguen
+  for (let t = e; t <= fin; t = addDays_(t, 1)) { const p = addDays_(t, a); if (esHabil_(p)) out.push(p); }
+  return out;
+}
+
 function diasAviso_() {
   return {
+    natural: conteoNatural_(),
     a1: Math.max(1, Math.round(cfgNum_('DIAS_TIPO_T_MENOS_5', 5))),
     a2: Math.max(1, Math.round(cfgNum_('DIAS_TIPO_T_MENOS_1', 1))),
     separacion: Math.max(0, Math.round(cfgNum_('SEPARACION_MINIMA_DIAS', 2)))
@@ -90,7 +113,13 @@ function maxFechaRep1_(sh) {
 function ultimoEnvioCubierto_(fechaMax) {
   if (!fechaMax) return null;
   const dias = diasAviso_();
-  return restarHabiles_(anteriorHabil_(fechaMax), Math.max(dias.a1, dias.a2));
+  const pcov = anteriorHabil_(fechaMax);                    // último pago que ya viene completo
+  if (!dias.natural) return restarHabiles_(pcov, Math.max(dias.a1, dias.a2));
+  for (let s = anteriorHabil_(addDays_(pcov, -1)), n = 0; n < 40; s = anteriorHabil_(addDays_(s, -1)), n++) {
+    const ps = pagosDelEnvio_(s, dias.a1).concat(pagosDelEnvio_(s, dias.a2));
+    if (ps.length && ps.reduce((x, y) => (x > y ? x : y)) <= pcov) return s;
+  }
+  return null;
 }
 
 /** Días hábiles que cubre una descarga hecha en d0 (hasta la siguiente descarga). */
@@ -143,19 +172,19 @@ function esInicioTanda_(d0, L, anchor) {
   return n >= 0 && n % L === 0;
 }
 
-/** Ventana de descarga para una tanda que inicia en d0 y dura L días hábiles. */
+/** Ventana de descarga para una descarga que inicia en d0 y cubre L días hábiles de envío. */
 function ventanaTanda_(d0, L, a1, a2) {
   const aviso1 = a1 || 5, aviso2 = a2 || 1;
-  const pagoDesde = sumarHabiles_(d0, Math.min(aviso1, aviso2));
-  const pagoHasta = sumarHabiles_(d0, (L - 1) + Math.max(aviso1, aviso2));
-  const nominalDesde = addDays_(anteriorHabil_(addDays_(pagoDesde, -1)), 1);
-  const nominalHasta = pagoHasta;
   const dias = [];
-  let envio = d0;
+  let envio = d0, pagoDesde = null, pagoHasta = null;
   for (let k = 0; k < L; k++) {
     if (k > 0) envio = sumarHabiles_(envio, 1);
-    dias.push({ envio: envio, aviso1Pago: sumarHabiles_(envio, aviso1), aviso2Pago: sumarHabiles_(envio, aviso2) });
+    const p1 = pagosDelEnvio_(envio, aviso1), p2 = pagosDelEnvio_(envio, aviso2);
+    p1.concat(p2).forEach(p => { if (!pagoDesde || p < pagoDesde) pagoDesde = p; if (!pagoHasta || p > pagoHasta) pagoHasta = p; });
+    dias.push({ envio: envio, aviso1Pagos: p1, aviso2Pagos: p2, aviso1Pago: p1.length ? p1[0] : null, aviso2Pago: p2.length ? p2[0] : null });
   }
+  const nominalDesde = addDays_(anteriorHabil_(addDays_(pagoDesde, -1)), 1);
+  const nominalHasta = pagoHasta;
   return { d0: d0, longitud: L, pagoDesde: pagoDesde, pagoHasta: pagoHasta,
            nominalDesde: nominalDesde, nominalHasta: nominalHasta, dias: dias };
 }
@@ -173,8 +202,9 @@ function lineaDeTiempo_(hoy, d0, vent, a1, a2) {
       aviso1: false, aviso2: false
     };
     vent.dias.forEach(dd => {
-      if (dd.aviso1Pago === k) item.aviso1 = dd.envio === d0;
-      if (dd.aviso2Pago === k) item.aviso2 = dd.envio === d0;
+      if (dd.envio !== d0) return;
+      if (dd.aviso1Pagos.indexOf(k) >= 0) item.aviso1 = true;
+      if (dd.aviso2Pagos.indexOf(k) >= 0) item.aviso2 = true;
     });
     out.push(item);
   }

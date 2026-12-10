@@ -25,6 +25,7 @@ t('habilesEntre sáb->lun = 1; vie->vie siguiente = 5', () => {
   assert.strictEqual(run("habilesEntre_('2026-10-16','2026-10-09')"), -5);
 });
 t('feriado intermedio: mar 15-sep-2026 + 1 hábil = jue 17 (el 16 es inhábil)', () => assert.strictEqual(run("sumarHabiles_('2026-09-15',1)"), '2026-09-17'));
+run('conteoNatural_ = function () { return false; }');
 t('ventana L=1, viernes 9-oct: pagos 12→16 oct, nominal sáb 10→vie 16', () => {
   const v = run("ventanaTanda_('2026-10-09',1,5,1)");
   assert.strictEqual(v.pagoDesde, '2026-10-12'); assert.strictEqual(v.pagoHasta, '2026-10-16');
@@ -49,7 +50,7 @@ t('estadoTanda_ con __HOY__', () => {
   ctx.__HOY__ = '2026-10-09';
   // cfg_ necesita hoja: se prueba con config vacía
   ctx.SpreadsheetApp = { openById: () => ({ getSheetByName: () => null, getSpreadsheetTimeZone: () => 'America/Mexico_City' }) };
-  run("cfg_(); _cfg.DIAS_DESCARGA = ''");
+  run("cfg_(); _cfg.DIAS_DESCARGA = ''; _cfg.CONTEO_DIAS_AVISO = 'HABILES'; conteoNatural_ = function () { return false; }");
   const e = run('estadoTanda_()');
   assert.strictEqual(e.inicioTanda, true); assert.strictEqual(e.ventana.nominalDesde, '2026-10-10');
   const marcas = e.linea.filter(x => x.aviso1 || x.aviso2).map(x => x.fecha + (x.aviso1 ? ':a1' : ':a2'));

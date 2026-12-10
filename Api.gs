@@ -382,6 +382,7 @@ const VALIDADORES_CONFIG = {
   HORA_ENVIO_AUTOMATICO: v => /^\d+$/.test(v) && Number(v) <= 23,
   MAX_EDAD_REP9_DIAS_HABILES: v => /^\d+$/.test(v) && Number(v) <= 10,
   MAX_EDAD_REP1_DIAS_HABILES: v => v === '' || (/^\d+$/.test(v) && Number(v) <= 10),
+  CONTEO_DIAS_AVISO: v => v === 'NATURALES' || v === 'HABILES',
   DIAS_TIPO_T_MENOS_5: v => /^\d+$/.test(v) && Number(v) >= 1 && Number(v) <= 15,
   DIAS_TIPO_T_MENOS_1: v => /^\d+$/.test(v) && Number(v) >= 1 && Number(v) <= 15,
   TANDA_ANCHOR_FECHA: v => v === '' || /^\d{4}-\d{2}-\d{2}$/.test(v)
