@@ -148,7 +148,8 @@ function filaBitacora_(item, ahora, usuario, calc, status, mensaje, origen, tipo
 function envioAutomaticoDiario() {
   if (!cfgBool_('ENVIO_AUTOMATICO', false)) return;
   const hoy = hoyKey_();
-  if (!esHabil_(hoy)) return;
+  // con días naturales los avisos también salen en sábado, domingo e inhábiles (con los reportes del último día hábil)
+  if (!esHabil_(hoy) && !conteoNatural_()) return;
   const calc = calcularCola_();
   if (!calc.ok) { chatEnviar_('⚠️ *Envío automático detenido:* ' + calc.error); return; }
   const listas = calc.items.filter(i => i.estado === 'LISTA').map(i => i.key);

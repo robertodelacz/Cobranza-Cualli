@@ -104,7 +104,8 @@ function situacionDescarga_() {
   const semana = t.modo === 'semana';
   const faltan = [];
   if (semana) {
-    if (t.esHabil && !fr.rep1.ok) faltan.push('Rep1');
+    // Rep1: hoy debe alcanzar hasta el último día antes de la siguiente descarga posible (con días naturales, el fin de semana)
+    if (t.esHabil && (!fr.rep1.ok || (fr.rep1.hasta && fr.rep1.hasta < envioObligatorioHasta_(t.hoy)))) faltan.push('Rep1');
     if (t.esHabil && !fr.rep9.ok) faltan.push('Rep9');
   } else if (t.esHabil && t.inicioTanda) {
     if (!(c1.fechaKey && c1.fechaKey >= t.hoy)) faltan.push('Rep1');
@@ -120,7 +121,7 @@ function situacionDescarga_() {
 
 /** Dos líneas que explican hasta cuándo cubre una descarga y cuándo toca la siguiente. */
 function lineasCobertura_(k, v) {
-  const fin = sumarHabiles_(k, v.longitud - 1);
+  const fin = ultimoEnvioCiclo_(k, v.longitud);
   const out = [fin === k ? '• Esta descarga cubre el envío del *' + fechaChat_(k) + '*.' : '• Esta descarga cubre los envíos del *' + fechaChat_(k) + '* al *' + fechaChat_(fin) + '*.'];
   const dows = diasDescarga_();
   if (dows) out.push('• Si bajas más rango, cubre más días: el Rep1 vale hasta donde llegue lo que cargues.');
@@ -132,8 +133,8 @@ function rep1FaltaManana_(sig) {
   const dows = diasDescarga_();
   if (!dows) return tocaDescargar_(sig);
   const sh1 = spreadsheet_().getSheetByName(SHEETS.CACHE_REP1);
-  const ult = ultimoEnvioCubierto_(maxFechaRep1_(sh1));
-  return !ult || sig > ult;
+  const ult = ultimoEnvioCubierto_(maxFechaRep1_(sh1), sig);
+  return !ult || ult < envioObligatorioHasta_(sig);
 }
 
 /** Víspera: si el siguiente día hábil hay que cargar el Rep1, se avisa hoy. */
@@ -146,7 +147,9 @@ function avisoVisperaDescarga() {
   const cuando = sig === addDays_(hoy, 1) ? 'Mañana' : 'El ' + nombreDia_(sig);
   const dia = cuando === 'Mañana' ? 'mañana' : 'el ' + nombreDia_(sig);
   const lineas = ['Descárgalos ' + dia + ' a primera hora (' + fechaChat_(sig) + '):'].concat(lineasRango_(v, sig));
-  lineas.push('• Lo que tienes cargado llega hasta hoy: si no cargas el Rep1 nuevo, ' + dia + ' no sale ningún aviso.');
+  const ult = ultimoEnvioCubierto_(maxFechaRep1_(spreadsheet_().getSheetByName(SHEETS.CACHE_REP1)), hoy);
+  if (ult && ult >= sig) lineas.push('• Lo que tienes cargado alcanza hasta el ' + fechaChat_(ult) + ', pero no cubre los envíos que siguen (fin de semana o inhábiles): sin Rep1 nuevo, esos días no sale ningún aviso.');
+  else lineas.push('• Lo que tienes cargado llega hasta ' + (ult && ult >= hoy ? 'el ' + fechaChat_(ult) : 'hoy') + ': si no cargas el Rep1 nuevo, ' + dia + ' no sale ningún aviso.');
   lineas.push('• Los vencimientos de ese día ya no van en el filtro: sus avisos salieron con la descarga anterior.');
   lineas.push.apply(lineas, lineasCobertura_(sig, v));
   const nota = notaInhabiles_(v); if (nota) lineas.push('• ' + nota);

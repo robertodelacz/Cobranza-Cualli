@@ -35,13 +35,14 @@ function calcularFrescura_(c1, c9, hoy, L, cubreHasta) {
   const max9 = Math.round(cfgNum_('MAX_EDAD_REP9_DIAS_HABILES', 0));
   const edad1 = c1 && c1.fechaKey ? Math.max(0, habilesEntre_(c1.fechaKey, hoy)) : 999;
   const edad9 = c9 && c9.fechaKey ? Math.max(0, habilesEntre_(c9.fechaKey, hoy)) : 999;
-  const hoyH = esHabil_(hoy) ? hoy : siguienteHabil_(hoy);
+  // con días naturales el aviso sale también en fin de semana: se compara con hoy tal cual
+  const hoyH = (conteoNatural_() || esHabil_(hoy)) ? hoy : siguienteHabil_(hoy);
   const r9 = { corte: c9, edad: edad9, max: max9, ok: edad9 <= max9, hasta: dows ? null : undefined };
   if (!dows) {
     const max1 = Math.round(cfgNum_('MAX_EDAD_REP1_DIAS_HABILES', L - 1));
     return { rep1: { corte: c1, edad: edad1, max: max1, ok: edad1 <= max1 }, rep9: r9 };
   }
-  const ult = ultimoEnvioCubierto_(cubreHasta);
+  const ult = (c1 && c1.fechaKey) ? ultimoEnvioCubierto_(cubreHasta, c1.fechaKey) : null;   // cobertura continua desde que se cargó
   const tope = cfgStr_('MAX_EDAD_REP1_DIAS_HABILES', '');
   const max1 = tope === '' ? null : Math.round(Number(tope));
   const ok1 = !!(c1 && c1.fechaKey && ult && hoyH <= ult && (max1 === null || isNaN(max1) || edad1 <= max1));
@@ -67,7 +68,7 @@ function vigenciaReportes_(frescura) {
  *           false, antes de esa fecha hay que cargar reportes nuevos.
  */
 function calendarioAvisos_(pago, dh, reg, dias, hoy, vigenciaHasta) {
-  const hoyH = esHabil_(hoy) ? hoy : siguienteHabil_(hoy);
+  const hoyH = (dias.natural || esHabil_(hoy)) ? hoy : siguienteHabil_(hoy);
   const cubre = f => !vigenciaHasta || f <= vigenciaHasta;
   let a1 = null, a2 = null;
   if (reg.previo) a1 = { fecha: reg.previo.fechaKey, estado: 'ENVIADO', cubierto: true };

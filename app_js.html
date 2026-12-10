@@ -140,11 +140,11 @@ function pintarCtx() {
   const e = S.estado; if (!e) return;
   const t = e.tanda;
   $('#ctx-fecha').textContent = dLargaAnio(t.hoy);
-  $('#ctx-tanda').textContent = t.esHabil && t.modo === 'semana' && !t.inicioTanda && t.proxima ? 'Próxima descarga de reportes: ' + dCorta(t.proxima.fecha) : t.esHabil ? 'El Rep1 de hoy cubre vencimientos del ' + dma(t.ventana.nominalDesde) + ' al ' + dma(t.ventana.nominalHasta) : 'Hoy es ' + t.motivoInhabil.toLowerCase() + ': no sale ningún aviso';
+  $('#ctx-tanda').textContent = t.esHabil && t.modo === 'semana' && !t.inicioTanda && t.proxima ? 'Próxima descarga de reportes: ' + dCorta(t.proxima.fecha) : t.esHabil ? 'El Rep1 de hoy cubre vencimientos del ' + dma(t.ventana.nominalDesde) + ' al ' + dma(t.ventana.nominalHasta) : t.dias.natural ? 'Hoy es ' + t.motivoInhabil.toLowerCase() + ': salen los avisos que tocan, con los reportes del último día hábil' : 'Hoy es ' + t.motivoInhabil.toLowerCase() + ': no sale ningún aviso';
   $('#ctx-reportes').innerHTML = ['rep1', 'rep9'].map(tp => {
     const c = e.cortes[tp], st = estadoReporte(tp);
     const txt = st === 'falta' ? 'sin cargar' : (st === 'vencido' ? 'vencido, ' : '') + cuandoTxt(c.fechaHora);
-    return '<button class="ctx-rep" data-ctx-rep title="Ir a Reportes">' + ico(st === 'ok' ? 'ok' : st === 'vencido' ? 'warn' : 'vacio') + '<b>' + REP[tp].n + '</b><span>' + esc(txt) + '</span></button>';
+    return '<button class="ctx-rep" data-ctx-rep title="Ir a Reportes">' + ico(st === 'ok' ? 'ok' : (st === 'vencido' || st === 'corto') ? 'warn' : 'vacio') + '<b>' + REP[tp].n + '</b><span>' + esc(txt) + '</span></button>';
   }).join('');
   $$('[data-ctx-rep]').forEach(b => b.addEventListener('click', () => irA('reportes')));
 }
@@ -195,7 +195,13 @@ function grupos() {
     atendidas: it.filter(i => i.estado === 'COMPLETA' || i.estado === 'VENCE_HOY' || i.estado === 'VENCIDA')
   };
 }
-function estadoReporte(t) { const c = S.estado.cortes[t]; if (!c || !c.cargado) return 'falta'; return c.ok === false ? 'vencido' : 'ok'; }
+function estadoReporte(t) {
+  const c = S.estado.cortes[t]; if (!c || !c.cargado) return 'falta'; if (c.ok === false) return 'vencido';
+  // Rep1 que sirve para hoy pero no alcanza para el fin de semana (no se descarga en sábado ni domingo)
+  const tn = S.estado.tanda;
+  if (t === 'rep1' && c.cubreEnviosHasta && tn.esHabil && tn.dias.natural && c.cubreEnviosHasta < tn.obligatorioHasta) return 'corto';
+  return 'ok';
+}
 
 async function cargarCola(silencioso) {
   const c = await api('getCola');
@@ -208,9 +214,20 @@ async function cargarCola(silencioso) {
 
 /* ═══════════════════════ HOY ═══════════════════════════════════════════════ */
 function textoHeroe() {
+  const base = heroeBase();
+  const t = S.estado.tanda, v = t.ventana;
+  if (estadoReporte('rep1') === 'corto' && estadoReporte('rep9') === 'ok') {
+    const rango = 'vencimientos del ' + dma(v.nominalDesde) + ' al ' + dma(v.nominalHasta);
+    const nota = 'Hoy toca cargar el Rep1 con ' + rango + ': lo que tienes cargado no alcanza para los avisos del fin de semana, que salen solos.';
+    return { h: base.h, s: (base.s ? base.s + ' ' : '') + nota };
+  }
+  return base;
+}
+function heroeBase() {
   const e = S.estado, t = e.tanda, v = t.ventana;
-  const r1 = estadoReporte('rep1'), r9 = estadoReporte('rep9');
-  if (!t.esHabil) return { h: 'Hoy es ' + t.motivoInhabil.toLowerCase() + '. No sale ningún aviso.', s: 'La próxima descarga de reportes es el ' + dLarga(t.d0) + '.' };
+  const r1 = estadoReporte('rep1') === 'corto' ? 'ok' : estadoReporte('rep1'), r9 = estadoReporte('rep9');
+  if (!t.esHabil && !t.dias.natural) return { h: 'Hoy es ' + t.motivoInhabil.toLowerCase() + '. No sale ningún aviso.', s: 'La próxima descarga de reportes es el ' + dLarga(t.d0) + '.' };
+  if (!t.esHabil && !(r1 === 'ok' && r9 === 'ok')) return { h: 'Hoy es ' + t.motivoInhabil.toLowerCase() + ' y los reportes cargados no alcanzan para los avisos de hoy.', s: 'Sin reportes al día no sale ningún aviso. Cárgalos ahora si quieres que salgan hoy, o el ' + dLarga(t.d0) + ' en la descarga normal.' };
   const rango = 'vencimientos del ' + dma(v.nominalDesde) + ' al ' + dma(v.nominalHasta);
   if (r1 === 'ok' && r9 === 'ok' && S.cola && S.cola.ok) {
     const g = grupos(), n = g.listos.length, aten = g.revisar.length + g.bloqueadas.length;
@@ -231,7 +248,7 @@ function textoHeroe() {
 }
 
 function avisoHoyTxt(t) {
-  if (!t.esHabil) return '';
+  if (!t.esHabil && !t.dias.natural) return '';
   const lista = f => { const x = t.linea.filter(d => d[f]).map(d => d.fecha); return x.length < 2 ? x.map(dLarga).join('') : x.slice(0, -1).map(k => dLarga(k).replace(/ de [a-zé]+$/, '')).join(', ') + ' y ' + dLarga(x[x.length - 1]); };
   const l2 = lista('aviso2'), l1 = lista('aviso1'), p = [];
   if (l2) p.push('el segundo aviso a quienes pagan el ' + l2);
@@ -250,9 +267,9 @@ function reglaHTML(t) {
     const pie = !d.habil ? '<span class="etq" title="' + esc(d.motivo) + '">' + esc(d.motivo) + '</span>' : (d.idx > 0 ? '<span class="etq">día ' + d.idx + '</span>' : '<span class="etq"></span>');
     return '<div class="dia ' + (d.habil ? '' : 'inhabil ') + (d.enRep1 ? 'cubre ' : '') + (d.esHoy ? 'hoy' : '') + '">' + marca + '<span class="dow">' + DOW[d.dow] + '</span><span class="dnum">' + Number(d.fecha.slice(8)) + '</span><span class="mes">' + mes + '</span>' + pie + '</div>';
   }).join('');
-  return '<div class="regla" style="--n:' + t.linea.length + '" role="img" aria-label="Próximos días hábiles">' + celdas + '</div>' +
-    '<div class="leyenda"><span><i class="h"></i>Hoy</span><span><i></i>Vencimientos que cubre el Rep1 de hoy</span><span><i class="raya"></i>Fin de semana o inhábil: no cuenta</span></div>' +
-    '<p class="nota" style="margin-top:6px">' + (t.dias.natural ? 'El primer aviso sale ' + t.dias.a1 + ' días naturales antes del pago y el segundo ' + pl(t.dias.a2, 'día', 'días') + ' antes. Si ese día cae en fin de semana o inhábil, sale el viernes (o el día hábil anterior). Un vencimiento en sábado, domingo o inhábil se paga el lunes.' : 'Un pago que cae en día inhábil se avisa y se cobra el siguiente día hábil.') + '</p>';
+  return '<div class="regla" style="--n:' + t.linea.length + '" role="img" aria-label="Próximos días">' + celdas + '</div>' +
+    '<div class="leyenda"><span><i class="h"></i>Hoy</span><span><i></i>Vencimientos que cubre el Rep1 de hoy</span><span><i class="raya"></i>' + (t.dias.natural ? 'Fin de semana o inhábil: no se paga, pero sí salen avisos' : 'Fin de semana o inhábil: no cuenta') + '</span></div>' +
+    '<p class="nota" style="margin-top:6px">' + (t.dias.natural ? 'El primer aviso sale ' + t.dias.a1 + ' días naturales antes del pago y el segundo ' + pl(t.dias.a2, 'día', 'días') + ' antes, aunque ese día sea sábado, domingo o inhábil: esos avisos salen solos con los reportes del último día hábil, sin descargar nada en fin de semana. Un vencimiento en sábado, domingo o inhábil se paga el siguiente día hábil.' : 'Un pago que cae en día inhábil se avisa y se cobra el siguiente día hábil.') + '</p>';
 }
 
 function proximaTxt(t) {
@@ -274,7 +291,7 @@ function descargasHTML(t) {
   return '<div class="panel descargas"><div class="panel-cab"><div><h3>Calendario de descargas</h3><p>Rep1 los ' + esc(dias) + '. Cada descarga cubre los avisos hasta la siguiente y vale hasta donde llegue lo que cargues. El Rep9 se baja cada día hábil, con corte de hoy.</p></div>' +
     (can('config') ? '<button class="btn chico" data-ir="config">Cambiar días</button>' : '') + '</div>' +
     '<div class="tabla-wrap" style="border:0;border-radius:0"><table class="tabla"><thead><tr><th>Descarga</th><th>Qué filtras en el Rep1</th><th class="oculta-m">Avisos que cubre</th><th class="der">Estado</th></tr></thead><tbody>' + filas + '</tbody></table></div>' +
-    '<div class="panel-cuerpo nota">Los sábados, domingos y feriados que caen dentro del rango sí van en el filtro: se pagan el siguiente día hábil. Los vencimientos del día de la descarga ya no van: sus avisos salieron con la descarga anterior. Te llega un recordatorio por Chat y correo la víspera de cada descarga del Rep1 y cada mañana para el Rep9.</div></div>';
+    '<div class="panel-cuerpo nota">Los sábados, domingos y feriados que caen dentro del rango sí van en el filtro: se pagan el siguiente día hábil. Los vencimientos del día de la descarga ya no van: sus avisos salieron con la descarga anterior. ' + (t.dias.natural ? 'Cada descarga cubre también el sábado y el domingo que siguen, así que en fin de semana no hay que bajar nada. ' : '') + 'Te llega un recordatorio por Chat y correo la víspera de cada descarga del Rep1 y cada mañana para el Rep9.</div></div>';
 }
 
 function kpisHoyHTML() {
@@ -314,7 +331,8 @@ function pintarHoy() {
   const raiz = $('#v-hoy'); if (!raiz || !S.estado) return;
   const e = S.estado, t = e.tanda, tx = textoHeroe();
   const reportesOk = estadoReporte('rep1') === 'ok' && estadoReporte('rep9') === 'ok';
-  const g = grupos(), colaOk = !!(S.cola && S.cola.ok && reportesOk), aten = g.revisar.length + g.bloqueadas.length;
+  const puedeEnviar = ['ok', 'corto'].indexOf(estadoReporte('rep1')) >= 0 && estadoReporte('rep9') === 'ok';
+  const g = grupos(), colaOk = !!(S.cola && S.cola.ok && puedeEnviar), aten = g.revisar.length + g.bloqueadas.length;
   let acc = '';
   if (colaOk && g.listos.length && can('enviar')) acc = '<button class="btn principal grande" data-enviar-listos>' + icoI('enviar') + 'Enviar ' + pl(g.listos.length, 'aviso', 'avisos') + '</button><button class="btn grande" data-ir="avisos">Revisar la lista</button>';
   else if (!reportesOk && can('cargar')) acc = '<button class="btn principal grande" data-ir="reportes">' + icoI('reportes') + 'Cargar los reportes</button>';
@@ -371,7 +389,7 @@ function filtroAyudaHTML(tp) {
 
 function tarjetaCarga(tp) {
   const e = S.estado, R = REP[tp], c = e.cortes[tp], st = estadoReporte(tp), it = S.carga[tp];
-  const chip = st === 'ok' ? '<span class="chip oscuro">' + ico('ok') + 'Al día</span>' : st === 'vencido' ? '<span class="chip rojo">Vencido</span>' : '<span class="chip">Sin cargar</span>';
+  const chip = st === 'ok' ? '<span class="chip oscuro">' + ico('ok') + 'Al día</span>' : st === 'vencido' ? '<span class="chip rojo">Vencido</span>' : st === 'corto' ? '<span class="chip amarillo">Falta rango</span>' : '<span class="chip">Sin cargar</span>';
   const permitido = can('cargar');
   let cuerpo;
   if (it && (it.estado === 'leyendo' || it.estado === 'validando' || it.estado === 'guardando')) {
@@ -391,6 +409,7 @@ function tarjetaCarga(tp) {
       '<div><b>' + pl(c.filas, R.unidad[0], R.unidad[1]) + '</b><span>' + (tp === 'rep1' && rango ? 'Vencimientos ' + esc(rango.replace(' a ', ' al ')) : 'en el archivo cargado') + '</span></div></div>' +
       (c.archivo ? '<p class="nota">Archivo: ' + esc(c.archivo) + '</p>' : '') +
       (st === 'vencido' ? '<div class="carga-aviso"><b>' + ico('warn') + (tp === 'rep1' && c.cubreEnviosHasta !== undefined && c.cubreHasta ? 'Ya no cubre los avisos de hoy</b><p style="font-size:14px;margin-top:4px">Lo cargado llega hasta los vencimientos del ' + dma(c.cubreHasta) + '. Descarga uno que llegue más lejos.</p></div>' : 'Ya no está al día</b><p style="font-size:14px;margin-top:4px">Tiene ' + pl(c.edad, 'día hábil', 'días hábiles') + ' y el máximo permitido es ' + c.max + '.</p></div>') : '') +
+      (st === 'corto' ? '<div class="carga-aviso"><b>' + ico('warn') + 'No alcanza para el fin de semana</b><p style="font-size:14px;margin-top:4px">Cubre los avisos hasta el ' + dLarga(c.cubreEnviosHasta) + '. Hoy hay que cargar uno con más rango para que sábado y domingo salgan solos.</p></div>' : '') +
       (st === 'ok' && tp === 'rep1' && c.cubreEnviosHasta ? '<p class="nota">Cubre los avisos hasta el ' + dLarga(c.cubreEnviosHasta) + '.</p>' : '') +
       (st !== 'ok' ? filtroAyudaHTML(tp) : '') +
       '<div class="cc-acciones"><button class="btn" data-ver-reporte="' + tp + '">' + icoI('ojo') + 'Ver contenido</button></div>' + (permitido ? zonaHTML(tp, true) : '');
@@ -1246,7 +1265,7 @@ const CONFIG_GRUPOS = [
     ['DIAS_DESCARGA', 'Días de la semana en que descargas el Rep1', 'El Rep9 siempre se baja cada día hábil con corte de hoy. El Rep1 vale hasta donde llegue lo que cargues, así que puedes bajar más rango (incluso el mes). Estos días definen el rango recomendado y cuándo te recordamos. Si no eliges ninguno, se usa la regla de "cada cuántos días" de abajo.', 'dias'],
     ['TANDA_DIAS_HABILES', 'Sin días elegidos: cada cuántos días hábiles se descarga', 'Solo se usa si no hay días de la semana elegidos. Con 1 se descarga todos los días hábiles.', 'num'],
     ['TANDA_ANCHOR_FECHA', 'Sin días elegidos: fecha de arranque del ciclo', 'Solo cuando se descarga cada más de un día hábil. Formato aaaa-mm-dd.', 'txt'],
-    ['CONTEO_DIAS_AVISO', 'Cómo se cuentan los días de los avisos', 'NATURALES = días de calendario antes de la fecha de pago; si ese día cae en fin de semana o inhábil, el aviso sale el día hábil anterior (el viernes). HABILES = días hábiles.', 'sel:NATURALES,HABILES'],
+    ['CONTEO_DIAS_AVISO', 'Cómo se cuentan los días de los avisos', 'NATURALES = días de calendario antes de la fecha de pago; el aviso sale ese día exacto aunque sea sábado o domingo (requiere el envío automático encendido). HABILES = días hábiles.', 'sel:NATURALES,HABILES'],
     ['DIAS_TIPO_T_MENOS_5', 'Primer aviso: días antes del pago', 'Se cuentan como indique la opción de arriba.', 'num'],
     ['DIAS_TIPO_T_MENOS_1', 'Segundo aviso: días antes del pago', 'Se cuentan como indique la opción de arriba.', 'num'],
     ['SEPARACION_MINIMA_DIAS', 'Separación mínima entre avisos, en días hábiles', 'Si el primer aviso salió hace menos, el segundo se omite.', 'num'],
@@ -1265,7 +1284,7 @@ const CONFIG_GRUPOS = [
     ['BCC_FIJO', 'Copia oculta fija', '', 'txt'],
     ['ASUNTO_RFC2047', 'Codificar el asunto como en la v1', 'Déjalo activo salvo que el asunto se vea mal en algún cliente de correo.', 'bool']] },
   { t: 'Envío automático y Chat', n: 'Un espacio de Chat recibe el recordatorio de descarga, el aviso de reportes faltantes y el resumen de cada envío.', p: [
-    ['ENVIO_AUTOMATICO', 'Enviar solo los avisos listos', 'Si está apagado, los avisos se mandan únicamente desde esta pantalla.', 'bool'],
+    ['ENVIO_AUTOMATICO', 'Enviar solo los avisos listos', 'Si está apagado, los avisos se mandan únicamente desde esta pantalla. Para que salgan solos en sábado y domingo debe estar encendido.', 'bool'],
     ['HORA_ENVIO_AUTOMATICO', 'Hora del envío automático', 'De 0 a 23.', 'num'],
     ['HORA_VISPERA_DESCARGA', 'Hora del aviso de la víspera ("mañana toca descargar el Rep1")', 'De 0 a 23. Se manda el día hábil anterior a que el Rep1 deje de cubrir los avisos.', 'num'],
     ['HORA_RECORDATORIO', 'Hora del recordatorio de la mañana (Rep9 de cada día y Rep1 cuando toca)', 'De 0 a 23.', 'num'],
