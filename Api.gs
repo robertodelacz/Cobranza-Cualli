@@ -510,29 +510,52 @@ function getCalendarioMes(anio, mes) {
     const ultimo = addDays_(sigMes, -1);
     const ini = addDays_(primero, -((dow_(primero) + 6) % 7));            // lunes de la primera semana
     const fin = addDays_(ultimo, (7 - dow_(ultimo)) % 7);                 // domingo de la última
-    const dias = diasAviso_(), natural = dias.natural;
-    const sh1 = spreadsheet_().getSheetByName(SHEETS.CACHE_REP1);
-    const cub = sh1 ? maxFechaRep1_(sh1) : null;
-    const ult = cub ? ultimoEnvioCubierto_(cub, hoy) : null;               // hasta cuándo alcanza el Rep1 cargado
+    const ctx = contextoCalendario_(hoy);
     const celdas = [];
-    for (let k = ini; k <= fin; k = addDays_(k, 1)) {
-      const hab = esHabil_(k);
-      const sale = natural || hab;
-      const descarga = tocaDescargar_(k);
-      let v = null;
-      if (descarga) {
-        const w = ventanaDescarga_(k);
-        v = { desde: w.nominalDesde, hasta: w.nominalHasta, enviosDesde: k, enviosHasta: ultimoEnvioCiclo_(k, longitudDesde_(k)) };
-      }
-      celdas.push({
-        fecha: k, dow: dow_(k), delMes: k >= primero && k <= ultimo, esHoy: k === hoy,
-        habil: hab, motivo: hab ? '' : motivoInhabil_(k),
-        rep9: hab, descarga: descarga, ventana: v,
-        a1: sale ? avisosDelDia_(k, dias.a1, natural) : [], a2: sale ? avisosDelDia_(k, dias.a2, natural) : [],
-        cubierto: k >= hoy && !!ult && k <= ult
-      });
-    }
-    return { ok: true, anio: a, mes: m, hoy: hoy, natural: natural, a1: dias.a1, a2: dias.a2, coberturaHasta: ult, celdas: celdas };
+    for (let k = ini; k <= fin; k = addDays_(k, 1)) celdas.push(celdaCalendario_(k, ctx, primero, ultimo));
+    return { ok: true, anio: a, mes: m, hoy: hoy, natural: ctx.natural, a1: ctx.a1, a2: ctx.a2, coberturaHasta: ctx.ult, celdas: celdas };
+  });
+}
+
+/** Lo que comparten todas las celdas del calendario: reglas de avisos y hasta dónde alcanza el Rep1 cargado. */
+function contextoCalendario_(hoy) {
+  const dias = diasAviso_();
+  const sh1 = spreadsheet_().getSheetByName(SHEETS.CACHE_REP1);
+  const cub = sh1 ? maxFechaRep1_(sh1) : null;
+  return { hoy: hoy, natural: dias.natural, a1: dias.a1, a2: dias.a2, ult: cub ? ultimoEnvioCubierto_(cub, hoy) : null };
+}
+
+/** Un día del calendario: si es hábil, si toca descargar, qué avisos salen y si el Rep1 cargado lo cubre. */
+function celdaCalendario_(k, ctx, primero, ultimo) {
+  const hab = esHabil_(k), hoy = ctx.hoy;
+  const sale = ctx.natural || hab;
+  const descarga = tocaDescargar_(k);
+  let v = null;
+  if (descarga) {
+    const w = ventanaDescarga_(k);
+    v = { desde: w.nominalDesde, hasta: w.nominalHasta, enviosDesde: k, enviosHasta: ultimoEnvioCiclo_(k, longitudDesde_(k)) };
+  }
+  return {
+    fecha: k, dow: dow_(k), delMes: primero ? (k >= primero && k <= ultimo) : true, esHoy: k === hoy,
+    habil: hab, motivo: hab ? '' : motivoInhabil_(k),
+    rep9: hab, descarga: descarga, ventana: v,
+    a1: sale ? avisosDelDia_(k, ctx.a1, ctx.natural) : [], a2: sale ? avisosDelDia_(k, ctx.a2, ctx.natural) : [],
+    cubierto: k >= hoy && !!ctx.ult && k <= ctx.ult
+  };
+}
+
+/**
+ * Para la barra de cobertura de Inicio: los próximos `n` días (por omisión 14) con lo mismo que el calendario.
+ * Solo lee; no cambia ninguna regla.
+ */
+function getCoberturaInicio(n) {
+  return envolver_(() => {
+    const hoy = hoyKey_();
+    const total = Math.min(Math.max(Number(n) || 14, 7), 31);
+    const ctx = contextoCalendario_(hoy);
+    const celdas = [];
+    for (let i = 0; i < total; i++) celdas.push(celdaCalendario_(addDays_(hoy, i), ctx, null, null));
+    return { ok: true, hoy: hoy, natural: ctx.natural, a1: ctx.a1, a2: ctx.a2, coberturaHasta: ctx.ult, celdas: celdas };
   });
 }
 function getHojaTrabajo() { return envolver_(() => armarHojaTrabajo_()); }

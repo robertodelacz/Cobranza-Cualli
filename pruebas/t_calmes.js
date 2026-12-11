@@ -21,4 +21,9 @@ ok('HABILES: sábado no sale ningún aviso', ch('2026-12-12').a1.length === 0 &&
 ok('HABILES: viernes 11 sí sale', ch('2026-12-11').a1.length === 1);
 ok('mes inválido se rechaza', m.plain(m.run('getCalendarioMes(2026, 13)')).ok === false);
 ok('enero 2027 cuadra (año nuevo inhábil)', (() => { const e = m.plain(m.run('getCalendarioMes(2027, 1)')); const x = e.celdas.find(z => z.fecha === '2027-01-01'); return e.ok && x && !x.habil; })());
+const ci = m.plain(m.run('getCoberturaInicio(14)'));
+ok('cobertura de Inicio: 14 días seguidos desde hoy', ci.ok && ci.celdas.length === 14 && ci.celdas[0].fecha === '2026-12-11' && ci.celdas[13].fecha === '2026-12-24', ci.error);
+ok('cobertura de Inicio: cada día coincide con el calendario del mes', ci.celdas.every(x => { const y = c(x.fecha); return y && JSON.stringify([x.habil, x.descarga, x.a1, x.a2, x.cubierto, x.ventana]) === JSON.stringify([y.habil, y.descarga, y.a1, y.a2, y.cubierto, y.ventana]); }));
+ok('cobertura de Inicio: lo cubierto es continuo (sin huecos) y termina en coberturaHasta', (() => { const cub = ci.celdas.map(x => x.cubierto); const ult = cub.lastIndexOf(true); return cub.slice(0, ult + 1).every(Boolean) && (ult < 0 || ci.celdas[ult].fecha <= ci.coberturaHasta); })(), JSON.stringify([ci.coberturaHasta, ci.celdas.map(x => x.cubierto ? 1 : 0).join('')]));
+ok('cobertura de Inicio: el tamaño se limita entre 7 y 31 días', m.plain(m.run('getCoberturaInicio(2)')).celdas.length === 7 && m.plain(m.run('getCoberturaInicio(99)')).celdas.length === 31);
 console.log(fallas ? fallas + ' FALLAS' : 'pruebas OK'); process.exit(fallas ? 1 : 0);

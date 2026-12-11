@@ -62,9 +62,10 @@ const shot = async (page, n, full) => {
   check('Hoy: hay dos tarjetas de carga, una por reporte', (await page.$$('#v-hoy .carga-card')).length === 2 && !!(await page.$('[data-archivo="rep1"]')) && !!(await page.$('[data-archivo="rep9"]')));
   check('Hoy: no hay casillas para palomear en la carga', (await page.$$('#v-hoy input[type=checkbox]')).length === 0);
   check('Menú: cada sección trae su descripción corta', (await page.$$('.nav-item .nav-txt small')).length === 10);
+  check('Inicio: la barra de cobertura marca días cubiertos y al tocar un día da el detalle', await (async () => { await page.waitForSelector('#cobertura-root .cb-dia'); const n = (await page.$$('#cobertura-root .cb-dia')).length; const cub = (await page.$$('#cobertura-root .cb-dia.cub')).length; await page.click('#cobertura-root .cb-dia >> nth=3'); await page.waitForSelector('#cobertura-root .cal-det', { timeout: 4000 }); const ok = (await page.textContent('#cobertura-root .cal-det')).includes('Qué se descarga'); await page.click('#cobertura-root .cb-dia >> nth=3'); const cerr = !(await page.$('#cobertura-root .cal-det')); const tit = await page.textContent('#cobertura-root .cobertura h3'); return n === 14 && (cub > 0 ? /cubiertos hasta/.test(tit) : /Todavía no hay avisos cubiertos/.test(tit)) && ok && cerr; })());
   check('Menú: tres grupos (Cada día, Consultar, Ajustes)', (await page.$$('.nav-grupo')).length === 3);
   check('Ayuda: botón "?" abre una explicación y se cierra con Esc', await (async () => { await page.click('#v-hoy button.ayuda >> nth=0'); const a = !!(await page.$('.pop')); await page.keyboard.press('Escape'); return a && !(await page.$('.pop')); })());
-  check('Ayuda: el modal de ayuda trae glosario', await (async () => { await page.click('#btn-ayuda'); await page.waitForSelector('.modal .glosario'); const n = (await page.$$('.modal .glosario > *')).length; await page.keyboard.press('Escape'); return n >= 8; })());
+  check('Ayuda: el modal de ayuda trae glosario', await (async () => { await page.click('#btn-ayuda2'); await page.waitForSelector('.modal .glosario'); const n = (await page.$$('.modal .glosario > *')).length; await page.keyboard.press('Escape'); return n >= 8; })());
   check('Calendario: muestra el mes con sus días y al tocar uno da el detalle', await (async () => { await page.click('[data-nav="calendario"]'); await page.waitForSelector('#v-calendario .cal-dia'); const n = (await page.$$('#v-calendario .cal-dia')).length; await page.click('#v-calendario .cal-dia:not(.fuera) >> nth=3'); await page.waitForTimeout(200); const det = await page.textContent('#v-calendario .cal-det').catch(() => ''); await page.click('[data-nav="hoy"]'); return n >= 28 && det.length > 20; })());
   check('Instalación: sin avisos de archivos desactualizados en el entorno de prueba', (await page.$$('#banners .banner.error')).length === 0);
   check('Logo de Cualli presente (imagen o letra de respaldo)', !!(await page.$('.lado-marca .logo-tile img, .lado-marca .logo-tile .logo-c')));
@@ -93,7 +94,7 @@ const shot = async (page, n, full) => {
   await shot(page, '04_hoy_listo', true);
   const h1b = await page.textContent('#v-hoy h1');
   check('Hoy: anuncia avisos listos', /listos? para enviar/i.test(h1b), h1b);
-  check('Hoy: los dos reportes aparecen al día en la barra superior', (await page.$$eval('#ctx-reportes .ctx-rep', e => e.length)) === 2 && !/sin cargar|vencido/.test(await page.textContent('#ctx-reportes')), await page.textContent('#ctx-reportes'));
+  check('Hoy: los dos reportes aparecen al día en la barra superior', (await page.$$eval('#ctx-reportes .ctx-rep', e => e.length)) === 1 && /Rep1/.test(await page.textContent('#ctx-reportes')) && /Rep9/.test(await page.textContent('#ctx-reportes')) && !/sin cargar|vencido|incompleto/.test(await page.textContent('#ctx-reportes')), await page.textContent('#ctx-reportes'));
   check('Hoy: tarjetas de KPI', (await page.$$('#v-hoy .kpi')).length === 4);
   check('Hoy: resumen de cartera visible', !!(await page.$('#v-hoy .cc-datos')));
 

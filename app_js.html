@@ -130,9 +130,11 @@ async function arrancar() {
   $('#yo-correo').textContent = e.usuario.email;
   $('#yo-inicial').textContent = (e.usuario.email || '?').charAt(0).toUpperCase();
   $('#yo-rol').textContent = ({ ADMIN: 'Administración', COORDINADORA: 'Coordinación', GERENTE: 'Gerencia', AUDITORIA: 'Consulta', SIN_ACCESO: 'Sin acceso' })[e.usuario.rol] || e.usuario.rol;
+  $$('.nav-item').forEach(n => { const sm = $('small', n); if (sm) n.title = sm.textContent; });
   pintarBanners(); pintarCtx();
   if (e.inicializado && e.cortes.rep1.cargado && e.cortes.rep9.cargado) await cargarCola(true);
   api('getResumenInicio').then(r => { S.resumen = r; if (S.vista === 'hoy') pintarHoy(); });
+  cargarCobertura();
   irA('hoy');
   if (!tourVisto()) setTimeout(() => { if (!$('#modal-root').firstChild) abrirTour(0); }, 700);
 }
@@ -142,11 +144,10 @@ function pintarCtx() {
   const t = e.tanda;
   $('#ctx-fecha').textContent = dLargaAnio(t.hoy);
   $('#ctx-tanda').textContent = t.esHabil && t.modo === 'semana' && !t.inicioTanda && t.proxima ? 'Próxima descarga de reportes: ' + dCorta(t.proxima.fecha) : t.esHabil ? 'El Rep1 de hoy cubre vencimientos del ' + dma(t.ventana.nominalDesde) + ' al ' + dma(t.ventana.nominalHasta) : t.dias.natural ? 'Hoy es ' + t.motivoInhabil.toLowerCase() + ': salen los avisos que tocan, con los reportes del último día hábil' : 'Hoy es ' + t.motivoInhabil.toLowerCase() + ': no sale ningún aviso';
-  $('#ctx-reportes').innerHTML = ['rep1', 'rep9'].map(tp => {
-    const c = e.cortes[tp], st = estadoReporte(tp);
-    const txt = st === 'falta' ? 'sin cargar' : (st === 'vencido' ? 'vencido, ' : '') + cuandoTxt(c.fechaHora);
-    return '<button class="ctx-rep" data-ctx-rep title="Ir a Reportes">' + ico(st === 'ok' ? 'ok' : (st === 'vencido' || st === 'corto') ? 'warn' : 'vacio') + '<b>' + REP[tp].n + '</b><span>' + esc(txt) + '</span></button>';
-  }).join('');
+  const est = ['rep1', 'rep9'].map(tp => ({ tp: tp, c: e.cortes[tp], st: estadoReporte(tp) }));
+  const todos = est.every(x => x.st === 'ok');
+  $('#ctx-reportes').innerHTML = '<button class="ctx-rep ' + (todos ? 'ok' : 'aviso') + '" data-ctx-rep title="' + esc(est.map(x => REP[x.tp].n + ': ' + (x.st === 'falta' ? 'sin cargar' : (x.st === 'vencido' ? 'vencido, ' : '') + cuandoTxt(x.c.fechaHora))).join(' · ')) + '">' +
+    est.map(x => ico(x.st === 'ok' ? 'ok' : (x.st === 'vencido' || x.st === 'corto') ? 'warn' : 'vacio') + '<b>' + REP[x.tp].n + '</b>' + (x.st === 'ok' ? '' : '<span>' + (x.st === 'falta' ? 'sin cargar' : x.st === 'vencido' ? 'vencido' : 'incompleto') + '</span>')).join('') + '</button>';
   $$('[data-ctx-rep]').forEach(b => b.addEventListener('click', () => irA('reportes')));
 }
 
@@ -167,10 +168,11 @@ function irA(v) {
   cerrarLateral(); cerrarPop();
   $$('#nav button').forEach(b => b.setAttribute('aria-current', b.dataset.nav === v ? 'page' : 'false'));
   VISTAS.forEach(id => $('#v-' + id).classList.toggle('oculto', id !== v));
+  const ct = $('#ctx-tanda'); if (ct) ct.hidden = (v === 'hoy');
   window.scrollTo(0, 0);
   RENDER[v]();
 }
-['#btn-ayuda', '#btn-ayuda2'].forEach(id => { const b = $(id); if (b) b.addEventListener('click', abrirAyuda); });
+['#btn-ayuda2'].forEach(id => { const b = $(id); if (b) b.addEventListener('click', abrirAyuda); });
 $('#nav').addEventListener('click', e => { const b = e.target.closest('button[data-nav]'); if (b) irA(b.dataset.nav); });
 
 async function refrescarEstado() {
@@ -419,15 +421,43 @@ function detallePasoHTML(P, t) {
   return '<div class="panel paso-det"><div class="ok-grande">' + ico('listo') + '<div><b>Todo listo por hoy</b><span>' + esc(prox || 'No hay nada más que hacer con los reportes cargados.') + '</span></div></div></div>';
 }
 
-function semanaHTML(t) {
-  const desc = t.calendario.map(c => c.fecha);
-  const celdas = t.linea.slice(0, 7).map(d => {
-    const esD = desc.indexOf(d.fecha) >= 0;
-    const pie = !d.habil ? (t.dias.natural ? 'Salen avisos' : 'Sin avisos') : esD ? '<span class="tagr1">Rep1</span>' : 'Rep9';
-    return '<div class="sd ' + (d.esHoy ? 'hoy ' : '') + (!d.habil ? 'inh ' : '') + (esD ? 'desc' : '') + '"><span class="d1">' + DOW[d.dow] + '</span><span class="d2">' + Number(d.fecha.slice(8)) + '</span><span class="d3">' + (esD ? pie + '<br>y Rep9' : !d.habil ? esc(d.motivo) + '<br>' + pie : pie) + '</span></div>';
+/* ─── Barra de cobertura: hasta dónde llegan los avisos con los reportes cargados ─── */
+async function cargarCobertura() {
+  if (S.cobCargando) return; S.cobCargando = true;
+  let r; try { r = await api('getCoberturaInicio', 14); } catch (e) { r = { ok: false, error: String(e && e.message || e) }; }
+  S.cobCargando = false; S.cob = r; S.cobRefrescar = false;
+  if (S.vista === 'hoy') pintarCobertura();
+}
+
+function coberturaHTML() {
+  const r = S.cob;
+  if (!r) return '<div class="panel cobertura"><div class="cargando"><span class="giro"></span>Calculando hasta dónde llegan tus avisos…</div></div>';
+  if (!r.ok) return '<div class="panel cobertura"><div class="vacio"><b>No se pudo calcular la cobertura</b>' + esc(r.error) + '</div></div>';
+  const hoy = r.hoy, ult = r.coberturaHasta, hay = !!ult && ult >= hoy, cs = r.celdas;
+  const sel = S.cobSel ? cs.find(c => c.fecha === S.cobSel) : null;
+  const prox = cs.find(c => c.descarga && c.fecha >= hoy && !(c.ventana && ult && ult >= c.ventana.enviosHasta));
+  const celdas = cs.map((c, i) => {
+    const d = pk(c.fecha), dia = d.getUTCDate(), ant = cs[i - 1], sig = cs[i + 1];
+    const ini = c.cubierto && !(ant && ant.cubierto), fin = c.cubierto && !(sig && sig.cubierto);
+    const cls = ['cb-dia', c.esHoy ? 'hoy' : '', c.cubierto ? 'cub' : '', !c.habil ? 'inh' : '', c.descarga ? 'desc' : '', ini ? 'ini' : '', fin ? 'fin' : '', sel && sel.fecha === c.fecha ? 'sel' : ''].filter(Boolean).join(' ');
+    return '<button class="' + cls + '" data-cbdia="' + c.fecha + '" aria-pressed="' + (sel && sel.fecha === c.fecha ? 'true' : 'false') + '" aria-label="' + esc(dLarga(c.fecha)) + (c.cubierto ? ', cubierto' : '') + (c.descarga ? ', se descarga el Rep1' : '') + (!c.habil ? ', ' + esc((c.motivo || 'inhábil').toLowerCase()) : '') + '">' +
+      '<span class="cb-in"><span class="d1">' + (dia === 1 ? MES[d.getUTCMonth()] : DOW[c.dow]) + '</span><span class="d2">' + dia + '</span><span class="d3">' + (c.descarga ? '<span class="tagr1">Rep1</span>' : '') + '</span></span>' +
+      '<span class="cb-seg"></span>' + (fin && sig ? '<span class="cb-flag">cubierto hasta aquí</span>' : '') + '</button>';
   }).join('');
-  return '<div class="panel semana"><div class="panel-cab"><div><h3>Los próximos días</h3><p>Qué se descarga y cuándo salen los avisos</p></div><button class="btn chico" data-ir="calendario">Abrir el calendario</button></div><div class="semana-fila">' + celdas + '</div>' +
-    '<div class="semana-pie">' + (avisoHoyTxt(t).replace(/<p[^>]*>/, '').replace('</p>', '') || '') + '</div></div>';
+  const tit = hay ? 'Tus avisos están cubiertos hasta el ' + dLarga(ult) : 'Todavía no hay avisos cubiertos';
+  const sub = hay ? 'Con el Rep1 que ya cargaste salen todos los avisos hasta ese día.' + (estadoReporte('rep9') !== 'ok' ? ' Para enviar los de hoy falta cargar el Rep9.' : '') : 'Carga el Rep1 para que puedan salir los avisos de los próximos días.';
+  const proxTxt = prox ? '<div class="cb-prox">' + icoI('calendario') + '<span>' + (prox.fecha === hoy ? 'Hoy toca descargar' : 'Próxima descarga: <b>' + esc(dLarga(prox.fecha)) + '</b>') + ' · Rep1 con vencimientos del <b>' + dma(prox.ventana.desde) + '</b> al <b>' + dma(prox.ventana.hasta) + '</b></span></div>' : '';
+  return '<div class="panel cobertura"><div class="panel-cab"><div><h3>' + esc(tit) + ayudaBtn('cubre') + '</h3><p>' + esc(sub) + '</p></div><button class="btn chico" data-ir="calendario">Abrir el calendario</button></div>' +
+    '<div class="cb-escala" role="group" aria-label="Los próximos 14 días">' + celdas + '</div>' +
+    '<div class="cb-pie">' + proxTxt + '<div class="cb-ley"><span><i class="l-cub"></i>Cubierto</span><span><i class="l-sin"></i>Sin cubrir</span><span><i class="l-inh"></i>Inhábil</span><em>Toca un día para ver el detalle</em></div></div></div>' +
+    (sel ? detalleDiaHTML(sel, r) : '');
+}
+
+function pintarCobertura() {
+  const el = $('#cobertura-root'); if (!el) return;
+  el.innerHTML = coberturaHTML();
+  enlazarGeneral(el);
+  $$('[data-cbdia]', el).forEach(b => b.addEventListener('click', () => { S.cobSel = S.cobSel === b.dataset.cbdia ? null : b.dataset.cbdia; pintarCobertura(); const n = $('[data-cbdia="' + b.dataset.cbdia + '"]', el); if (n) n.focus({ preventScroll: true }); }));
 }
 
 function pintarHoy() {
@@ -444,15 +474,17 @@ function pintarHoy() {
   raiz.innerHTML =
     '<div class="hero2"><div class="hoja-cal" aria-hidden="true"><span class="mes">' + MES[d.getUTCMonth()] + '</span><span class="num">' + d.getUTCDate() + '</span><span class="dow">' + DOW_L[d.getUTCDay()] + '</span></div><div>' +
     '<h1>' + esc(tx.h) + '</h1><p class="sub">' + esc(tx.s) + '</p>' +
-    (t.modo === 'semana' && t.proxima && !(t.inicioTanda && !P.reportesOk) ? '<p class="sub proxima">' + esc(proximaTxt(t)) + '</p>' : '') +
     (acc ? '<div class="brief-acc">' + acc + '</div>' : '') +
-    '<button class="link-tuto" id="ver-tutorial">' + icoI('ayuda') + 'Primera vez aquí: ver el tutorial (2 minutos)</button></div></div>' +
-    '<div class="pasos" role="list" aria-label="Tu día en tres pasos">' + pasos + '</div>' +
-    detallePasoHTML(P, t) + semanaHTML(t) +
+    (tourVisto() ? '' : '<button class="link-tuto" id="ver-tutorial">' + icoI('ayuda') + 'Primera vez aquí: ver el tutorial (2 minutos)</button>') + '</div></div>' +
+    (P.ahora === 0 ? '<div class="pasos pasos-mini" role="list" aria-label="Tu día">' + P.p.map(x => '<span class="pm" role="listitem">' + ico('ok') + esc(x.n === 1 ? 'Reportes al día' : x.n === 2 ? 'Nada por revisar' : 'Nada por enviar') + '</span>').join('') + '</div>'
+      : '<div class="pasos" role="list" aria-label="Tu día en tres pasos">' + pasos + '</div>' + detallePasoHTML(P, t)) +
+    '<div id="cobertura-root" class="cobertura-root"></div>' +
     '<details class="plegable"><summary>' + ico('info') + '<h3>Más detalles</h3><span class="cuantos">Montos, reportes cargados y cartera</span><span class="mas">Ver ' + ico('abajo') + '</span></summary><div class="panel-cuerpo">' + masMontos + masCargas + carteraResumenHTML() + '</div></details>';
   enlazarGeneral(raiz); enlazarCargas(raiz);
   const en = $('[data-enviar-listos]', raiz); if (en) en.addEventListener('click', () => confirmarEnvio(grupos().listos.map(i => i.key)));
-  $('#ver-tutorial', raiz).addEventListener('click', () => abrirTour(0));
+  const vt = $('#ver-tutorial', raiz); if (vt) vt.addEventListener('click', () => abrirTour(0));
+  pintarCobertura();
+  if (!S.cob || S.cobRefrescar) cargarCobertura();
   $$('[data-bajar]', raiz).forEach(b => b.addEventListener('click', () => { const d = $(b.dataset.bajar, raiz); if (d) d.scrollIntoView({ behavior: 'smooth', block: 'start' }); }));
   contadores();
 }
@@ -541,11 +573,12 @@ function pasosTour() {
   return [
     { vista: 'hoy', sel: null, t: 'Te damos la bienvenida', p: 'Esta plataforma manda por correo dos avisos de pago a cada cliente: el primero ' + d.a1 + ' ' + un + ' y el segundo ' + d.a2 + (d.a2 === 1 ? ' día' : ' días') + ' antes. Tu trabajo diario es cargar dos reportes y revisar. Te enseño dónde está cada cosa.' },
     { vista: 'hoy', sel: '.pasos', t: 'Tu día en tres pasos', p: 'Cada día es igual: 1) cargas los reportes, 2) revisas lo que tenga observaciones y 3) envías. Inicio siempre te marca cuál paso sigue con la etiqueta "Ahora".' },
+    { vista: 'hoy', sel: '#cobertura-root', t: 'Hasta dónde llegan tus avisos', p: 'La barra amarilla muestra los días que ya están cubiertos por el Rep1 que cargaste. Cuando se acerca el final, toca descargar uno nuevo. Toca cualquier día para ver qué se descarga y qué avisos salen.' },
     { vista: 'hoy', sel: '[data-nav="reportes"]', t: 'Cargar reportes', p: 'El Rep1 trae las cuotas que vencen en unas fechas (la plataforma te dice cuáles poner en el filtro). El Rep9 trae los saldos de hoy de toda la cartera. Los arrastras aquí y se revisan solos.' },
     { vista: 'hoy', sel: '[data-nav="avisos"]', t: 'Enviar avisos', p: 'Aquí salen los correos. Los "Listos" ya van marcados para enviar; los de "Revisa" tienen una observación; los de "No se pueden enviar" les falta un dato, como el correo.' },
     { vista: 'hoy', sel: '[data-nav="calendario"]', t: 'Calendario', p: 'Te dice qué días bajar cada reporte y qué avisos salen cada día. En fin de semana no descargas nada: los avisos salen solos con los reportes del último día hábil.' },
     { vista: 'hoy', sel: '#ctx-reportes', t: 'Estado de tus reportes', p: 'Estas dos etiquetas avisan si el Rep1 y el Rep9 están al día. Si una se pone amarilla, toca cargarla.' },
-    { vista: 'hoy', sel: ['#btn-ayuda', '#btn-ayuda2'], t: 'Siempre tienes ayuda', p: 'Toca los botones con "?" para ver qué significa cada cosa. Desde aquí puedes repetir este tutorial cuando quieras.' }
+    { vista: 'hoy', sel: '#btn-ayuda2', t: 'Siempre tienes ayuda', p: 'Toca los botones con "?" para ver qué significa cada cosa. Desde aquí puedes repetir este tutorial cuando quieras.' }
   ];
 }
 let _tour = { i: 0 };
@@ -738,7 +771,7 @@ async function guardarCarga(tp) {
 
 async function terminarCarga() {
   await refrescarEstado();
-  S.excl.clear(); S.cal = null; S.cartera = null; S.hoja = null; S.saldosV = null; S.cortes = null; S.datos = null;
+  S.excl.clear(); S.cal = null; S.cobRefrescar = true; S.cartera = null; S.hoja = null; S.saldosV = null; S.cortes = null; S.datos = null;
   if (S.estado.cortes.rep1.cargado && S.estado.cortes.rep9.cargado) await cargarCola(true);
   api('getResumenInicio').then(r => { S.resumen = r; if (S.vista === 'hoy') pintarHoy(); });
   if (S.vista === 'hoy') pintarHoy(); else if (S.vista === 'reportes') cargarReportes(); else if (S.vista === 'hoja') cargarHoja(); else repintarCargas();
