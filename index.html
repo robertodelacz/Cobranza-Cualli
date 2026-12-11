@@ -34,6 +34,10 @@
   <symbol id="i-config" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M18.4 5.6l-1.8 1.8M7.4 16.6l-1.8 1.8"/></symbol>
   <symbol id="i-descarga" viewBox="0 0 24 24"><path d="M12 4v12M7 11l5 5 5-5M4 19h16"/></symbol>
   <symbol id="i-enviar" viewBox="0 0 24 24"><path d="M22 2L11 13M22 2l-7 20-4-9-9-4 20-7z"/></symbol>
+  <symbol id="i-calendario" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/><circle cx="8.5" cy="14.5" r="1" fill="currentColor"/><circle cx="12" cy="14.5" r="1" fill="currentColor"/><circle cx="15.5" cy="14.5" r="1" fill="currentColor"/></symbol>
+  <symbol id="i-ayuda" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.4a2.5 2.5 0 1 1 3.6 2.2c-.8.5-1.2 1-1.2 1.9"/><circle cx="12" cy="16.9" r=".6" fill="currentColor"/></symbol>
+  <symbol id="i-izq" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></symbol>
+  <symbol id="i-der" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></symbol>
   <symbol id="i-ojo" viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol>
 </svg>
 
@@ -45,27 +49,26 @@
     </div>
     <nav class="nav" id="nav" aria-label="Secciones">
       <div class="nav-grupo">
-        <div class="nav-etq">Operación</div>
-        <button class="nav-item" data-nav="hoy"><svg><use href="#i-hoy"/></svg><span class="nav-txt"><b>Inicio</b><small>Qué hacer hoy, paso a paso</small></span></button>
+        <div class="nav-etq">Cada día</div>
+        <button class="nav-item" data-nav="hoy"><svg><use href="#i-hoy"/></svg><span class="nav-txt"><b>Inicio</b><small>Qué sigue hoy, paso a paso</small></span></button>
         <button class="nav-item" data-nav="reportes"><svg><use href="#i-reportes"/></svg><span class="nav-txt"><b>Cargar reportes</b><small>Sube el Rep1 y el Rep9</small></span></button>
-        <button class="nav-item" data-nav="avisos"><svg><use href="#i-avisos"/></svg><span class="nav-txt"><b>Enviar avisos</b><small>Los correos de hoy</small></span><span class="cuenta oculto" id="cuenta-avisos"></span></button>
+        <button class="nav-item" data-nav="avisos"><svg><use href="#i-avisos"/></svg><span class="nav-txt"><b>Enviar avisos</b><small>Revisa y manda los correos</small></span><span class="cuenta oculto" id="cuenta-avisos"></span></button>
+        <button class="nav-item" data-nav="calendario"><svg><use href="#i-calendario"/></svg><span class="nav-txt"><b>Calendario</b><small>Cuándo descargar y qué sale</small></span></button>
       </div>
       <div class="nav-grupo">
-        <div class="nav-etq">Análisis</div>
+        <div class="nav-etq">Consultar</div>
         <button class="nav-item" data-nav="hoja"><svg><use href="#i-hoja"/></svg><span class="nav-txt"><b>Hoja de trabajo</b><small>Cómo se calcula cada monto</small></span></button>
         <button class="nav-item" data-nav="cartera"><svg><use href="#i-cartera"/></svg><span class="nav-txt"><b>Cartera de clientes</b><small>Saldos y cuotas por cliente</small></span></button>
-      </div>
-      <div class="nav-grupo">
-        <div class="nav-etq">Control</div>
         <button class="nav-item" data-nav="historial"><svg><use href="#i-historial"/></svg><span class="nav-txt"><b>Avisos enviados</b><small>Lo que ya salió, con hora</small></span></button>
-        <button class="nav-item" data-nav="ajustes"><svg><use href="#i-ajustes"/></svg><span class="nav-txt"><b>Pagos y ajustes</b><small>Pagos que llegaron después</small></span><span class="cuenta oculto" id="cuenta-ajustes"></span></button>
       </div>
       <div class="nav-grupo">
-        <div class="nav-etq">Administración</div>
+        <div class="nav-etq">Ajustes</div>
+        <button class="nav-item" data-nav="ajustes"><svg><use href="#i-ajustes"/></svg><span class="nav-txt"><b>Pagos y ajustes</b><small>Pagos que llegaron después</small></span><span class="cuenta oculto" id="cuenta-ajustes"></span></button>
         <button class="nav-item" data-nav="datos"><svg><use href="#i-datos"/></svg><span class="nav-txt"><b>Datos faltantes</b><small>Correos, cuentas y tasas</small></span><span class="cuenta rojo oculto" id="cuenta-datos"></span></button>
         <button class="nav-item" data-nav="config"><svg><use href="#i-config"/></svg><span class="nav-txt"><b>Configuración</b><small>Reglas, correo y Chat</small></span></button>
       </div>
     </nav>
+    <div class="lado-ayuda"><button class="btn-ayuda" id="btn-ayuda"><svg><use href="#i-ayuda"/></svg><span><b>Ayuda y tutorial</b><small>Qué es cada cosa, paso a paso</small></span></button></div>
     <div class="lado-pie">
       <div class="avatar" id="yo-inicial">·</div>
       <div class="yo"><b id="yo-correo">…</b><span id="yo-rol"></span></div>
@@ -75,12 +78,13 @@
   <div class="cuerpo-app">
     <header class="ctx">
       <div class="ctx-fecha"><b id="ctx-fecha">…</b><span id="ctx-tanda"></span></div>
-      <div class="ctx-reportes" id="ctx-reportes"></div>
+      <div class="ctx-der"><div class="ctx-reportes" id="ctx-reportes"></div><button class="ctx-ayuda" id="btn-ayuda2" aria-label="Ayuda y tutorial">?<span> Ayuda</span></button></div>
     </header>
     <div class="banners" id="banners"></div>
     <main class="contenido">
       <section class="seccion" id="v-hoy"></section>
       <section class="seccion oculto" id="v-reportes"></section>
+      <section class="seccion oculto" id="v-calendario"></section>
       <section class="seccion oculto" id="v-avisos"></section>
       <section class="seccion oculto" id="v-hoja"></section>
       <section class="seccion oculto" id="v-cartera"></section>
@@ -93,6 +97,8 @@
 </div>
 
 <div id="lateral-root"></div>
+<div id="tour-root"></div>
+<div id="pop-root"></div>
 <div id="modal-root"></div>
 <div class="toasts" id="toasts" role="status" aria-live="polite"></div>
 

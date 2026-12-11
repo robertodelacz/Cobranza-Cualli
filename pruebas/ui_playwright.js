@@ -48,6 +48,7 @@ const shot = async (page, n, full) => {
   await page.route('**/xlsx.full.min.js', r => r.fulfill({ path: XLSX_DIR + '/dist/xlsx.full.min.js', contentType: 'application/javascript' }));
   await page.route('https://fonts.googleapis.com/**', r => r.abort());
   await page.route('https://fonts.gstatic.com/**', r => r.abort());
+  await ctx.route(/cualli\.mx|accounts\.google\.com/, r => r.abort());
   await page.exposeFunction('__gs', (fn, args) => { try { return JSON.stringify(m.plain(m.run(fn + '(' + args.map(a => JSON.stringify(a === undefined ? null : a)).join(',') + ')'))); } catch (e) { return JSON.stringify({ ok: false, error: 'EXC ' + e.message }); } });
   const mock = `<script>(function(){const mk=(ok,ko)=>new Proxy({},{get:(_,p)=>{if(p==='withSuccessHandler')return f=>mk(f,ko);if(p==='withFailureHandler')return f=>mk(ok,f);return (...a)=>{window.__gs(p,a).then(s=>ok&&ok(JSON.parse(s)),e=>ko&&ko(e));};}});window.google={script:{run:mk(null,null)}};})();<\/script>`;
   await page.setContent(html.replace('<body>', '<body>' + mock), { waitUntil: 'load' });
@@ -57,12 +58,14 @@ const shot = async (page, n, full) => {
   await shot(page, '01_hoy_vacio', true);
   const h1 = await page.textContent('#v-hoy h1');
   check('Hoy: pide descargar los reportes', /descargar/i.test(h1), h1);
-  check('Hoy: regla de días con 10 o más celdas', (await page.$$('.regla .dia')).length >= 10);
+  check('Hoy: tres pasos con el primero activo', (await page.$$('#v-hoy .pasos .paso')).length === 3 && (await page.$$('#v-hoy .pasos .paso.activo')).length === 1);
   check('Hoy: hay dos tarjetas de carga, una por reporte', (await page.$$('#v-hoy .carga-card')).length === 2 && !!(await page.$('[data-archivo="rep1"]')) && !!(await page.$('[data-archivo="rep9"]')));
   check('Hoy: no hay casillas para palomear en la carga', (await page.$$('#v-hoy input[type=checkbox]')).length === 0);
-  check('Menú: cada sección trae su descripción corta', (await page.$$('.nav-item .nav-txt small')).length === 9);
-  check('Hoy: guía "¿Qué hace cada sección?" con 8 secciones', (await page.$$('.guia .guia-item')).length === 8);
-  check('Hoy: los tres pasos llevan a su sección', (await page.$$('#v-hoy button.rec[data-ir]')).length === 3);
+  check('Menú: cada sección trae su descripción corta', (await page.$$('.nav-item .nav-txt small')).length === 10);
+  check('Menú: tres grupos (Cada día, Consultar, Ajustes)', (await page.$$('.nav-grupo')).length === 3);
+  check('Ayuda: botón "?" abre una explicación y se cierra con Esc', await (async () => { await page.click('#v-hoy button.ayuda >> nth=0'); const a = !!(await page.$('.pop')); await page.keyboard.press('Escape'); return a && !(await page.$('.pop')); })());
+  check('Ayuda: el modal de ayuda trae glosario', await (async () => { await page.click('#btn-ayuda'); await page.waitForSelector('.modal .glosario'); const n = (await page.$$('.modal .glosario > *')).length; await page.keyboard.press('Escape'); return n >= 8; })());
+  check('Calendario: muestra el mes con sus días y al tocar uno da el detalle', await (async () => { await page.click('[data-nav="calendario"]'); await page.waitForSelector('#v-calendario .cal-dia'); const n = (await page.$$('#v-calendario .cal-dia')).length; await page.click('#v-calendario .cal-dia:not(.fuera) >> nth=3'); await page.waitForTimeout(200); const det = await page.textContent('#v-calendario .cal-det').catch(() => ''); await page.click('[data-nav="hoy"]'); return n >= 28 && det.length > 20; })());
   check('Instalación: sin avisos de archivos desactualizados en el entorno de prueba', (await page.$$('#banners .banner.error')).length === 0);
   check('Logo de Cualli presente (imagen o letra de respaldo)', !!(await page.$('.lado-marca .logo-tile img, .lado-marca .logo-tile .logo-c')));
 

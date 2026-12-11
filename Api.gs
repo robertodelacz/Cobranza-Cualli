@@ -488,6 +488,53 @@ function getCartera() { return envolver_(() => armarCartera_()); }
 function getFichaCliente(linea) { return envolver_(() => armarFichaCliente_(linea)); }
 function calcularSaldoAFecha(linea, fecha) { return envolver_(() => calcularSaldoAFecha_(linea, String(fecha || ''))); }
 function getResumenInicio() { return envolver_(() => armarResumenInicio_()); }
+
+/** A quién le toca el aviso que sale el día k: fecha de vencimiento y fecha en que paga. */
+function avisosDelDia_(k, n, natural) {
+  return pagosDelEnvio_(k, n).map(x => ({ vence: x, paga: natural ? siguienteHabil_(x) : x }));
+}
+
+/**
+ * Calendario de un mes para la pantalla "Calendario": por cada día de la
+ * cuadrícula (lunes a domingo) dice si es hábil, si toca descargar y qué avisos salen.
+ * No cambia ninguna regla: solo reúne lo que ya calculan las reglas de avisos y descargas.
+ */
+function getCalendarioMes(anio, mes) {
+  return envolver_(() => {
+    const hoy = hoyKey_();
+    const a = Number(anio) || Number(hoy.slice(0, 4)), m = Number(mes) || Number(hoy.slice(5, 7));
+    if (m < 1 || m > 12 || a < 2000 || a > 2100) return { ok: false, error: 'Mes no válido.' };
+    const pad = n => (n < 10 ? '0' : '') + n;
+    const primero = a + '-' + pad(m) + '-01';
+    const sigMes = m === 12 ? (a + 1) + '-01-01' : a + '-' + pad(m + 1) + '-01';
+    const ultimo = addDays_(sigMes, -1);
+    const ini = addDays_(primero, -((dow_(primero) + 6) % 7));            // lunes de la primera semana
+    const fin = addDays_(ultimo, (7 - dow_(ultimo)) % 7);                 // domingo de la última
+    const dias = diasAviso_(), natural = dias.natural;
+    const sh1 = spreadsheet_().getSheetByName(SHEETS.CACHE_REP1);
+    const cub = sh1 ? maxFechaRep1_(sh1) : null;
+    const ult = cub ? ultimoEnvioCubierto_(cub, hoy) : null;               // hasta cuándo alcanza el Rep1 cargado
+    const celdas = [];
+    for (let k = ini; k <= fin; k = addDays_(k, 1)) {
+      const hab = esHabil_(k);
+      const sale = natural || hab;
+      const descarga = tocaDescargar_(k);
+      let v = null;
+      if (descarga) {
+        const w = ventanaDescarga_(k);
+        v = { desde: w.nominalDesde, hasta: w.nominalHasta, enviosDesde: k, enviosHasta: ultimoEnvioCiclo_(k, longitudDesde_(k)) };
+      }
+      celdas.push({
+        fecha: k, dow: dow_(k), delMes: k >= primero && k <= ultimo, esHoy: k === hoy,
+        habil: hab, motivo: hab ? '' : motivoInhabil_(k),
+        rep9: hab, descarga: descarga, ventana: v,
+        a1: sale ? avisosDelDia_(k, dias.a1, natural) : [], a2: sale ? avisosDelDia_(k, dias.a2, natural) : [],
+        cubierto: k >= hoy && !!ult && k <= ult
+      });
+    }
+    return { ok: true, anio: a, mes: m, hoy: hoy, natural: natural, a1: dias.a1, a2: dias.a2, coberturaHasta: ult, celdas: celdas };
+  });
+}
 function getHojaTrabajo() { return envolver_(() => armarHojaTrabajo_()); }
 function getSaldosVencidos() { return envolver_(() => armarSaldosVencidos_()); }
 function getReporteCargado(tipo) { return envolver_(() => leerReporteCargado_(tipo)); }

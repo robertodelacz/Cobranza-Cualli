@@ -1,0 +1,24 @@
+// getCalendarioMes: la cuadrícula del mes para la pantalla Calendario.
+const { build } = require('./mock');
+let fallas = 0; const ok = (n, c, x) => { console.log((c ? 'ok   - ' : 'FALLA - ') + n + (x ? '  ' + x : '')); if (!c) fallas++; };
+const m = build({ hoy: '2026-12-11', dias: '1,4', conteo: 'NATURALES' });
+m.run('inicializarV2()');
+const r = m.plain(m.run('getCalendarioMes(2026, 12)'));
+ok('responde ok', r.ok === true, r.error);
+ok('la cuadrícula va de lunes a domingo (múltiplo de 7)', r.celdas.length % 7 === 0 && r.celdas[0].dow === 1 && r.celdas[r.celdas.length - 1].dow === 0);
+const c = f => r.celdas.find(x => x.fecha === f);
+ok('dic 2026 empieza en lunes 30 nov', r.celdas[0].fecha === '2026-11-30' && !r.celdas[0].delMes);
+ok('hoy marcado el 11', c('2026-12-11').esHoy && r.celdas.filter(x => x.esHoy).length === 1);
+ok('descargas lun 14 y jue 17, no el mar 15', c('2026-12-14').descarga && c('2026-12-17').descarga && !c('2026-12-15').descarga);
+ok('lun 14: filtro 15/12–21/12 y envíos 14–16', JSON.stringify([c('2026-12-14').ventana.desde, c('2026-12-14').ventana.hasta, c('2026-12-14').ventana.enviosDesde, c('2026-12-14').ventana.enviosHasta]) === JSON.stringify(['2026-12-15', '2026-12-21', '2026-12-14', '2026-12-16']), JSON.stringify(c('2026-12-14').ventana));
+ok('sábado 12: inhábil, sale aviso (naturales): a1 vence 17/12, a2 vence 13/12 y paga el lunes 14', !c('2026-12-12').habil && c('2026-12-12').a1[0].vence === '2026-12-17' && c('2026-12-12').a2[0].vence === '2026-12-13' && c('2026-12-12').a2[0].paga === '2026-12-14', JSON.stringify([c('2026-12-12').a1, c('2026-12-12').a2]));
+ok('25 dic inhábil con motivo', !c('2026-12-25').habil && /navidad/i.test(c('2026-12-25').motivo), c('2026-12-25').motivo);
+ok('Rep9 solo en días hábiles', c('2026-12-11').rep9 && !c('2026-12-13').rep9);
+const h = build({ hoy: '2026-12-11', dias: '1,4', conteo: 'HABILES' }); h.run('inicializarV2()');
+const rh = h.plain(h.run('getCalendarioMes(2026, 12)'));
+const ch = f => rh.celdas.find(x => x.fecha === f);
+ok('HABILES: sábado no sale ningún aviso', ch('2026-12-12').a1.length === 0 && ch('2026-12-12').a2.length === 0 && rh.natural === false);
+ok('HABILES: viernes 11 sí sale', ch('2026-12-11').a1.length === 1);
+ok('mes inválido se rechaza', m.plain(m.run('getCalendarioMes(2026, 13)')).ok === false);
+ok('enero 2027 cuadra (año nuevo inhábil)', (() => { const e = m.plain(m.run('getCalendarioMes(2027, 1)')); const x = e.celdas.find(z => z.fecha === '2027-01-01'); return e.ok && x && !x.habil; })());
+console.log(fallas ? fallas + ' FALLAS' : 'pruebas OK'); process.exit(fallas ? 1 : 0);

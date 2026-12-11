@@ -24,8 +24,8 @@ const log = []; const check = (n, ok, x) => { log.push((ok ? 'ok   - ' : 'FALLA 
   await page.waitForTimeout(600);
   const shot = async n => page.screenshot({ path: OUT + '/' + n + '.png', fullPage: true });
   await shot('d1_hoy_semana');
-  check('Hoy: panel Calendario de descargas con 5 filas', (await page.$$('#v-hoy .descargas tbody tr')).length === 5);
-  check('Hoy: dice cuándo es la próxima descarga', /Próxima descarga de reportes: lunes 14 de dic/.test(await page.textContent('#v-hoy .brief')), await page.textContent('#v-hoy .brief .proxima').catch(() => ''));
+  check('Hoy: tira de los próximos días con sus tarjetas', (await page.$$('#v-hoy .semana .sd')).length >= 4);
+  check('Hoy: dice cuándo es la próxima descarga', /Próxima descarga de reportes: lunes 14 de dic/.test(await page.textContent('#v-hoy .hero2')), await page.textContent('#v-hoy .hero2').catch(() => ''));
   check('Barra superior: próxima descarga', /Próxima descarga de reportes: lun 14 dic/.test(await page.textContent('#ctx-tanda')), await page.textContent('#ctx-tanda'));
   check('Hoy: sin la palabra "tanda"', !/tanda/i.test(await page.textContent('#v-hoy')));
   check('Hoy: con Rep1 vigente y Rep9 de ayer pide solo el Rep9', /Falta el Rep9 de hoy/.test(await page.textContent('#v-hoy h1')), await page.textContent('#v-hoy h1'));
@@ -37,7 +37,7 @@ const log = []; const check = (n, ok, x) => { log.push((ok ? 'ok   - ' : 'FALLA 
   await page.click('.dia-chip[data-d="3"]'); await page.waitForTimeout(700);
   check('Config: al tocar Mié se guarda', m.plain(m.run("cfg_().DIAS_DESCARGA")) === '1,3' || m.plain(m.run("cfgStr_('DIAS_DESCARGA','')")) === '1,3', m.plain(m.run("cfgStr_('DIAS_DESCARGA','')")));
   await page.click('[data-nav="hoy"]'); await page.waitForTimeout(600);
-  check('Hoy: tras cambiar los días, la siguiente descarga es el miércoles 9', /miércoles 9 de dic/.test(await page.textContent('#v-hoy .brief .proxima').catch(() => '')));
+  check('Hoy: tras cambiar los días, la siguiente descarga es el miércoles 9', /miércoles 9 de dic/.test(await page.textContent('#v-hoy .hero2').catch(() => '')));
   await page.setViewportSize({ width: 390, height: 844 }); await page.waitForTimeout(300); await shot('d3_movil');
   const ov = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 2);
   check('Móvil: sin scroll horizontal de la página', !ov);

@@ -115,9 +115,9 @@ function cerrarLateral() { $('#lateral-root').innerHTML = ''; }
 document.addEventListener('keydown', e => { if (e.key === 'Escape') { if ($('#modal-root').firstChild) cerrarModal(); else cerrarLateral(); } });
 
 /* ─── Arranque y navegación ────────────────────────────────────────────── */
-const VISTAS = ['hoy', 'reportes', 'avisos', 'hoja', 'cartera', 'historial', 'ajustes', 'datos', 'config'];
+const VISTAS = ['hoy', 'reportes', 'avisos', 'calendario', 'hoja', 'cartera', 'historial', 'ajustes', 'datos', 'config'];
 const RENDER = {
-  hoy: () => pintarHoy(), reportes: () => cargarReportes(), avisos: () => pintarAvisos(), hoja: () => cargarHoja(),
+  hoy: () => pintarHoy(), reportes: () => cargarReportes(), avisos: () => pintarAvisos(), calendario: () => cargarCalendario(), hoja: () => cargarHoja(),
   cartera: () => cargarCartera(), historial: () => cargarHistorial(), ajustes: () => cargarAjustes(), datos: () => cargarDatos(), config: () => cargarConfig()
 };
 
@@ -134,6 +134,7 @@ async function arrancar() {
   if (e.inicializado && e.cortes.rep1.cargado && e.cortes.rep9.cargado) await cargarCola(true);
   api('getResumenInicio').then(r => { S.resumen = r; if (S.vista === 'hoy') pintarHoy(); });
   irA('hoy');
+  if (!tourVisto()) setTimeout(() => { if (!$('#modal-root').firstChild) abrirTour(0); }, 700);
 }
 
 function pintarCtx() {
@@ -157,19 +158,19 @@ function pintarBanners() {
     e.archivosDesactualizados.forEach(a => b.push('<div class="banner error">' + ico('error') + '<span>El archivo <b>' + esc(a.archivo) + '</b> del proyecto de Apps Script es de una versión anterior (le falta <b>' + esc(a.funcion) + '</b>). Reemplázalo con <b>' + esc(a.archivo) + '.gs</b> del repositorio, guarda y publica una nueva versión de la aplicación web.</span></div>'));
   }
   if (e.usuario.rol === 'SIN_ACCESO') b.push('<div class="banner error"><span>Tu cuenta (' + esc(e.usuario.email) + ') no está en la hoja Usuarios. Pide acceso al administrador.</span></div>');
-  else if (e.usuario.abierto) b.push('<div class="banner">' + ico('warn') + '<span>La hoja Usuarios está vacía, así que todas las cuentas del dominio son administradoras. Agrega usuarios con su rol para limitar el acceso.</span></div>');
   if (e.usuario.rol === 'AUDITORIA') b.push('<div class="banner"><span>Tienes acceso de solo consulta.</span></div>');
   $('#banners').innerHTML = b.join('');
 }
 
 function irA(v) {
   S.vista = v; S.busqueda = '';
-  cerrarLateral();
+  cerrarLateral(); cerrarPop();
   $$('#nav button').forEach(b => b.setAttribute('aria-current', b.dataset.nav === v ? 'page' : 'false'));
   VISTAS.forEach(id => $('#v-' + id).classList.toggle('oculto', id !== v));
   window.scrollTo(0, 0);
   RENDER[v]();
 }
+['#btn-ayuda', '#btn-ayuda2'].forEach(id => { const b = $(id); if (b) b.addEventListener('click', abrirAyuda); });
 $('#nav').addEventListener('click', e => { const b = e.target.closest('button[data-nav]'); if (b) irA(b.dataset.nav); });
 
 async function refrescarEstado() {
@@ -334,43 +335,256 @@ function carteraResumenHTML() {
     '<div><b>' + R.avisosHoy + '</b><span>' + (R.avisosHoy === 1 ? 'aviso enviado hoy' : 'avisos enviados hoy') + '</span></div><div><b>' + R.avisosSemana + '</b><span>avisos en los últimos 7 días</span></div></div></div></div>';
 }
 
+/* ═══ Ayudas "?" ═════════════════════════════════════════════════════════════
+   Un botón "?" junto a lo que no es obvio abre una explicación corta en
+   lenguaje llano. Los textos del glosario salen de las reglas vigentes. */
+function glosario() {
+  const t = S.estado && S.estado.tanda, d = t ? t.dias : { a1: 5, a2: 1, natural: true };
+  const un = d.natural ? 'días de calendario' : 'días hábiles', ant = d.natural ? 'del vencimiento' : 'del pago';
+  return {
+    rep1: ['Rep1: próximos vencimientos', 'Es el reporte con las cuotas que vencen en las fechas que tú filtras. Con él la plataforma sabe a quién avisar y cuánto vence.\nLa plataforma te dice qué fechas poner en el filtro y qué días descargarlo (lo ves en el Calendario).'],
+    rep9: ['Rep9: saldos', 'Es el reporte de saldos e intereses de toda la cartera, por línea de crédito. Se baja cada día hábil, con corte de hoy y todas las líneas, para que el monto del aviso esté al día.'],
+    aviso1: ['Primer aviso', 'Es el recordatorio con tiempo. Sale ' + d.a1 + ' ' + un + ' antes ' + ant + '.'],
+    aviso2: ['Segundo aviso', 'Es el recordatorio de último momento. Sale ' + d.a2 + ' ' + (d.a2 === 1 ? 'día' : 'días') + ' antes ' + ant + '.'],
+    vence: ['Vence y paga', 'Vence es la fecha que marca el Rep1. Si cae en sábado, domingo o día inhábil, el cliente paga el siguiente día hábil y el aviso se lo dice así.'],
+    cubre: ['Qué cubre un Rep1', 'Un mismo Rep1 sirve para los avisos de varios días, hasta la siguiente descarga. "Cubre hasta" es el último día en que ya trae todas las cuotas necesarias. Si bajas más rango, cubre más días.'],
+    paso1: ['Paso 1: cargar reportes', 'Sube los dos archivos de Excel (Rep1 y Rep9). La plataforma los revisa sola y te avisa si algo no cuadra.'],
+    paso2: ['Paso 2: revisar pendientes', 'Algunos avisos pueden tener una observación (por ejemplo, un cliente sin tasa registrada). Aquí ves cuáles son y qué falta.'],
+    paso3: ['Paso 3: enviar avisos', 'Los avisos listos salen por correo al cliente. Puedes quitar los que no quieras mandar ahora. En fin de semana salen solos si el envío automático está encendido.'],
+    listos: ['Listos para enviar', 'Tienen todos sus datos y los reportes están al día. Ya van marcados: quita la marca de los que no quieras mandar.'],
+    revisar: ['Revisa antes de enviar', 'Se pueden enviar, pero tienen una observación, por ejemplo que falta la tasa y los moratorios quedarían en $0. Completa el dato o envíalos tal como están.'],
+    bloqueados: ['No se pueden enviar todavía', 'Les falta algo indispensable, como el correo o la cuenta STP, o los reportes ya no están al día. Al completarlo pasan a Listos.']
+  };
+}
+const ayudaBtn = k => '<button type="button" class="ayuda" data-ayuda="' + k + '" aria-label="¿Qué es esto?">?</button>';
+const ayudaTxt = (tit, txt) => '<button type="button" class="ayuda" data-ayuda="txt" data-ayuda-tit="' + esc(tit) + '" data-ayuda-txt="' + esc(txt) + '" aria-label="¿Qué significa?">?</button>';
+
+function cerrarPop() { const r = $('#pop-root'); if (r) r.innerHTML = ''; if (S.popBtn) S.popBtn.removeAttribute('aria-expanded'); S.popBtn = null; }
+function abrirPop(btn, tit, txt) {
+  cerrarPop();
+  const pop = document.createElement('div');
+  pop.className = 'pop'; pop.setAttribute('role', 'dialog');
+  pop.innerHTML = '<button class="x" aria-label="Cerrar">×</button><b class="t">' + esc(tit) + '</b>' + String(txt).split('\n').map(l => '<p>' + esc(l) + '</p>').join('');
+  $('#pop-root').appendChild(pop);
+  const r = btn.getBoundingClientRect(), w = pop.offsetWidth, h = pop.offsetHeight;
+  const left = Math.min(Math.max(12, r.left + r.width / 2 - w / 2), window.innerWidth - w - 12);
+  let top = r.bottom + 8; if (top + h > window.innerHeight - 12) top = Math.max(12, r.top - h - 8);
+  pop.style.left = left + 'px'; pop.style.top = top + 'px';
+  btn.setAttribute('aria-expanded', 'true'); S.popBtn = btn;
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('button[data-ayuda]');
+  if (b) {
+    e.preventDefault();
+    if (S.popBtn === b) { cerrarPop(); return; }
+    if (b.dataset.ayuda === 'txt') abrirPop(b, b.dataset.ayudaTit || 'Qué significa', b.dataset.ayudaTxt || '');
+    else { const g = glosario()[b.dataset.ayuda]; if (g) abrirPop(b, g[0], g[1]); }
+    return;
+  }
+  if (e.target.closest('.pop .x') || !e.target.closest('.pop')) cerrarPop();
+});
+window.addEventListener('scroll', () => { if (S.popBtn) cerrarPop(); }, true);
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { cerrarPop(); if ($('#tour-root').firstChild) cerrarTour(); } });
+
+/* ═══════════════════════ INICIO (por pasos) ════════════════════════════════ */
+function pasosHoy() {
+  const g = grupos(), r1 = estadoReporte('rep1'), r9 = estadoReporte('rep9');
+  const reportesOk = r1 === 'ok' && r9 === 'ok';
+  const puedeEnviar = ['ok', 'corto'].indexOf(r1) >= 0 && r9 === 'ok';
+  const colaOk = !!(S.cola && S.cola.ok && puedeEnviar), aten = g.revisar.length + g.bloqueadas.length;
+  const faltan = [r1 !== 'ok' ? (r1 === 'corto' ? 'más rango en el Rep1' : 'el Rep1') : '', r9 !== 'ok' ? 'el Rep9' : ''].filter(Boolean);
+  const p = [
+    { n: 1, t: 'Cargar reportes', k: 'paso1', est: reportesOk ? 'hecho' : 'activo', txt: reportesOk ? 'Rep1 y Rep9 al día.' : 'Falta cargar ' + faltan.join(' y ') + '.' },
+    { n: 2, t: 'Revisar pendientes', k: 'paso2', est: !colaOk ? 'espera' : aten ? 'activo' : 'hecho', txt: !colaOk ? 'Se habilita cuando los reportes estén al día.' : aten ? pl(aten, 'aviso necesita', 'avisos necesitan') + ' tu revisión.' : 'Nada pendiente por revisar.' },
+    { n: 3, t: 'Enviar avisos', k: 'paso3', est: !colaOk ? 'espera' : g.listos.length ? 'activo' : 'hecho', txt: !colaOk ? 'Se habilita cuando los reportes estén al día.' : g.listos.length ? pl(g.listos.length, 'aviso listo', 'avisos listos') + ' por ' + montosTxt(g.listos) + '.' : 'No hay avisos por enviar hoy.' }
+  ];
+  const ahora = p.find(x => x.est === 'activo');
+  return { p: p, ahora: ahora ? ahora.n : 0, g: g, colaOk: colaOk, aten: aten, reportesOk: reportesOk };
+}
+
+function detallePasoHTML(P, t) {
+  const g = P.g;
+  if (P.ahora === 1) {
+    return '<div class="panel paso-det" id="paso-det"><div class="panel-cab"><div><h3>Paso 1 · Cargar los reportes' + ayudaBtn('paso1') + '</h3><p>Arrastra cada archivo a su tarjeta. Se revisan solos y se guardan.</p></div></div><div class="cargas" data-cargas>' + tarjetaCarga('rep1') + tarjetaCarga('rep9') + '</div></div>';
+  }
+  if (P.ahora === 2) return '<div class="paso-det">' + pendientesHTML() + '</div>';
+  if (P.ahora === 3) {
+    const a1 = g.listos.filter(i => i.accion === 'PREVENTIVO').length, a2 = g.listos.length - a1;
+    const partes = [a1 ? pl(a1, 'primer aviso', 'primeros avisos') : '', a2 ? pl(a2, 'segundo aviso', 'segundos avisos') : ''].filter(Boolean).join(' y ');
+    return '<div class="panel paso-det"><div class="panel-cab"><div><h3>Paso 3 · Enviar los avisos' + ayudaBtn('paso3') + '</h3><p>Ya revisamos los reportes y los datos de cada cliente.</p></div></div>' +
+      '<div class="resumen-listos"><span class="gr">' + g.listos.length + '</span><div class="tx"><b>' + (g.listos.length === 1 ? 'aviso listo' : 'avisos listos') + ' para enviar</b>' + esc(partes) + ', por ' + esc(montosTxt(g.listos)) + '.</div>' +
+      (can('enviar') ? '<button class="btn principal grande" data-enviar-listos>' + icoI('enviar') + 'Enviar ' + pl(g.listos.length, 'aviso', 'avisos') + '</button>' : '') + '<button class="btn grande" data-ir="avisos">Revisar la lista</button></div></div>';
+  }
+  const prox = t.modo === 'semana' && t.proxima ? proximaTxt(t) : '';
+  return '<div class="panel paso-det"><div class="ok-grande">' + ico('listo') + '<div><b>Todo listo por hoy</b><span>' + esc(prox || 'No hay nada más que hacer con los reportes cargados.') + '</span></div></div></div>';
+}
+
+function semanaHTML(t) {
+  const desc = t.calendario.map(c => c.fecha);
+  const celdas = t.linea.slice(0, 7).map(d => {
+    const esD = desc.indexOf(d.fecha) >= 0;
+    const pie = !d.habil ? (t.dias.natural ? 'Salen avisos' : 'Sin avisos') : esD ? '<span class="tagr1">Rep1</span>' : 'Rep9';
+    return '<div class="sd ' + (d.esHoy ? 'hoy ' : '') + (!d.habil ? 'inh ' : '') + (esD ? 'desc' : '') + '"><span class="d1">' + DOW[d.dow] + '</span><span class="d2">' + Number(d.fecha.slice(8)) + '</span><span class="d3">' + (esD ? pie + '<br>y Rep9' : !d.habil ? esc(d.motivo) + '<br>' + pie : pie) + '</span></div>';
+  }).join('');
+  return '<div class="panel semana"><div class="panel-cab"><div><h3>Los próximos días</h3><p>Qué se descarga y cuándo salen los avisos</p></div><button class="btn chico" data-ir="calendario">Abrir el calendario</button></div><div class="semana-fila">' + celdas + '</div>' +
+    '<div class="semana-pie">' + (avisoHoyTxt(t).replace(/<p[^>]*>/, '').replace('</p>', '') || '') + '</div></div>';
+}
+
 function pintarHoy() {
   const raiz = $('#v-hoy'); if (!raiz || !S.estado) return;
-  const e = S.estado, t = e.tanda, tx = textoHeroe();
-  const reportesOk = estadoReporte('rep1') === 'ok' && estadoReporte('rep9') === 'ok';
-  const puedeEnviar = ['ok', 'corto'].indexOf(estadoReporte('rep1')) >= 0 && estadoReporte('rep9') === 'ok';
-  const g = grupos(), colaOk = !!(S.cola && S.cola.ok && puedeEnviar), aten = g.revisar.length + g.bloqueadas.length;
+  const e = S.estado, t = e.tanda, tx = textoHeroe(), P = pasosHoy(), g = P.g;
   let acc = '';
-  if (colaOk && g.listos.length && can('enviar')) acc = '<button class="btn principal grande" data-enviar-listos>' + icoI('enviar') + 'Enviar ' + pl(g.listos.length, 'aviso', 'avisos') + '</button><button class="btn grande" data-ir="avisos">Revisar la lista</button>';
-  else if (!reportesOk && can('cargar')) acc = '<button class="btn principal grande" data-ir="reportes">' + icoI('reportes') + 'Cargar los reportes</button>';
-  else if (aten) acc = '<button class="btn oscuro grande" data-ir="avisos">Ver lo que necesita atención</button>';
-  const rec = [
-    ['1', 'Cargar reportes', 'reportes', reportesOk ? 'hecho' : 'activo'],
-    ['2', 'Revisar pendientes', 'avisos', !colaOk ? 'espera' : aten ? 'activo' : 'hecho'],
-    ['3', 'Enviar avisos', 'avisos', !colaOk ? 'espera' : g.listos.length ? 'activo' : 'hecho']
-  ].map(r => '<button class="rec ' + r[3] + '" data-ir="' + r[2] + '" title="Ir a ' + r[1] + '">' + ico(r[3] === 'hecho' ? 'ok' : r[3] === 'activo' ? 'actual' : 'vacio') + r[0] + '. ' + r[1] + '</button>').join('');
-
+  if (P.colaOk && g.listos.length && can('enviar')) acc = '<button class="btn principal grande" data-enviar-listos>' + icoI('enviar') + 'Enviar ' + pl(g.listos.length, 'aviso', 'avisos') + '</button><button class="btn grande" data-ir="avisos">Revisar la lista</button>';
+  else if (!P.reportesOk && can('cargar')) acc = '<button class="btn principal grande" data-bajar="#paso-det">' + icoI('reportes') + 'Cargar los reportes</button>';
+  else if (P.aten) acc = '<button class="btn oscuro grande" data-ir="avisos">Ver lo que necesita atención</button>';
+  const d = pk(t.hoy);
+  const pasos = P.p.map(x => '<button class="paso ' + x.est + '" data-ir="' + (x.n === 1 ? 'reportes' : 'avisos') + '"><div class="p-top"><span class="p-num">' + (x.est === 'hecho' ? '✓' : x.n) + '</span><span class="p-t">' + x.t + '</span><span class="p-badge">' + (x.est === 'activo' ? 'Ahora' : x.est === 'hecho' ? 'Listo' : '') + '</span></div><span class="p-est">' + esc(x.txt) + '</span></button>').join('');
+  const masMontos = kpisHoyHTML();
+  const masCargas = P.ahora === 1 ? '' : '<div class="cargas" data-cargas style="margin-bottom:18px">' + tarjetaCarga('rep1') + tarjetaCarga('rep9') + '</div>';
   raiz.innerHTML =
-    '<div class="panel brief"><h1>' + esc(tx.h) + '</h1><p class="sub">' + esc(tx.s) + '</p>' +
-    (t.modo === 'semana' && t.proxima && !(t.inicioTanda && !reportesOk) ? '<p class="sub proxima">' + esc(proximaTxt(t)) + '</p>' : '') +
-    (acc ? '<div class="brief-acc">' + acc + '</div>' : '') + '<div class="recorrido">' + rec + '</div>' +
-    '<div class="calendario"><h3>Calendario de avisos</h3>' + reglaHTML(t) + avisoHoyTxt(t) + '</div></div>' +
-    '<div style="height:18px"></div>' + (descargasHTML(t) ? descargasHTML(t) + '<div style="height:18px"></div>' : '') + kpisHoyHTML() +
-    '<div class="cargas" data-cargas>' + tarjetaCarga('rep1') + tarjetaCarga('rep9') + '</div>' +
-    '<div class="dos-col">' + pendientesHTML() + carteraResumenHTML() + '</div>' + guiaHTML();
+    '<div class="hero2"><div class="hoja-cal" aria-hidden="true"><span class="mes">' + MES[d.getUTCMonth()] + '</span><span class="num">' + d.getUTCDate() + '</span><span class="dow">' + DOW_L[d.getUTCDay()] + '</span></div><div>' +
+    '<h1>' + esc(tx.h) + '</h1><p class="sub">' + esc(tx.s) + '</p>' +
+    (t.modo === 'semana' && t.proxima && !(t.inicioTanda && !P.reportesOk) ? '<p class="sub proxima">' + esc(proximaTxt(t)) + '</p>' : '') +
+    (acc ? '<div class="brief-acc">' + acc + '</div>' : '') +
+    '<button class="link-tuto" id="ver-tutorial">' + icoI('ayuda') + 'Primera vez aquí: ver el tutorial (2 minutos)</button></div></div>' +
+    '<div class="pasos" role="list" aria-label="Tu día en tres pasos">' + pasos + '</div>' +
+    detallePasoHTML(P, t) + semanaHTML(t) +
+    '<details class="plegable"><summary>' + ico('info') + '<h3>Más detalles</h3><span class="cuantos">Montos, reportes cargados y cartera</span><span class="mas">Ver ' + ico('abajo') + '</span></summary><div class="panel-cuerpo">' + masMontos + masCargas + carteraResumenHTML() + '</div></details>';
   enlazarGeneral(raiz); enlazarCargas(raiz);
   const en = $('[data-enviar-listos]', raiz); if (en) en.addEventListener('click', () => confirmarEnvio(grupos().listos.map(i => i.key)));
+  $('#ver-tutorial', raiz).addEventListener('click', () => abrirTour(0));
+  $$('[data-bajar]', raiz).forEach(b => b.addEventListener('click', () => { const d = $(b.dataset.bajar, raiz); if (d) d.scrollIntoView({ behavior: 'smooth', block: 'start' }); }));
   contadores();
 }
 
+/* ─── Ayuda y glosario (el mapa del menú sustituye a la antigua guía de Inicio) ─── */
+const GUIA = {"reportes": {"n": "Cargar reportes", "p": "Aquí subes los dos reportes del día. Se revisan solos y se guardan."}, "avisos": {"n": "Enviar avisos", "p": "Los correos de cobro que salen hoy: revisa, quita los que no quieras y envía."}, "calendario": {"n": "Calendario", "p": "Qué días se descarga cada reporte y qué avisos salen cada día."}, "hoja": {"n": "Hoja de trabajo", "p": "La hoja de cálculo de siempre, dentro de la plataforma: ve cómo sale el saldo a pagar de cada cuota."}, "cartera": {"n": "Cartera de clientes", "p": "Todas las líneas con su saldo, lo vencido y su próxima cuota."}, "historial": {"n": "Avisos enviados", "p": "Registro de cada correo enviado, con quién lo mandó. Aquí también se reenvía."}, "ajustes": {"n": "Pagos y ajustes", "p": "Si un cliente pagó o dispuso después de bajar el Rep9, regístralo aquí y el monto del aviso se corrige."}, "datos": {"n": "Datos faltantes", "p": "Clientes a los que les falta correo, cuenta STP o tasa para poder avisarles bien."}, "config": {"n": "Configuración", "p": "Cada cuántos días se descarga, a quién se copia, Chat, modo prueba y días inhábiles."}};
 
-/* ─── Guía de secciones (qué hace cada módulo) ─────────────────────────── */
-const GUIA = {"reportes": {"n": "Cargar reportes", "p": "Aquí subes los dos reportes del día. Se revisan solos y se guardan."}, "avisos": {"n": "Enviar avisos", "p": "Los correos de cobro que salen hoy: revisa, quita los que no quieras y envía."}, "hoja": {"n": "Hoja de trabajo", "p": "La hoja de cálculo de siempre, dentro de la plataforma: ve cómo sale el saldo a pagar de cada cuota."}, "cartera": {"n": "Cartera de clientes", "p": "Todas las líneas con su saldo, lo vencido y su próxima cuota."}, "historial": {"n": "Avisos enviados", "p": "Registro de cada correo enviado, con quién lo mandó. Aquí también se reenvía."}, "ajustes": {"n": "Pagos y ajustes", "p": "Si un cliente pagó o dispuso después de bajar el Rep9, regístralo aquí y el monto del aviso se corrige."}, "datos": {"n": "Datos faltantes", "p": "Clientes a los que les falta correo, cuenta STP o tasa para poder avisarles bien."}, "config": {"n": "Configuración", "p": "Cada cuántos días se descarga, a quién se copia, Chat, modo prueba y días inhábiles."}};
-function guiaHTML() {
-  const orden = ['reportes', 'avisos', 'hoja', 'cartera', 'historial', 'ajustes', 'datos', 'config'];
-  return '<div class="panel guia"><div class="panel-cab"><div><h3>¿Qué hace cada sección?</h3><p>Todas están en el menú de la izquierda. Toca una para entrar.</p></div></div><div class="guia-grid">' +
-    orden.map(k => '<button class="guia-item" data-ir="' + k + '"><span class="gi-ico">' + icoI(k) + '</span><span><b>' + GUIA[k].n + '</b><small>' + GUIA[k].p + '</small></span></button>').join('') + '</div></div>';
+function abrirAyuda() {
+  const gl = glosario();
+  const claves = ['rep1', 'rep9', 'aviso1', 'aviso2', 'vence', 'cubre', 'listos', 'revisar', 'bloqueados'];
+  const cuerpo = '<div class="ayuda-inicio"><button data-tour><span>' + icoI('ayuda') + '</span><span><b>Ver el tutorial</b><small>Recorrido de 2 minutos por la pantalla.</small></span></button>' +
+    '<button data-ir-ayuda="calendario"><span>' + icoI('calendario') + '</span><span><b>Ver el calendario</b><small>Cuándo descargar y qué avisos salen.</small></span></button></div>' +
+    '<h4 class="sec">Tus primeros avisos, en cinco pasos</h4><ol style="margin:0;padding-left:20px;line-height:1.7"><li>Entra a <b>Calendario</b> y mira qué se descarga hoy y con qué fechas.</li><li>Baja el <b>Rep1</b> y el <b>Rep9</b> de tu sistema con esas fechas.</li><li>Ve a <b>Cargar reportes</b> y arrastra cada archivo a su tarjeta.</li><li>En <b>Enviar avisos</b> revisa la lista y quita los que no quieras mandar.</li><li>Pulsa <b>Enviar</b>. Los correos salen y quedan en <b>Avisos enviados</b>.</li></ol>' +
+    '<h4 class="sec">Qué significa cada palabra</h4><div class="glosario">' + claves.map(k => '<div><b>' + esc(gl[k][0]) + '</b><p>' + esc(gl[k][1]).replace(/\n/g, '<br>') + '</p></div>').join('') + '</div>' +
+    '<h4 class="sec">Para qué sirve cada sección</h4><div class="glosario">' + Object.keys(GUIA).map(k => '<div><b>' + GUIA[k].n + '</b><p>' + GUIA[k].p + '</p></div>').join('') + '</div>';
+  const velo = abrirModal({ titulo: 'Ayuda', ancho: true, sinFoco: true, cuerpo: cuerpo, pie: '<button class="btn" data-cerrar>Cerrar</button>' });
+  $('[data-cerrar]', velo).addEventListener('click', cerrarModal);
+  $('[data-tour]', velo).addEventListener('click', () => { cerrarModal(); abrirTour(0); });
+  $$('[data-ir-ayuda]', velo).forEach(b => b.addEventListener('click', () => { cerrarModal(); irA(b.dataset.irAyuda); }));
 }
+
+/* ═══════════════════════ CALENDARIO ════════════════════════════════════════ */
+async function cargarCalendario() {
+  const raiz = $('#v-calendario'), t = S.estado.tanda;
+  if (!S.cal) S.cal = { anio: Number(t.hoy.slice(0, 4)), mes: Number(t.hoy.slice(5, 7)), sel: t.hoy, datos: null };
+  if (!S.cal.datos) raiz.innerHTML = '<div class="cargando"><span class="giro"></span>Cargando el calendario…</div>';
+  S.cal.datos = await api('getCalendarioMes', S.cal.anio, S.cal.mes);
+  pintarCalendario();
+}
+
+function detalleDiaHTML(c, r) {
+  const hoy = r.hoy, pasado = c.fecha < hoy, nat = r.natural, verbo = nat ? 'vencen' : 'pagan';
+  let bajar;
+  if (c.descarga) {
+    const v = c.ventana;
+    bajar = '<p>' + (pasado ? 'Se descargaba' : 'Descarga') + ' el <b>Rep1</b> con vencimientos del <span class="rango"><b>' + dma(v.desde) + '</b><button class="copiar" data-copiar="' + dma(v.desde) + '">copiar</button> al <b>' + dma(v.hasta) + '</b><button class="copiar" data-copiar="' + dma(v.hasta) + '">copiar</button></span>.</p><p>Y el <b>Rep9</b> con corte de ese día, todas las líneas.</p>';
+  } else if (c.habil) bajar = '<p>Solo el <b>Rep9</b> con corte de ese día. El Rep1 de la descarga anterior sigue valiendo.</p>';
+  else bajar = '<p><b>Nada.</b> Es ' + esc((c.motivo || 'día inhábil').toLowerCase()) + '. ' + (nat ? 'Los avisos de ese día salen solos con los reportes del último día hábil.' : 'No sale ningún aviso.') + '</p>';
+  const quien = a => 'a quienes ' + verbo + ' el <b>' + dLarga(a.vence) + '</b>' + (a.paga !== a.vence ? ' <span style="color:var(--g500)">(paga el ' + dLarga(a.paga) + ')</span>' : '');
+  const avisos = c.a1.length || c.a2.length
+    ? c.a2.map(a => '<p>2.º aviso ' + quien(a) + '</p>').join('') + c.a1.map(a => '<p>1.er aviso ' + quien(a) + '</p>').join('')
+    : '<p>No sale ningún aviso: es un día inhábil.</p>';
+  let cob = '';
+  if (c.fecha >= hoy) {
+    const prev = r.celdas.filter(x => x.descarga && x.fecha <= c.fecha).pop();
+    cob = '<div class="bloque"><h4>¿Ya está cubierto?</h4><p>' + (c.cubierto ? ico('ok') + ' Sí, el Rep1 que ya cargaste alcanza para este día.' : 'Todavía no.' + (prev ? ' Depende del Rep1 que se descarga el <b>' + dLarga(prev.fecha) + '</b>.' : '')) + '</p></div>';
+  }
+  return '<div class="panel cal-det"><div class="panel-cab"><div><h3>' + dLarga(c.fecha) + '</h3><p>' + (c.esHoy ? 'Hoy' : c.habil ? 'Día hábil' : esc(c.motivo || 'Inhábil')) + '</p></div></div>' +
+    '<div class="bloque"><h4>Qué se descarga' + ayudaBtn(c.descarga ? 'rep1' : 'rep9') + '</h4>' + bajar + '</div>' +
+    '<div class="bloque"><h4>Avisos que salen ese día' + ayudaBtn('vence') + '</h4>' + avisos + '</div>' + cob + '</div>';
+}
+
+function pintarCalendario() {
+  const raiz = $('#v-calendario'), C = S.cal, r = C.datos, t = S.estado.tanda;
+  const cab = '<div class="titulo-pag"><div><h2>Calendario</h2><p class="para">Cuándo se descarga cada reporte y qué avisos salen cada día.</p><p class="lead">Toca un día para ver el detalle. En fin de semana no se descarga nada: los avisos salen solos con los reportes del último día hábil.</p></div></div>';
+  if (!r || !r.ok) { raiz.innerHTML = cab + '<div class="panel"><div class="vacio"><b>No se pudo leer el calendario</b>' + esc(r && r.error) + '</div></div>'; return; }
+  const sel = r.celdas.find(c => c.fecha === C.sel) || r.celdas.find(c => c.esHoy) || r.celdas.find(c => c.delMes);
+  const dias = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'].map(x => '<div class="cal-dow">' + x + '</div>').join('');
+  const celdas = r.celdas.map(c => '<button class="cal-dia ' + (c.delMes ? '' : 'fuera ') + (c.habil ? '' : 'inh ') + (c.esHoy ? 'hoy ' : '') + (c.cubierto ? 'cubre ' : '') + (sel && sel.fecha === c.fecha ? 'sel' : '') + '" data-dia="' + c.fecha + '" aria-label="' + esc(dLarga(c.fecha)) + (c.descarga ? ', se descarga el Rep1' : '') + '"><span class="n">' + Number(c.fecha.slice(8)) + '</span>' +
+    (c.descarga ? '<span class="t">Rep1</span>' : '') + (!c.habil && c.delMes ? '<span class="t2">' + esc(c.motivo || 'Inhábil') + '</span>' : '') + '</button>').join('');
+  const prox = t.calendario.slice(0, 6).map(c => {
+    const v = c.ventana, hoy = c.fecha === t.hoy;
+    return '<div class="desc-card ' + (hoy ? 'hoy' : '') + '"><b class="f">' + dLarga(c.fecha) + '</b><div class="r">Rep1: vencimientos del <b>' + dma(v.nominalDesde) + '</b> al <b>' + dma(v.nominalHasta) + '</b><span>Cubre los avisos del ' + dCorta(c.enviosDesde) + ' al ' + dCorta(c.enviosHasta) + (c.hecha ? ' · ya cubierta' : hoy ? ' · toca hoy' : '') + '</span></div></div>';
+  }).join('');
+  raiz.innerHTML = cab +
+    '<div class="cal-layout"><div><div class="cal-barra"><button class="nav-mes" data-mes="-1" aria-label="Mes anterior"><svg><use href="#i-izq"/></svg></button><h3>' + MES_L[C.mes - 1] + ' ' + C.anio + '</h3><button class="nav-mes" data-mes="1" aria-label="Mes siguiente"><svg><use href="#i-der"/></svg></button><button class="btn chico" data-mes="0">Hoy</button></div>' +
+    '<div class="panel cal-tabla"><div class="cal-grid">' + dias + celdas + '</div><div class="cal-leyenda"><span><i class="l-r1"></i>Día de descargar el Rep1 (y el Rep9)</span><span><i class="l-cub"></i>Ya cubierto por el Rep1 cargado' + ayudaBtn('cubre') + '</span><span><i class="l-inh"></i>Fin de semana o inhábil</span><span><i class="l-hoy"></i>Hoy</span></div></div></div>' +
+    '<div>' + (sel ? detalleDiaHTML(sel, r) : '') + '</div></div>' +
+    (prox ? '<div class="panel" style="margin-top:20px"><div class="panel-cab"><div><h3>Próximas descargas del Rep1</h3><p>Cada una cubre los avisos hasta la siguiente' + ayudaBtn('cubre') + '</p></div>' + (can('config') ? '<button class="btn chico" data-ir="config">Cambiar días</button>' : '') + '</div><div class="cal-proximas">' + prox + '</div></div>' : '');
+  enlazarGeneral(raiz);
+  $$('[data-dia]', raiz).forEach(b => b.addEventListener('click', () => { C.sel = b.dataset.dia; pintarCalendario(); }));
+  $$('[data-mes]', raiz).forEach(b => b.addEventListener('click', () => {
+    const d = Number(b.dataset.mes);
+    if (d === 0) { C.anio = Number(t.hoy.slice(0, 4)); C.mes = Number(t.hoy.slice(5, 7)); C.sel = t.hoy; }
+    else { C.mes += d; if (C.mes < 1) { C.mes = 12; C.anio--; } if (C.mes > 12) { C.mes = 1; C.anio++; } C.sel = null; }
+    C.datos = null; cargarCalendario();
+  }));
+}
+
+/* ═══════════════════════ TUTORIAL GUIADO ═══════════════════════════════════ */
+const TOUR_CLAVE = 'cobranza_tour_v1';
+function tourVisto() { try { return localStorage.getItem(TOUR_CLAVE) === '1'; } catch (e) { return true; } }
+function tourMarcar() { try { localStorage.setItem(TOUR_CLAVE, '1'); } catch (e) { /* sin almacenamiento: no pasa nada */ } }
+function pasosTour() {
+  const d = S.estado.tanda.dias, un = d.natural ? 'días antes del vencimiento' : 'días hábiles antes del pago';
+  return [
+    { vista: 'hoy', sel: null, t: 'Te damos la bienvenida', p: 'Esta plataforma manda por correo dos avisos de pago a cada cliente: el primero ' + d.a1 + ' ' + un + ' y el segundo ' + d.a2 + (d.a2 === 1 ? ' día' : ' días') + ' antes. Tu trabajo diario es cargar dos reportes y revisar. Te enseño dónde está cada cosa.' },
+    { vista: 'hoy', sel: '.pasos', t: 'Tu día en tres pasos', p: 'Cada día es igual: 1) cargas los reportes, 2) revisas lo que tenga observaciones y 3) envías. Inicio siempre te marca cuál paso sigue con la etiqueta "Ahora".' },
+    { vista: 'hoy', sel: '[data-nav="reportes"]', t: 'Cargar reportes', p: 'El Rep1 trae las cuotas que vencen en unas fechas (la plataforma te dice cuáles poner en el filtro). El Rep9 trae los saldos de hoy de toda la cartera. Los arrastras aquí y se revisan solos.' },
+    { vista: 'hoy', sel: '[data-nav="avisos"]', t: 'Enviar avisos', p: 'Aquí salen los correos. Los "Listos" ya van marcados para enviar; los de "Revisa" tienen una observación; los de "No se pueden enviar" les falta un dato, como el correo.' },
+    { vista: 'hoy', sel: '[data-nav="calendario"]', t: 'Calendario', p: 'Te dice qué días bajar cada reporte y qué avisos salen cada día. En fin de semana no descargas nada: los avisos salen solos con los reportes del último día hábil.' },
+    { vista: 'hoy', sel: '#ctx-reportes', t: 'Estado de tus reportes', p: 'Estas dos etiquetas avisan si el Rep1 y el Rep9 están al día. Si una se pone amarilla, toca cargarla.' },
+    { vista: 'hoy', sel: ['#btn-ayuda', '#btn-ayuda2'], t: 'Siempre tienes ayuda', p: 'Toca los botones con "?" para ver qué significa cada cosa. Desde aquí puedes repetir este tutorial cuando quieras.' }
+  ];
+}
+let _tour = { i: 0 };
+function cerrarTour() { $('#tour-root').innerHTML = ''; if (_tour.re) window.removeEventListener('resize', _tour.re); tourMarcar(); }
+function abrirTour(i) {
+  const pasos = pasosTour(); _tour.i = Math.max(0, Math.min(i, pasos.length - 1));
+  const p = pasos[_tour.i];
+  cerrarPop();
+  if (p.vista && S.vista !== p.vista) irA(p.vista);
+  const sels = [].concat(p.sel || []);
+  let el = null; for (const s of sels) { const x = $(s); if (x && x.getBoundingClientRect().width > 0) { el = x; break; } }
+  if (el) el.scrollIntoView({ block: 'center', inline: 'nearest' });
+  const root = $('#tour-root');
+  const ultimo = _tour.i === pasos.length - 1;
+  root.innerHTML = '<div class="tour-velo' + (el ? '' : ' solo') + '"></div>' + (el ? '<div class="tour-foco"></div>' : '') +
+    '<div class="tour-card" role="dialog" aria-modal="true" aria-label="Tutorial"><div class="paso-n">Paso ' + (_tour.i + 1) + ' de ' + pasos.length + '</div><h3>' + esc(p.t) + '</h3><p>' + esc(p.p) + '</p>' +
+    '<div class="tour-pie"><div class="puntos">' + pasos.map((_, k) => '<i class="' + (k === _tour.i ? 'on' : '') + '"></i>').join('') + '</div>' +
+    (ultimo ? '' : '<button class="saltar" data-tour-saltar>Saltar</button>') + (_tour.i > 0 ? '<button class="btn chico" data-tour-atras>Atrás</button>' : '') +
+    '<button class="btn chico principal" data-tour-sig>' + (ultimo ? 'Terminar' : 'Siguiente') + '</button></div></div>';
+  const card = $('.tour-card', root), foco = $('.tour-foco', root);
+  const colocar = () => {
+    const w = card.offsetWidth, h = card.offsetHeight, W = window.innerWidth, H = window.innerHeight;
+    if (!el) { card.classList.add('tour-centro'); return; }
+    card.classList.remove('tour-centro'); card.style.transform = '';
+    const r = el.getBoundingClientRect(), m = 8;
+    foco.style.left = (r.left - m) + 'px'; foco.style.top = (r.top - m) + 'px'; foco.style.width = (r.width + 2 * m) + 'px'; foco.style.height = (r.height + 2 * m) + 'px';
+    let x, y;
+    if (r.right + 18 + w < W - 8) { x = r.right + 18; y = r.top + r.height / 2 - h / 2; }
+    else if (r.bottom + 18 + h < H - 8) { x = r.left + r.width / 2 - w / 2; y = r.bottom + 18; }
+    else { x = r.left + r.width / 2 - w / 2; y = r.top - h - 18; }
+    card.style.left = Math.min(Math.max(12, x), W - w - 12) + 'px'; card.style.top = Math.min(Math.max(12, y), H - h - 12) + 'px';
+  };
+  colocar(); _tour.re = colocar; window.addEventListener('resize', colocar);
+  $('[data-tour-sig]', root).addEventListener('click', () => { if (ultimo) { cerrarTour(); irA('hoy'); } else abrirTour(_tour.i + 1); });
+  const at = $('[data-tour-atras]', root); if (at) at.addEventListener('click', () => abrirTour(_tour.i - 1));
+  const sa = $('[data-tour-saltar]', root); if (sa) sa.addEventListener('click', () => cerrarTour());
+  $('[data-tour-sig]', root).focus();
+}
+
 
 function enlazarGeneral(raiz) {
   $$('[data-ir]', raiz).forEach(b => b.addEventListener('click', () => irA(b.dataset.ir)));
@@ -423,7 +637,7 @@ function tarjetaCarga(tp) {
   } else {
     cuerpo = (permitido ? zonaHTML(tp, false) : '<p class="nota">Tu rol no permite cargar reportes.</p>') + filtroAyudaHTML(tp);
   }
-  return '<article class="carga-card"><div class="cc-cab"><div class="cc-sello">' + R.sello + '</div><div><h3>' + R.n + '</h3><p>' + R.sub + '</p></div>' + chip + '</div><div class="cc-cuerpo">' + cuerpo + '</div></article>';
+  return '<article class="carga-card"><div class="cc-cab"><div class="cc-sello">' + R.sello + '</div><div><h3>' + R.n + ayudaBtn(tp) + '</h3><p>' + R.sub + '</p></div>' + chip + '</div><div class="cc-cuerpo">' + cuerpo + '</div></article>';
 }
 
 function repintarCargas() {
@@ -524,7 +738,7 @@ async function guardarCarga(tp) {
 
 async function terminarCarga() {
   await refrescarEstado();
-  S.excl.clear(); S.cartera = null; S.hoja = null; S.saldosV = null; S.cortes = null; S.datos = null;
+  S.excl.clear(); S.cal = null; S.cartera = null; S.hoja = null; S.saldosV = null; S.cortes = null; S.datos = null;
   if (S.estado.cortes.rep1.cargado && S.estado.cortes.rep9.cargado) await cargarCola(true);
   api('getResumenInicio').then(r => { S.resumen = r; if (S.vista === 'hoy') pintarHoy(); });
   if (S.vista === 'hoy') pintarHoy(); else if (S.vista === 'reportes') cargarReportes(); else if (S.vista === 'hoja') cargarHoja(); else repintarCargas();
@@ -663,7 +877,7 @@ function pintarAvisos() {
     '<div class="acciones-pag"><input class="buscar" type="search" placeholder="Buscar cliente o línea" value="' + esc(S.busqueda) + '" aria-label="Buscar"></div></div>';
   if (caducos) h += '<div class="banner" style="margin-bottom:6px">' + ico('warn') + '<span>Los reportes ya no están al día, por eso no se puede enviar nada.</span><button class="btn chico" data-ir="reportes">Cargar reportes</button></div>';
 
-  h += '<div class="grupo" style="margin-top:6px">' + grupoCab('listo', 'Listos para enviar', g.listos.length ? pl(g.listos.length, 'aviso', 'avisos') + ', ' + montosTxt(g.listos) : '0 avisos',
+  h += '<div class="grupo" style="margin-top:6px">' + grupoCab('listo', 'Listos para enviar' + ayudaBtn('listos'), g.listos.length ? pl(g.listos.length, 'aviso', 'avisos') + ', ' + montosTxt(g.listos) : '0 avisos',
     g.listos.length && puedeEnviar ? '<button class="btn texto chico" data-todos="' + (selec.length === g.listos.length ? 'no' : 'si') + '">' + (selec.length === g.listos.length ? 'Quitar todos' : 'Seleccionar todos') + '</button>' : '');
   if (listos.length) {
     h += '<p class="grupo-nota">Ya están marcados. Quita la marca de los que no quieras enviar ahora y usa el botón de abajo.</p><div class="tabla-wrap"><table class="tabla"><thead><tr><th class="col-tilde"></th><th>Cliente</th><th>Paga</th><th class="oculta-m">Primer aviso</th><th class="oculta-m">Segundo aviso</th><th class="der">Total</th><th></th></tr></thead><tbody>' + listos.map(i =>
@@ -672,13 +886,13 @@ function pintarAvisos() {
   h += '</div>';
 
   if (revisar.length) {
-    h += '<div class="grupo">' + grupoCab('warn', 'Revisa antes de enviar', pl(revisar.length, 'aviso', 'avisos')) + '<p class="grupo-nota">Se pueden enviar, pero tienen una observación. Completa el dato o envíalos tal como están.</p><div class="tabla-wrap"><table class="tabla"><tbody>' +
+    h += '<div class="grupo">' + grupoCab('warn', 'Revisa antes de enviar' + ayudaBtn('revisar'), pl(revisar.length, 'aviso', 'avisos')) + '<p class="grupo-nota">Se pueden enviar, pero tienen una observación. Completa el dato o envíalos tal como están.</p><div class="tabla-wrap"><table class="tabla"><tbody>' +
       revisar.map(i => '<tr><td>' + quienHTML(i) + '</td><td class="motivo"><b>Paga ' + dCorta(i.fechaPago) + ', ' + dinero(i.total, i.moneda) + '.</b> ' + motivos(i).map(esc).join(' ') + calLinea(i) + '</td><td><div class="celda-acc">' +
         (codigos(i).some(k => k === 'SIN_TASA' || k === 'TASA_DUPLICADA' || k === 'CONTACTO_DUPLICADO') && can('catalogo') ? '<button class="btn chico" data-datos="' + esc(i.linea) + '">Completar datos</button>' : '') +
         '<button class="btn chico" data-ver="' + esc(i.key) + '">Ver cálculo</button>' + (puedeEnviar ? '<button class="btn chico principal" data-asi="' + esc(i.key) + '">Enviar así</button>' : '') + '</div></td></tr>').join('') + '</tbody></table></div></div>';
   }
   if (bloq.length) {
-    h += '<div class="grupo">' + grupoCab('error', 'No se pueden enviar todavía', pl(bloq.length, 'aviso', 'avisos')) + '<p class="grupo-nota">Les falta algo indispensable. En cuanto lo completes pasan a la lista de arriba.</p><div class="tabla-wrap"><table class="tabla"><tbody>' +
+    h += '<div class="grupo">' + grupoCab('error', 'No se pueden enviar todavía' + ayudaBtn('bloqueados'), pl(bloq.length, 'aviso', 'avisos')) + '<p class="grupo-nota">Les falta algo indispensable. En cuanto lo completes pasan a la lista de arriba.</p><div class="tabla-wrap"><table class="tabla"><tbody>' +
       bloq.map(i => {
         const k = codigos(i);
         const boton = k.some(x => x === 'SIN_CORREO' || x === 'SIN_STP') ? '<button class="btn chico principal" data-datos="' + esc(i.linea) + '">Completar datos</button>'
@@ -1305,6 +1519,19 @@ const CONFIG_GRUPOS = [
     ['MODO_PRUEBA_DESTINO', 'Buzón que recibe los correos de prueba', 'Vacío usa la cuenta de quien envía.', 'txt']], prueba: true }
 ];
 
+/* Textos de los "?" de Configuración. Si una clave no está aquí se usa la descripción corta de CONFIG_GRUPOS. */
+const AYUDA_CFG = {
+  HORA_ENVIO_AUTOMATICO: 'Hora del día (0 a 23) en que la plataforma manda sola los avisos que ya están listos. Por ejemplo 10 = 10:00 a. m. Debe ser después del recordatorio de la mañana y de la escalación, para que alcances a cargar los reportes. Si cambias la hora, pulsa "Instalar o reinstalar" para que se aplique.',
+  HORA_VISPERA_DESCARGA: 'Hora (0 a 23) del mensaje de Chat y correo del día hábil anterior a que el Rep1 deje de cubrir los avisos: "mañana toca descargar el Rep1". Por ejemplo 16 = 4:00 p. m. Si la cambias, reinstala los recordatorios.',
+  HORA_RECORDATORIO: 'Hora (0 a 23) del recordatorio de la mañana: te dice si hoy toca cargar el Rep9 (todos los días hábiles) y el Rep1 (los días de descarga). Por ejemplo 8 = 8:00 a. m. Debe ir antes de la escalación y del envío automático. Si la cambias, reinstala los recordatorios.',
+  HORA_ESCALACION: 'Hora (0 a 23) del segundo aviso si a esa hora siguen sin cargarse los reportes. Por ejemplo 9 = 9:00 a. m. Va después del recordatorio de la mañana y antes del envío automático. Si la cambias, reinstala los recordatorios.',
+  CHAT_MENCION: 'A quién se menciona en los mensajes del Chat. Escribe all para avisar a todo el espacio, o el ID de una persona con el formato users/123456789. Vacío = el mensaje llega sin mencionar a nadie.',
+  MAX_EDAD_REP9_DIAS_HABILES: 'Cuántos días hábiles puede tener el Rep9 y seguir valiendo. Con 0 el Rep9 debe ser del mismo día (lo recomendado, porque trae los saldos de hoy). Con un número mayor, la plataforma aceptaría un Rep9 viejo y dejarían de llegar los recordatorios diarios.',
+  MAX_EDAD_REP1_DIAS_HABILES: 'Tope opcional de antigüedad del Rep1, en días hábiles. Déjalo vacío si ya elegiste los días de descarga: el Rep1 vale hasta donde lleguen los vencimientos que cargaste.',
+  DIAS_TIPO_T_MENOS_5: 'Cuántos días antes del vencimiento sale el primer aviso. Con 5 y días naturales, a quien vence el 17 se le avisa el 12.',
+  DIAS_TIPO_T_MENOS_1: 'Cuántos días antes del vencimiento sale el segundo aviso. Con 1, a quien vence el 17 se le avisa el 16.'
+};
+
 async function cargarConfig() {
   const raiz = $('#v-config');
   raiz.innerHTML = '<div class="titulo-pag"><div><h2>Configuración</h2><p class="para">Cada cuántos días se descarga, a quién se copia, Chat, modo prueba y días inhábiles.</p></div></div><div class="cargando"><span class="giro"></span>Cargando…</div>';
@@ -1334,12 +1561,13 @@ function pintarConfig() {
   CONFIG_GRUPOS.forEach(gr => {
     let cu = '';
     if (gr.chat) {
-      cu += '<div class="ajuste-param"><label>Conexión con Chat<small>' + (c.chatConfigurado ? 'Conectado.' : 'Todavía no está conectado.') + ' El enlace (webhook) se guarda en las propiedades del script, no en la hoja ni en el código.</small></label><div class="control" style="gap:8px;flex-wrap:wrap">' +
+      cu += '<div class="ajuste-param"><label>Conexión con Chat' + ayudaTxt('Conexión con Chat', 'Pega el enlace (webhook) del espacio de Chat. Se guarda en las propiedades del script, no en la hoja ni en el código; trátalo como una contraseña. Usa "Enviar mensaje de prueba" para comprobar que llega.') + '<small>' + (c.chatConfigurado ? 'Conectado.' : 'Todavía no está conectado.') + '</small></label><div class="control" style="gap:8px;flex-wrap:wrap">' +
         (admin ? '<input id="cfg-hook" type="password" placeholder="https://chat.googleapis.com/v1/spaces/…" autocomplete="off" style="max-width:280px"><button class="btn chico principal" id="cfg-guardar-hook">Guardar</button><button class="btn chico" id="cfg-probar">Enviar mensaje de prueba</button>' : '') + '</div></div>' +
-        '<div class="ajuste-param"><label>Recordatorios programados<small>' + (c.triggers.length ? 'Activos: ' + esc(c.triggers.join(', ')) + '.' : 'No hay ninguno instalado.') + '</small></label><div class="control">' + (admin ? '<button class="btn chico" id="cfg-triggers">Instalar o reinstalar</button>' : '') + '</div></div>';
+        '<div class="ajuste-param"><label>Recordatorios programados' + ayudaTxt('Recordatorios programados', 'Son las tareas que se ejecutan solas a cada hora: víspera, recordatorio de la mañana, escalación y envío automático. Pulsa "Instalar o reinstalar" después de cambiar horas o de encender el envío automático.') + '<small>' + (c.triggers.length ? 'Activos: ' + esc(c.triggers.join(', ')) + '.' : 'No hay ninguno instalado.') + '</small></label><div class="control">' + (admin ? '<button class="btn chico" id="cfg-triggers">Instalar o reinstalar</button>' : '') + '</div></div>';
     }
     gr.p.forEach(p => { if (!(p[0] in val)) return; usadas.add(p[0]);
-      cu += '<div class="ajuste-param"><label>' + p[1] + (p[2] ? '<small>' + p[2] + '</small>' : '') + '</label><div class="control">' + controlParam(p[0], val[p[0]], p[3], !admin) + '</div></div>'; });
+      const ay = AYUDA_CFG[p[0]] || p[2];
+      cu += '<div class="ajuste-param"><label>' + p[1] + (ay ? ayudaTxt(p[1], ay) : '') + '</label><div class="control">' + controlParam(p[0], val[p[0]], p[3], !admin) + '</div></div>'; });
     if (gr.prueba && admin && String(val.MODO_PRUEBA).toUpperCase() === 'TRUE')
       cu += '<div class="ajuste-param"><label>Fecha simulada<small>Para ensayar un día distinto de hoy. Solo funciona en modo prueba. Vacío usa la fecha real.</small></label><div class="control" style="gap:8px"><input type="date" id="cfg-fecha" value="' + esc(S.estado.fechaSimulada || '') + '" style="max-width:180px"><button class="btn chico" id="cfg-fecha-g">Aplicar</button></div></div>';
     h += panel(gr.t, gr.n, cu);
