@@ -46,7 +46,13 @@ Significa que algún archivo del proyecto de Apps Script es de una versión ante
 - El envío es manual con selección; el envío automático existe (`ENVIO_AUTOMATICO`) pero está apagado.
 
 ## Pruebas incluidas (carpeta `pruebas/` (necesitan `maestro.json`, un volcado del libro, que no se versiona))
-197 pruebas de Node (180 contra los datos reales del libro: calendario, motor, flujo de envío, ajustes, Chat, roles, cartera, ficha de cliente y hoja de trabajo/traza del cálculo; más 17 de los endpoints del calendario mensual y de la cobertura de Inicio, `t_calmes.js`) y dos pruebas de interfaz con Playwright (`ui_playwright.js`, `ui_descargas.js`: inicio en pasos, ayuda y glosario, calendario, dos cargas separadas y reporte en tarjeta equivocada, enviar, cinta, hoja de trabajo con sus totales, cartera, historial, ajustes, móvil). No se despliegan en Apps Script.
+201 pruebas de Node (184 contra los datos reales del libro: calendario, motor, flujo de envío, ajustes, Chat, roles, cartera, ficha de cliente, hoja de trabajo/traza del cálculo y auditoría de datos faltantes; más 17 de los endpoints del calendario mensual y de la cobertura de Inicio, `t_calmes.js`) y dos pruebas de interfaz con Playwright (`ui_playwright.js`, `ui_descargas.js`: inicio en pasos, menú lateral contraíble, buscador Ctrl K, guía de estilo, ayuda y glosario, calendario, dos cargas separadas y reporte en tarjeta equivocada, Datos faltantes editables en la misma fila con validación, enviar, cinta, hoja de trabajo con sus totales, cartera, historial, ajustes, móvil). En equipos donde Chromium se cierra al mostrar la vista previa del correo, ejecuta `SIN_VISTA_CORREO=1 node ui_playwright.js`. No se despliegan en Apps Script.
+
+## Diseño de la plataforma
+
+La base visual y de comportamiento (colores, tipografía, botones, campos con validación, avisos, menú lateral contraíble, buscador Ctrl K) está documentada en `DESIGN.md`. Dentro de la plataforma, el buscador (Ctrl K) → "Guía de estilo" muestra todas las piezas en vivo. Los módulos futuros (calculadora de saldos, bitácora de cobranza) se arman con esas mismas piezas.
+
+**Datos faltantes** se completa en la misma fila: cada cliente muestra solo los campos que le faltan, marca en rojo lo que está mal y explica cómo corregirlo, y al guardar la fila se cierra sola y baja el conteo.
 
 ## Cuándo sale cada aviso (días naturales)
 `CONTEO_DIAS_AVISO = NATURALES` (por omisión): el aviso 1 sale 5 días **naturales** antes de la **fecha de vencimiento** (la del Rep1) y el aviso 2, 1 día antes. Sale **ese día exacto, aunque sea sábado, domingo o inhábil**: el envío automático corre todos los días (hay que tener `ENVIO_AUTOMATICO = TRUE`) y usa el Rep9 y el Rep1 del último día hábil (el Rep9 del viernes sirve el sábado y el domingo). Así no se descarga nada en fin de semana, pero **la descarga del último día hábil debe cubrir los envíos de sábado y domingo**.

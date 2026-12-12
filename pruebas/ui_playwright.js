@@ -64,7 +64,7 @@ const shot = async (page, n, full) => {
   check('Menú: cada sección trae su descripción corta', (await page.$$('.nav-item .nav-txt small')).length === 10);
   check('Inicio: la barra de cobertura marca días cubiertos y al tocar un día da el detalle', await (async () => { await page.waitForSelector('#cobertura-root .cb-dia'); const n = (await page.$$('#cobertura-root .cb-dia')).length; const cub = (await page.$$('#cobertura-root .cb-dia.cub')).length; await page.click('#cobertura-root .cb-dia >> nth=3'); await page.waitForSelector('#cobertura-root .cal-det', { timeout: 4000 }); const ok = (await page.textContent('#cobertura-root .cal-det')).includes('Qué se descarga'); await page.click('#cobertura-root .cb-dia >> nth=3'); const cerr = !(await page.$('#cobertura-root .cal-det')); const tit = await page.textContent('#cobertura-root .cobertura h3'); return n === 14 && (cub > 0 ? /cubiertos hasta/.test(tit) : /Todavía no hay avisos cubiertos/.test(tit)) && ok && cerr; })());
   check('Menú: tres grupos (Cada día, Consultar, Ajustes)', (await page.$$('.nav-grupo')).length === 3);
-  check('Ayuda: botón "?" abre una explicación y se cierra con Esc', await (async () => { await page.click('#v-hoy button.ayuda >> nth=0'); const a = !!(await page.$('.pop')); await page.keyboard.press('Escape'); return a && !(await page.$('.pop')); })());
+  check('Ayuda: botón "?" abre una explicación y se cierra con Esc', await (async () => { await page.evaluate(() => window.scrollTo(0, 0)); await page.waitForTimeout(350); await page.click('#v-hoy button.ayuda >> nth=0'); const a = !!(await page.waitForSelector('.pop', { timeout: 1500 }).catch(() => null)); await page.keyboard.press('Escape'); return a && !(await page.$('.pop')); })());
   check('Ayuda: el modal de ayuda trae glosario', await (async () => { await page.click('#btn-ayuda2'); await page.waitForSelector('.modal .glosario'); const n = (await page.$$('.modal .glosario > *')).length; await page.keyboard.press('Escape'); return n >= 8; })());
   check('Calendario: muestra el mes con sus días y al tocar uno da el detalle', await (async () => { await page.click('[data-nav="calendario"]'); await page.waitForSelector('#v-calendario .cal-dia'); const n = (await page.$$('#v-calendario .cal-dia')).length; await page.click('#v-calendario .cal-dia:not(.fuera) >> nth=3'); await page.waitForTimeout(200); const det = await page.textContent('#v-calendario .cal-det').catch(() => ''); await page.click('[data-nav="hoy"]'); return n >= 28 && det.length > 20; })());
   check('Instalación: sin avisos de archivos desactualizados en el entorno de prueba', (await page.$$('#banners .banner.error')).length === 0);
@@ -122,12 +122,15 @@ const shot = async (page, n, full) => {
   await shot(page, '08_aviso_cinta');
   const lat = await page.textContent('.lateral');
   check('Cinta: muestra Cuota del Rep1, Rep9 y Total a pagar', lat.includes('Rep1 col. D') && lat.includes('Rep9') && lat.includes('Total a pagar'));
-  await page.click('[data-ver-correo]');
-  await page.waitForSelector('.marco-correo');
-  await page.waitForTimeout(500);
-  await shot(page, '09_correo_previo');
-  check('Vista previa del correo con asunto', (await page.textContent('.meta-correo')).includes('Cualli'));
-  await page.keyboard.press('Escape');
+  if (process.env.SIN_VISTA_CORREO) { await page.keyboard.press('Escape'); }   // en algunos entornos sin GPU Chromium se cierra al renderizar el iframe del correo
+  else {
+    await page.click('[data-ver-correo]');
+    await page.waitForSelector('.marco-correo');
+    await page.waitForTimeout(500);
+    await shot(page, '09_correo_previo');
+    check('Vista previa del correo con asunto', (await page.textContent('.meta-correo')).includes('Cualli'));
+    await page.keyboard.press('Escape');
+  }
 
   // Excluir uno y enviar el resto
   const antesSel = (await page.$$('[data-sel]:checked')).length;
@@ -224,21 +227,78 @@ const shot = async (page, n, full) => {
   const tAj = await page.textContent('#v-ajustes tbody tr');
   check('Ajustes: queda aplicando', tAj.includes('Aplicando') || tAj.includes('aprobación'));
 
-  // ── Datos de clientes
+  // ── Datos de clientes: edición en la misma fila
   await page.click('[data-nav="datos"]');
   await page.waitForSelector('#v-datos .pildoras');
   await shot(page, '24_datos', true);
-  const comp = await page.$('#v-datos [data-ficha]');
-  if (comp) {
+  const filas0 = (await page.$$('#v-datos .fila-datos')).length;
+  check('Datos: cada cliente trae sus campos en la misma fila (sin abrir panel)', filas0 > 0 && !!(await page.$('#v-datos .fila-datos input')), filas0 + ' filas');
+  check('Datos: barra de avance visible', !!(await page.$('#avance-datos .gran')));
+  if (filas0) {
+    const f1 = (await page.$('#v-datos .fila-datos')), inp = await f1.$('input');
+    await inp.fill('abc'); await inp.press('Tab');
+    check('Datos: un valor erróneo se marca en rojo con una explicación', await f1.evaluate(f => !!f.querySelector('.campo.mal .msg, .campo.mal') && /n[úu]mero/i.test(f.textContent)));
+    check('Datos: el aviso rojo no borra lo escrito', (await inp.inputValue()) === 'abc');
+    await shot(page, '24b_datos_error');
+    const lin = await f1.getAttribute('data-fila');
+    await inp.fill('36'); await f1.$('[data-guardar-fila]').then(b => b.click());
+    await page.waitForSelector('.fila-datos.hecha', { timeout: 4000 }).catch(() => {});
+    check('Datos: al guardar, la fila confirma "guardada"', /guardad/i.test(await page.evaluate(() => (document.querySelector('.fila-datos.hecha') || { textContent: '' }).textContent)));
+    await page.waitForFunction(n => document.querySelectorAll('#v-datos .fila-datos').length === n - 1, filas0, { timeout: 5000 }).catch(() => {});
+    check('Datos: la fila guardada se cierra sola y baja el conteo', (await page.$$('#v-datos .fila-datos')).length === filas0 - 1);
+    check('Datos: sale el aviso "quedó completo"', /quedó completo/.test(await page.innerText('#toasts')));
+    check('Datos: la tasa quedó guardada en el libro', m.plain(m.run('getCatalogos()')).auditoria.sinTasa.every(i => String(i.linea) !== String(lin)));
+    // ficha del cliente
+    const comp = await page.$('#v-datos [data-ficha]');
     await comp.click();
     await page.waitForSelector('#fc-correos');
+    await page.fill('#fc-correos', 'sin-arroba'); await page.fill('#fc-stp', '123');
+    await page.click('[data-guardar-datos]');
+    check('Ficha: correo y cuenta STP erróneos se marcan sin guardar', (await page.$$('.lateral .campo.mal, .lateral .invalido')).length >= 1);
     await page.fill('#fc-tasa', '36'); await page.fill('#fc-correos', 'cliente@ejemplo.com'); await page.fill('#fc-stp', '646180153110001997');
     await shot(page, '25_completar_datos');
     await page.click('[data-guardar-datos]');
-    await page.waitForFunction(() => Array.from(document.querySelectorAll('.toast')).some(t => /Datos guardados/.test(t.textContent)), null, { timeout: 5000 }).catch(() => {});
-    check('Datos: se guardan desde la ficha', /Datos guardados/.test(await page.innerText('#toasts')), await page.innerText('#toasts'));
+    await page.waitForFunction(() => !document.querySelector('.lateral .cinta, #fc-form') , null, { timeout: 5000 }).catch(() => {});
+    check('Ficha abierta desde Datos faltantes: al guardar se cierra sola y avisa', !(await page.$('#fc-form')) && /datos guardados/i.test(await page.innerText('#toasts')));
+    // ficha abierta desde otra parte: el formulario se cambia por una confirmación
+    const lin2 = m.plain(m.run('getCatalogos()')).auditoria.sinTasa.map(i => i.linea)[0];
+    await page.evaluate(l => abrirCliente(l), lin2);
+    await page.waitForSelector('#fc-tasa');
+    await page.fill('#fc-tasa', '30');
+    await page.click('[data-guardar-datos]');
+    await page.waitForSelector('.lateral .exito-panel', { timeout: 5000 }).catch(() => {});
+    check('Ficha: al guardar, el formulario se cambia por "Datos guardados"', !!(await page.$('.lateral .exito-panel')));
     await page.keyboard.press('Escape');
   }
+
+  // ── Menú lateral y buscador
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.evaluate(() => irA('hoy'));
+  check('Migas: el título de la barra superior sigue la sección', (await page.textContent('#ctx-sec')) === 'Inicio');
+  check('Menú: "Tu día" muestra el avance del día', !!(await page.$('#lado-dia .anillo')));
+  await page.click('#lado-colapsa'); await page.waitForTimeout(500);
+  check('Menú: se puede contraer a solo iconos', await page.evaluate(() => document.querySelector('.app').classList.contains('rail') && document.querySelector('.lado').getBoundingClientRect().width < 100));
+  await shot(page, '24c_menu_contraido');
+  await page.click('#lado-colapsa'); await page.waitForTimeout(500);
+  check('Menú: se vuelve a expandir', await page.evaluate(() => !document.querySelector('.app').classList.contains('rail') && document.querySelector('.lado').getBoundingClientRect().width > 200));
+  await page.keyboard.press('Control+k');
+  await page.waitForSelector('#pal-in');
+  await page.keyboard.type('cartera');
+  check('Buscador: Ctrl+K abre y filtra secciones', /Cartera de clientes/.test(await page.innerText('#pal-lista')));
+  await shot(page, '24d_buscador');
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => S.vista === 'cartera');
+  check('Buscador: Enter lleva a la sección', (await page.textContent('#ctx-sec')) === 'Cartera de clientes');
+  await page.keyboard.press('/');
+  await page.waitForSelector('#pal-in');
+  await page.keyboard.type('1013');
+  await page.waitForSelector('.paleta-op[data-i]');
+  check('Buscador: encuentra clientes por línea', /Línea 1013/.test(await page.innerText('#pal-lista')));
+  await page.keyboard.press('Escape');
+  check('Buscador: Esc lo cierra', !(await page.$('#pal-in')));
+  await page.evaluate(() => irA('estilo'));
+  check('Guía de estilo: muestra colores, botones y campos', !!(await page.$('#v-estilo .ge-col')) && !!(await page.$('#v-estilo #ge-demo-btn')) && !!(await page.$('#v-estilo [data-v]')));
+  await shot(page, '24e_guia_estilo', true);
 
   // ── Configuración
   await page.click('[data-nav="config"]');
@@ -248,6 +308,15 @@ const shot = async (page, n, full) => {
   await page.click('#cfg-guardar-hook');
   await page.waitForTimeout(600);
   check('Config: Chat conectado', (await page.textContent('#v-config')).includes('Conectado'));
+  await page.evaluate(() => { const i = document.querySelector('[data-clave="HORA_ENVIO"]') || document.querySelector('input[data-clave]:not([data-bool])'); window.__ci = i && i.dataset.clave; });
+  const ci = await page.evaluate(() => window.__ci);
+  if (ci) {
+    await page.evaluate(() => { window.api0 = window.api; });
+    await page.fill('[data-clave="' + ci + '"]', '-9999x'); await page.press('[data-clave="' + ci + '"]', 'Tab');
+    await page.waitForTimeout(500);
+    const hayMsg = !!(await page.$('.cfg-msg')), hayTick = !!(await page.$('.control.recien'));
+    check('Config: un valor inválido se explica junto al campo (o se guarda con confirmación)', hayMsg || hayTick, 'msg=' + hayMsg + ' tick=' + hayTick);
+  }
 
   // ── Móvil
   await page.setViewportSize({ width: 390, height: 844 });

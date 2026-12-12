@@ -303,10 +303,11 @@ function auditarCatalogos_() {
     const base = { linea: l, cliente: nombre, saldo: saldo, moneda: String(r[REP9.MONEDA] || '') };
     if (!tasas.has(l)) out.sinTasa.push(base);
     const c = contactos.get(l);
+    if (c) { base.correo = c.correo || ''; base.stp = c.stp || ''; }   // lo que ya hay, para completar solo lo que falta
     if (!c) out.sinCorreo.push(base);
     else {
       if (!c.correo) out.sinCorreo.push(base);
-      else if (!parsearDestinatarios_(c.correo).length) out.correoInvalido.push(Object.assign({ correo: c.correo }, base));
+      else if (!parsearDestinatarios_(c.correo).length) out.correoInvalido.push(base);
       if (!c.stp) out.sinStp.push(base);
     }
   });

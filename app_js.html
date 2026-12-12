@@ -71,12 +71,132 @@ function montoPrincipal(items, fn) {   // {v: "$1,234", extra: "y US$500"}
 }
 
 function toast(msg, tipo) {
-  const el = document.createElement('div');
-  el.className = 'toast' + (tipo === 'error' ? ' error' : '');
-  el.textContent = msg;
+  const el = document.createElement('div'), error = tipo === 'error';
+  const ms = error || String(msg).length > 90 ? 8000 : 4200;
+  el.className = 'toast' + (error ? ' error' : '');
+  el.setAttribute('role', error ? 'alert' : 'status');
+  el.innerHTML = ico(error ? 'error' : 'listo') + '<div class="tx">' + esc(msg) + '</div><button class="x" aria-label="Cerrar aviso"><svg><use href="#i-cerrar"/></svg></button><i class="tiempo" style="animation-duration:' + ms + 'ms"></i>';
+  const quitar = () => { if (!el.isConnected || el.classList.contains('saliendo')) return; el.classList.add('saliendo'); setTimeout(() => el.remove(), 260); };
+  $('.x', el).addEventListener('click', quitar);
   $('#toasts').appendChild(el);
-  setTimeout(() => el.remove(), tipo === 'error' || msg.length > 90 ? 8000 : 3800);
+  while ($('#toasts').children.length > 4) $('#toasts').firstChild.remove();
+  setTimeout(quitar, ms);
 }
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+/* ─── Botón con estados: normal → guardando → listo ─────────────────────── */
+async function accion(btn, fn, o) {
+  o = o || {};
+  const html = btn.innerHTML;
+  btn.disabled = true; btn.classList.add('cargando');
+  btn.innerHTML = '<span class="giro chico"></span><span>' + esc(o.cargando || 'Guardando…') + '</span>';
+  let r; try { r = await fn(); } catch (e) { r = { ok: false, error: e && e.message || String(e) }; }
+  btn.classList.remove('cargando');
+  if (r && r.ok) { btn.classList.add('listo'); btn.innerHTML = ico('ok') + '<span>' + esc(o.listo || 'Guardado') + '</span>'; await sleep(o.espera === undefined ? 650 : o.espera); }
+  if (btn.isConnected) { btn.classList.remove('listo'); btn.innerHTML = html; btn.disabled = false; }
+  return r;
+}
+
+/* ─── Validación en vivo de campos ──────────────────────────────────────── */
+const EMAIL_RE = /^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]{2,}$/;
+const VALIDA = {
+  correos: v => {
+    const t = v.trim(); if (!t) return { ok: false, msg: 'Escribe al menos un correo.' };
+    const partes = t.split(/[,;]/).map(x => x.trim()).filter(Boolean);
+    const malos = partes.filter(x => !EMAIL_RE.test(x));
+    const chips = '<div class="mini-chips">' + partes.map(x => '<span class="' + (EMAIL_RE.test(x) ? '' : 'mal') + '">' + esc(x) + '</span>').join('') + '</div>';
+    if (malos.length) return { ok: false, msg: (malos.length === 1 ? 'Este correo no se ve bien: ' : 'Estos correos no se ven bien: ') + malos.map(esc).join(', ') + '. Sepáralos con coma.', extra: chips };
+    return { ok: true, nota: partes.length > 1 ? pl(partes.length, 'correo', 'correos') + ' válidos.' : '', extra: partes.length > 1 ? chips : '' };
+  },
+  stp: v => {
+    const d = v.replace(/\s/g, '');
+    if (!d) return { ok: false, msg: 'Escribe la cuenta STP (18 dígitos).' };
+    if (/\D/.test(d)) return { ok: false, msg: 'La cuenta STP solo lleva números.' };
+    if (d.length < 18) return { ok: false, msg: 'Van ' + d.length + ' de 18 dígitos; faltan ' + (18 - d.length) + '.' };
+    if (d.length > 18) return { ok: false, msg: 'Tiene ' + d.length + ' dígitos y deben ser 18; sobran ' + (d.length - 18) + '.' };
+    return { ok: true };
+  },
+  tasa: v => {
+    const t = v.replace('%', '').replace(',', '.').trim();
+    if (!t) return { ok: false, msg: 'Escribe la tasa anual del contrato, por ejemplo 36.' };
+    const n = Number(t);
+    if (!isFinite(n) || n <= 0) return { ok: false, msg: 'La tasa debe ser un número mayor que cero, por ejemplo 36.' };
+    const pct = n > 1.5 ? n : n * 100;
+    if (pct > 150) return { ok: false, msg: 'Esa tasa se ve demasiado alta (' + pct + '%). Revisa que sea anual.' };
+    return { ok: true, nota: 'Moratoria: ' + (pct * 2).toFixed(2).replace(/\.?0+$/, '') + '% anual (el doble).' };
+  },
+  monto: v => {
+    const t = v.replace(/[$,\s]/g, '');
+    if (!t) return { ok: false, msg: 'Escribe el monto.' };
+    const n = Number(t);
+    if (!isFinite(n)) return { ok: false, msg: 'El monto debe ser un número, por ejemplo 1250.50.' };
+    if (n === 0) return { ok: false, msg: 'El monto no puede ser cero.' };
+    return { ok: true };
+  },
+  motivo: v => v.trim().length >= 5 ? { ok: true } : { ok: false, msg: v.trim() ? 'Cuéntanos un poco más (mínimo 5 letras).' : 'Cuéntanos qué pasó, aunque sea en una frase.' },
+  linea: (v, inp) => {
+    const t = v.trim(); if (!t) return { ok: false, msg: 'Escribe el número de línea.' };
+    if (!/^\d+$/.test(t)) return { ok: false, msg: 'La línea solo lleva números.' };
+    const c = S.cartera && S.cartera.ok ? S.cartera.lineas.find(x => x.linea === t) : null;
+    if (S.cartera && S.cartera.ok && !c) return { ok: false, msg: 'No encuentro la línea ' + t + ' en el Rep9 cargado.' };
+    return { ok: true, nota: c ? c.cliente + ', saldo ' + dinero(c.saldoTotal, c.moneda) : '' };
+  },
+  num: (v, inp) => {
+    const t = v.trim(); if (!t) return inp.required ? { ok: false, msg: 'Este dato es obligatorio.' } : { ok: true };
+    const n = Number(t.replace(',', '.'));
+    if (!isFinite(n)) return { ok: false, msg: 'Escribe un número.' };
+    if (inp.min !== '' && n < Number(inp.min)) return { ok: false, msg: 'El mínimo es ' + inp.min + '.' };
+    if (inp.max !== '' && n > Number(inp.max)) return { ok: false, msg: 'El máximo es ' + inp.max + '.' };
+    return { ok: true };
+  }
+};
+
+function pintarEstadoCampo(inp, r, neutro) {
+  const campo = inp.closest('.campo'); if (!campo) return;
+  let msg = $('.msg', campo);
+  if (!msg) { msg = document.createElement('div'); msg.className = 'msg'; msg.setAttribute('aria-live', 'polite'); (inp.closest('.entrada') || inp).insertAdjacentElement('afterend', msg); }
+  const mal = !r.ok && !neutro;
+  campo.classList.toggle('mal', mal); campo.classList.toggle('bien', r.ok && !!inp.value.trim());
+  inp.setAttribute('aria-invalid', mal ? 'true' : 'false');
+  const texto = r.ok ? (r.nota ? esc(r.nota) : '') : (neutro ? esc(String(r.msg).replace(/<[^>]+>/g, '')) : ico('error') + '<span>' + r.msg + '</span>');
+  msg.classList.toggle('nota', !mal && !!texto);
+  msg.innerHTML = texto + (r.extra || '');
+}
+function validarCampo(inp, forzar) {
+  const f = VALIDA[inp.dataset.v]; if (!f) return true;
+  const vacio = !inp.value.trim(), obligatorio = inp.required || inp.hasAttribute('data-req');
+  if (vacio && !obligatorio) { pintarEstadoCampo(inp, { ok: true }); return true; }
+  if (vacio && !forzar && !inp.dataset.tocado) return false;
+  const r = f(inp.value, inp);
+  if (!r.ok && !forzar && !inp.dataset.tocado) { if (!vacio && ['stp', 'tasa'].indexOf(inp.dataset.v) >= 0) pintarEstadoCampo(inp, r, true); return false; }
+  pintarEstadoCampo(inp, r); return r.ok;
+}
+function enlazarValidacion(raiz) {
+  $$('[data-v]', raiz).forEach(inp => {
+    if (inp.dataset.enlazado) return; inp.dataset.enlazado = '1';
+    inp.addEventListener('blur', () => { if (inp.value.trim() || inp.dataset.tocado || inp.required || inp.hasAttribute('data-req')) { if (inp.value.trim() || inp.dataset.tocado) { inp.dataset.tocado = '1'; validarCampo(inp, true); } } });
+    inp.addEventListener('input', () => { if (inp.dataset.tocado || inp.value.trim()) validarCampo(inp, false); });
+    inp.addEventListener('keydown', ev => {
+      if (ev.key !== 'Enter' || ev.shiftKey || inp.tagName === 'TEXTAREA') return;
+      const f = inp.closest('[data-form]'); const b = f && $('[data-enviar-form]', f); if (b && !b.disabled) { ev.preventDefault(); b.click(); }
+    });
+  });
+}
+function validarForm(raiz) {
+  let primero = null;
+  $$('[data-v]', raiz).forEach(inp => { if (inp.disabled) return; inp.dataset.tocado = '1'; if (!validarCampo(inp, true) && !primero) primero = inp; });
+  if (primero) {
+    const c = primero.closest('.campo'); c.classList.remove('sacude'); void c.offsetWidth; c.classList.add('sacude');
+    primero.focus({ preventScroll: false }); primero.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    return false;
+  }
+  return true;
+}
+function errorServidor(inp, texto) { if (!inp) return; inp.dataset.tocado = '1'; pintarEstadoCampo(inp, { ok: false, msg: esc(texto) }); const c = inp.closest('.campo'); c.classList.remove('sacude'); void c.offsetWidth; c.classList.add('sacude'); }
+function vacioHTML(icono, titulo, texto, ok, extra) {
+  return '<div class="vacio' + (ok ? ' ok' : '') + '"><div class="vacio-ic"><svg><use href="#i-' + icono + '"/></svg></div><b>' + esc(titulo) + '</b>' + (texto || '') + (extra || '') + '</div>';
+}
+
 function copiar(texto) {
   const ok = () => toast('Copiado: ' + texto);
   const viejo = () => { const t = document.createElement('textarea'); t.value = texto; t.style.cssText = 'position:fixed;opacity:0'; document.body.appendChild(t); t.select(); try { document.execCommand('copy'); ok(); } catch (e) { toast('Copia a mano: ' + texto, 'error'); } t.remove(); };
@@ -115,10 +235,11 @@ function cerrarLateral() { $('#lateral-root').innerHTML = ''; }
 document.addEventListener('keydown', e => { if (e.key === 'Escape') { if ($('#modal-root').firstChild) cerrarModal(); else cerrarLateral(); } });
 
 /* ─── Arranque y navegación ────────────────────────────────────────────── */
-const VISTAS = ['hoy', 'reportes', 'avisos', 'calendario', 'hoja', 'cartera', 'historial', 'ajustes', 'datos', 'config'];
+const VISTAS = ['hoy', 'reportes', 'avisos', 'calendario', 'hoja', 'cartera', 'historial', 'ajustes', 'datos', 'config', 'estilo'];
+const NOMBRE_VISTA = { hoy: 'Inicio', estilo: 'Guía de estilo' };
 const RENDER = {
   hoy: () => pintarHoy(), reportes: () => cargarReportes(), avisos: () => pintarAvisos(), calendario: () => cargarCalendario(), hoja: () => cargarHoja(),
-  cartera: () => cargarCartera(), historial: () => cargarHistorial(), ajustes: () => cargarAjustes(), datos: () => cargarDatos(), config: () => cargarConfig()
+  cartera: () => cargarCartera(), historial: () => cargarHistorial(), ajustes: () => cargarAjustes(), datos: () => cargarDatos(), config: () => cargarConfig(), estilo: () => pintarEstilo()
 };
 
 async function arrancar() {
@@ -149,6 +270,7 @@ function pintarCtx() {
   $('#ctx-reportes').innerHTML = '<button class="ctx-rep ' + (todos ? 'ok' : 'aviso') + '" data-ctx-rep title="' + esc(est.map(x => REP[x.tp].n + ': ' + (x.st === 'falta' ? 'sin cargar' : (x.st === 'vencido' ? 'vencido, ' : '') + cuandoTxt(x.c.fechaHora))).join(' · ')) + '">' +
     est.map(x => ico(x.st === 'ok' ? 'ok' : (x.st === 'vencido' || x.st === 'corto') ? 'warn' : 'vacio') + '<b>' + REP[x.tp].n + '</b>' + (x.st === 'ok' ? '' : '<span>' + (x.st === 'falta' ? 'sin cargar' : x.st === 'vencido' ? 'vencido' : 'incompleto') + '</span>')).join('') + '</button>';
   $$('[data-ctx-rep]').forEach(b => b.addEventListener('click', () => irA('reportes')));
+  pintarLadoDia();
 }
 
 function pintarBanners() {
@@ -164,11 +286,12 @@ function pintarBanners() {
 }
 
 function irA(v) {
-  S.vista = v; S.busqueda = '';
+  S.vista = v; S.busqueda = ''; if (v !== 'ajustes') S.ajusteOk = null;
   cerrarLateral(); cerrarPop();
   $$('#nav button').forEach(b => b.setAttribute('aria-current', b.dataset.nav === v ? 'page' : 'false'));
   VISTAS.forEach(id => $('#v-' + id).classList.toggle('oculto', id !== v));
   const ct = $('#ctx-tanda'); if (ct) ct.hidden = (v === 'hoy');
+  const cs = $('#ctx-sec'); if (cs) cs.textContent = NOMBRE_VISTA[v] || (GUIA[v] && GUIA[v].n) || v;
   window.scrollTo(0, 0);
   RENDER[v]();
 }
@@ -186,6 +309,7 @@ function contadores() {
   set('cuenta-ajustes', S.ajustes && S.ajustes.ok ? S.ajustes.ajustes.filter(a => a.estado === 'PENDIENTE').length : 0);
   const a = S.datos && S.datos.ok ? S.datos.auditoria : null;
   set('cuenta-datos', a && a.cartera ? a.sinCorreo.length + a.sinStp.length + a.correoInvalido.length : 0);
+  pintarLadoDia();
 }
 
 function grupos() {
@@ -628,7 +752,7 @@ function enlazarGeneral(raiz) {
 /* ─── Carga de reportes: una tarjeta por reporte, sin casillas ──────────── */
 function zonaHTML(tp, chica) {
   const R = REP[tp];
-  return '<div class="zona ' + (chica ? 'chica' : '') + '" data-zona="' + tp + '" tabindex="0" role="button" aria-label="Elegir archivo del ' + R.n + '">' + ico('subir') +
+  return '<div class="zona ' + (chica ? 'chica' : '') + '" data-zona="' + tp + '" tabindex="0" role="button" aria-label="Elegir archivo del ' + R.n + '"><span class="z-ic">' + ico('subir') + '</span>' +
     (chica ? (tp === 'rep1' ? '<strong>Cargar más vencimientos</strong><span>arrastra el Rep1 o haz clic</span>' : '<strong>Cargar un Rep9 más reciente</strong><span>arrastra el Rep9 o haz clic</span>')
       : '<strong>Arrastra el ' + R.n + ' aquí</strong><span>o haz clic para elegir el archivo de Excel (.xlsx)</span>') +
     '</div><input type="file" accept=".xlsx,.xls" hidden data-archivo="' + tp + '">' +
@@ -647,7 +771,11 @@ function tarjetaCarga(tp) {
   const permitido = can('cargar');
   let cuerpo;
   if (it && (it.estado === 'leyendo' || it.estado === 'validando' || it.estado === 'guardando')) {
-    cuerpo = '<div class="carga-proceso"><span class="giro"></span>' + ({ leyendo: 'Leyendo ', validando: 'Revisando ', guardando: 'Guardando ' })[it.estado] + esc(it.archivo) + '…</div>';
+    const ET = ['leyendo', 'validando', 'guardando'], NE = { leyendo: 'Leyendo el archivo', validando: 'Revisando los datos', guardando: 'Guardando' }, ix = ET.indexOf(it.estado);
+    cuerpo = '<div class="carga-proceso" role="status"><div class="arch">' + icoI('hoja') + '<span>' + esc(it.archivo) + '</span></div><div class="barra"><i></i></div><div class="etapas">' +
+      ET.map((k, n) => '<span class="' + (n < ix ? 'hecha' : n === ix ? 'activa' : '') + '">' + (n < ix ? icoI('check') : n === ix ? '<span class="giro chico"></span>' : '') + NE[k] + '</span>').join('') + '</div></div>';
+  } else if (it && it.estado === 'listo') {
+    cuerpo = '<div class="carga-listo" role="status">' + ico('listo') + '<div><b>' + REP[tp].n + ' guardado</b><span>' + esc(it.archivo) + ' · ' + pl(it.filas, R.unidad[0], R.unidad[1]) + '</span></div></div>';
   } else if (it && it.estado === 'error') {
     cuerpo = '<div class="carga-aviso error"><b>' + ico('error') + 'No se pudo usar ' + esc(it.archivo) + '</b><ul><li>' + esc(it.error) + '</li>' + (it.detalles || []).map(d => '<li>' + esc(d) + '</li>').join('') + '</ul><div class="acciones">' +
       (it.otroTipo && permitido ? '<button class="btn principal chico" data-usar-como="' + it.otroTipo + '" data-desde="' + tp + '">Usarlo como ' + REP[it.otroTipo].n + '</button>' : '') + '<button class="btn chico" data-cancelar-carga="' + tp + '">Elegir otro archivo</button></div></div>';
@@ -743,7 +871,7 @@ async function procesarArchivo(tp, file) {
       repintarCargas(); return;
     }
     await procesarFilas(tp, file.name, rows);
-  } catch (err) { it.estado = 'error'; it.error = err.message || String(err); repintarCargas(); }
+  } catch (err) { it.estado = 'error'; it.error = err.message || String(err); repintarCargas(); const z = $('.carga-aviso.error'); if (z) { z.classList.add('sacude'); } }
 }
 
 async function procesarFilas(tp, archivo, rows) {
@@ -763,7 +891,7 @@ async function guardarCarga(tp) {
   if (tp === 'rep1' && it.val.requerido) { meta.rangoDesde = it.val.requerido.desde; meta.rangoHasta = it.val.requerido.hasta; }
   const r = await api('guardarReporte', tp, it.rows, meta);
   if (!r.ok) { it.estado = 'error'; it.error = r.error; repintarCargas(); return; }
-  S.carga[tp] = null;
+  it.estado = 'listo'; it.filas = r.filas; repintarCargas(); await sleep(1100); S.carga[tp] = null;
   toast(REP[tp].n + ' guardado: ' + pl(r.filas, REP[tp].unidad[0], REP[tp].unidad[1]) + '.' +
     (r.conservadas ? ' Además se conservaron ' + pl(r.conservadas, 'cuota', 'cuotas') + ' del Rep1 anterior que vencen del ' + dma(r.conservadasDesde) + ' al ' + dma(r.conservadasHasta) + ', porque este archivo ya no las cubre.' : ''));
   await terminarCarga();
@@ -1349,11 +1477,11 @@ async function abrirCliente(linea, foco) {
     '<div class="bloque"><h3>Próximas cuotas</h3>' + (f.cuotas.length ? '<ul class="linea-tiempo">' + f.cuotas.map(c => '<li><span class="num">' + dCorta(c.fechaPago) + '</span><span>' + dinero(c.total, c.moneda) + '<br><small>' + ESTADO_TXT[c.estado] + '</small></span><button class="btn chico" data-cuota-ver="' + esc(c.key) + '">Ver cálculo</button></li>').join('') + '</ul>' : '<p style="color:var(--g500)">No hay cuotas de esta línea en el Rep1 cargado.</p>') + '</div>' +
     '<div class="bloque"><h3>¿Cuánto debe al día…?</h3><p class="explica" style="margin:-4px 0 12px">Calcula el saldo exigible con la misma fórmula de los avisos: cuotas del Rep1 que vencen hasta esa fecha, saldo vencido y moratorios hasta ese día.</p>' +
     '<div style="display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap"><div class="campo" style="min-width:180px"><label for="fc-fecha">Fecha</label><input id="fc-fecha" type="date" value="' + fechaIni + '"></div><button class="btn oscuro" data-calcular ' + (s ? '' : 'disabled') + '>Calcular</button></div><div id="fc-resultado"></div></div>' +
-    '<div class="bloque" id="fc-datos"><h3>Datos para los avisos</h3>' +
-    '<div class="form-grid"><div class="campo"><label for="fc-tasa">Tasa anual del contrato (%)</label><input id="fc-tasa" inputmode="decimal" value="' + (f.tasa ? (f.tasa * 100).toFixed(2).replace(/\.?0+$/, '') : '') + '" placeholder="Por ejemplo 36" ' + (can('tasas') ? '' : 'disabled') + '><small>La tasa moratoria es el doble.</small></div>' +
-    '<div class="campo"><label for="fc-stp">Cuenta STP (18 dígitos)</label><input id="fc-stp" inputmode="numeric" value="' + esc(f.contacto.stp) + '" ' + (can('catalogo') ? '' : 'disabled') + '></div></div>' +
-    '<div class="campo" style="margin-top:14px"><label for="fc-correos">Correos del cliente</label><input id="fc-correos" value="' + esc(f.contacto.correo) + '" placeholder="uno@empresa.com, dos@empresa.com" ' + (can('catalogo') ? '' : 'disabled') + '><small>Separados por coma.</small></div>' +
-    (can('catalogo') || can('tasas') ? '<div class="acciones" style="margin-top:14px"><button class="btn principal" data-guardar-datos>Guardar datos</button></div>' : '') + '</div>' +
+    '<div class="bloque" id="fc-datos" data-form><h3>Datos para los avisos</h3><div id="fc-form">' +
+    '<div class="form-grid"><div class="campo"><label for="fc-tasa">Tasa anual del contrato</label><div class="entrada"><input id="fc-tasa" data-v="tasa" inputmode="decimal" value="' + (f.tasa ? (f.tasa * 100).toFixed(2).replace(/\.?0+$/, '') : '') + '" placeholder="Por ejemplo 36" autocomplete="off" ' + (can('tasas') ? '' : 'disabled') + '><span class="suf">%</span></div></div>' +
+    '<div class="campo"><label for="fc-stp">Cuenta STP <em>(18 dígitos)</em></label><input id="fc-stp" data-v="stp" inputmode="numeric" maxlength="22" value="' + esc(f.contacto.stp) + '" placeholder="18 dígitos" autocomplete="off" ' + (can('catalogo') ? '' : 'disabled') + '></div></div>' +
+    '<div class="campo" style="margin-top:14px"><label for="fc-correos">Correos del cliente <em>(varios, separados por coma)</em></label><input id="fc-correos" data-v="correos" value="' + esc(f.contacto.correo) + '" placeholder="uno@empresa.com, dos@empresa.com" autocomplete="off" spellcheck="false" ' + (can('catalogo') ? '' : 'disabled') + '></div>' +
+    (can('catalogo') || can('tasas') ? '<div class="acciones" style="margin-top:16px"><button class="btn principal" data-enviar-form data-guardar-datos>Guardar datos</button></div>' : '') + '</div></div>' +
     '<div class="bloque"><h3>Avisos enviados</h3>' + (f.avisos.length ? '<ul class="linea-tiempo">' + f.avisos.map(a => '<li><span class="num">' + dm(fechaDe(a.timestamp)) + ' ' + horaDe(a.timestamp) + '</span><span>' + (tipoTxt[a.tipo] || esc(a.tipo)) + ', ' + dinero(a.total, a.moneda) + '<br><small>Pago ' + (a.pagoEfectivo ? dCorta(a.pagoEfectivo) : dCorta(a.fechaVenc)) + '</small></span><span class="chip ' + (a.status === 'ENVIADO' ? 'oscuro' : a.status === 'ERROR' ? 'rojo' : 'suave') + '">' + (estTxt[a.status] || esc(a.status)) + '</span></li>').join('') + '</ul>' : '<p style="color:var(--g500)">Todavía no se le ha enviado ningún aviso.</p>') + '</div>' +
     (f.ajustes.length ? '<div class="bloque"><h3>Ajustes de saldo</h3><ul class="linea-tiempo">' + f.ajustes.map(a => '<li><span class="num">' + esc(a.fecha.slice(0, 10)) + '</span><span>' + dinero(a.monto, m) + '<br><small>' + esc(a.motivo) + '</small></span><span class="chip ' + (a.vigente ? 'amarillo' : '') + '">' + (a.estado === 'PENDIENTE' ? 'Espera aprobación' : a.estado === 'ANULADO' ? 'Anulado' : a.vigente ? 'Aplicando' : 'Caducó') + '</span></li>').join('') + '</ul></div>' : '');
   $$('[data-cuota-ver]', cuerpo).forEach(b => b.addEventListener('click', () => abrirCuota(b.dataset.cuotaVer)));
@@ -1372,14 +1500,27 @@ async function abrirCliente(linea, foco) {
       '<p class="explica">Para comparar: el saldo total de la línea en el Rep9 es ' + dinero(r.saldoTotalRep9, cm) + ' e incluye capital que aún no vence.</p>' +
       (r.avisos.length ? '<ul class="avisos-lista" style="margin-top:10px">' + r.avisos.map(a => '<li>' + ico('info') + '<span>' + esc(a) + '</span></li>').join('') + '</ul>' : '') + '</div>';
   });
+  enlazarValidacion(cuerpo);
   const gd = $('[data-guardar-datos]', cuerpo);
   if (gd) gd.addEventListener('click', async () => {
-    gd.disabled = true;
-    const tasa = $('#fc-tasa', cuerpo).value.trim(), correos = $('#fc-correos', cuerpo).value.trim(), stp = $('#fc-stp', cuerpo).value.trim();
-    if (can('tasas') && tasa) { const r = await api('guardarTasa', f.linea, f.cliente, tasa); if (!r.ok) { toast(r.error, 'error'); gd.disabled = false; return; } }
-    if (can('catalogo') && (correos || stp)) { const r = await api('guardarContacto', f.linea, f.cliente, correos, stp); if (!r.ok) { toast(r.error, 'error'); gd.disabled = false; return; } }
-    toast('Datos guardados.'); gd.disabled = false; S.cartera = null; S.datos = null; S.hoja = null;
-    await cargarCola(true); api('getCatalogos').then(d => { S.datos = d; contadores(); if (S.vista === 'datos') pintarDatos(); });
+    const campo = id => $('#' + id, cuerpo), tasa = campo('fc-tasa').value.trim(), correos = campo('fc-correos').value.trim(), stp = campo('fc-stp').value.trim();
+    if (!tasa && !correos && !stp) { toast('Escribe al menos un dato para guardar.', 'error'); campo('fc-correos').focus(); return; }
+    // el contacto se guarda completo: si se escribe una parte, se pide la otra
+    ['fc-tasa', 'fc-correos', 'fc-stp'].forEach(id => { const e = campo(id); e.removeAttribute('data-req'); });
+    if (can('catalogo') && (correos || stp)) { campo('fc-correos').setAttribute('data-req', ''); campo('fc-stp').setAttribute('data-req', ''); }
+    if (!validarForm($('#fc-form', cuerpo))) return;
+    const r = await accion(gd, async () => {
+      if (can('tasas') && tasa) { const r1 = await api('guardarTasa', f.linea, f.cliente, tasa); if (!r1.ok) return Object.assign(r1, { campo: 'fc-tasa' }); }
+      if (can('catalogo') && (correos || stp)) { const r2 = await api('guardarContacto', f.linea, f.cliente, correos, stp); if (!r2.ok) return Object.assign(r2, { campo: /STP/i.test(r2.error || '') ? 'fc-stp' : 'fc-correos' }); }
+      return { ok: true };
+    }, { espera: 450 });
+    if (!r.ok) { errorServidor(campo(r.campo || 'fc-correos'), r.error || 'No se pudo guardar.'); toast(r.error || 'No se pudo guardar.', 'error'); return; }
+    S.cartera = null; S.hoja = null;
+    api('getCatalogos').then(d => { S.datos = d; contadores(); if (S.vista === 'datos') pintarDatos(); });
+    cargarCola(true);
+    if (foco === 'datos') { cerrarLateral(); toast((f.cliente || 'Línea ' + f.linea) + ': datos guardados.'); return; }
+    $('#fc-form', cuerpo).innerHTML = '<div class="exito-panel">' + ico('listo', 'ok') + '<div><b>Datos guardados</b><span>Los próximos avisos de este cliente ya usan estos datos.</span></div><button class="btn" data-editar-datos>Editar</button></div>';
+    $('[data-editar-datos]', cuerpo).addEventListener('click', () => abrirCliente(f.linea, 'datos'));
   });
   if (foco === 'datos') setTimeout(() => { const d = $('#fc-datos', cuerpo); if (d) { d.scrollIntoView({ behavior: 'smooth', block: 'start' }); const fi = $('#fc-correos', cuerpo); if (fi && !fi.value) fi.focus(); else if (!$('#fc-tasa', cuerpo).value) $('#fc-tasa', cuerpo).focus(); } }, 150);
 }
@@ -1444,12 +1585,12 @@ function pintarAjustes() {
   if (!a || !a.ok) { raiz.innerHTML = '<div class="titulo-pag"><div><h2>Pagos y ajustes</h2><p class="para">Si un cliente pagó o dispuso después de bajar el Rep9, regístralo aquí y el monto del aviso se corrige.</p></div></div><div class="panel"><div class="vacio"><b>No se pudo leer</b>' + esc(a && a.error) + '</div></div>'; return; }
   const form = can('ajustar') ? '<div class="panel"><div class="panel-cab"><div><h3>Registrar un ajuste</h3><p>Úsalo cuando un cliente pagó o pidió dinero después de que bajaste el Rep9.</p></div></div><div class="panel-cuerpo"><p class="nota" style="margin-bottom:14px">El monto del aviso cambia al instante y el ajuste deja de aplicar cuando cargues un Rep9 nuevo, porque ese ya debe traer el movimiento.' +
     (a.conAprobacion ? ' Los ajustes de ' + dineroC(a.umbral) + ' o más esperan la aprobación de otra persona.' : '') + '</p>' +
-    '<div class="form-grid"><div class="campo"><label for="aj-linea">Línea de crédito</label><input id="aj-linea" inputmode="numeric" placeholder="Por ejemplo 101306" list="aj-lineas" autocomplete="off"><datalist id="aj-lineas">' + (S.cartera && S.cartera.ok ? S.cartera.lineas.map(l => '<option value="' + esc(l.linea) + '">' + esc(l.cliente) + '</option>').join('') : '') + '</datalist><small id="aj-cliente">&nbsp;</small></div>' +
+    '<div id="aj-form" data-form><div class="form-grid"><div class="campo"><label for="aj-linea">Línea de crédito</label><input id="aj-linea" data-v="linea" data-req inputmode="numeric" placeholder="Por ejemplo 101306" list="aj-lineas" autocomplete="off"><datalist id="aj-lineas">' + (S.cartera && S.cartera.ok ? S.cartera.lineas.map(l => '<option value="' + esc(l.linea) + '">' + esc(l.cliente) + '</option>').join('') : '') + '</datalist></div>' +
     '<div class="campo"><label for="aj-tipo">¿Qué pasó?</label><select id="aj-tipo">' + Object.keys(TIPOS_AJUSTE).map(k => '<option value="' + k + '">' + TIPOS_AJUSTE[k] + '</option>').join('') + '</select></div>' +
-    '<div class="campo"><label for="aj-monto">Monto</label><input id="aj-monto" inputmode="decimal" placeholder="0.00"><small>En una corrección, usa signo negativo para restar.</small></div>' +
-    '<div class="campo"><label for="aj-venc">Cuota afectada (opcional)</label><input id="aj-venc" type="date"><small>Si lo dejas vacío, se aplica a la primera cuota de la línea.</small></div></div>' +
-    '<div class="campo" style="margin-top:14px"><label for="aj-motivo">Motivo</label><textarea id="aj-motivo" placeholder="Qué pasó y de dónde viene el dato. Por ejemplo: SPEI recibido a las 16:50, aún no aplicado."></textarea></div>' +
-    '<div class="acciones"><button class="btn principal" id="aj-guardar">Registrar ajuste</button></div></div></div>' : '';
+    '<div class="campo"><label for="aj-monto">Monto</label><div class="entrada"><span class="pre">$</span><input id="aj-monto" data-v="monto" data-req inputmode="decimal" placeholder="0.00" autocomplete="off"></div><small>En una corrección, usa signo negativo para restar.</small></div>' +
+    '<div class="campo"><label for="aj-venc">Cuota afectada <em>(opcional)</em></label><input id="aj-venc" type="date"><small>Si lo dejas vacío, se aplica a la primera cuota de la línea.</small></div></div>' +
+    '<div class="campo" style="margin-top:14px"><label for="aj-motivo">Motivo</label><textarea id="aj-motivo" data-v="motivo" data-req placeholder="Qué pasó y de dónde viene el dato. Por ejemplo: SPEI recibido a las 16:50, aún no aplicado."></textarea></div>' +
+    '<div class="acciones"><button class="btn principal" id="aj-guardar" data-enviar-form>Registrar ajuste</button></div></div></div></div>' : '';
   raiz.innerHTML = '<div class="titulo-pag"><div><h2>Pagos y ajustes</h2><p class="para">Si un cliente pagó o dispuso después de bajar el Rep9, regístralo aquí y el monto del aviso se corrige.</p><p class="lead">Pagos o disposiciones que llegaron después de descargar el Rep9. ' + (a.corteRep9 ? 'Hay un Rep9 vigente.' : 'Todavía no hay un Rep9 cargado.') + '</p></div></div>' + form +
     '<div class="panel"><div class="panel-cab"><div><h3>Ajustes registrados</h3><p>' + pl(a.ajustes.length, 'ajuste', 'ajustes') + '</p></div></div>' +
     (a.ajustes.length ? '<div class="tabla-wrap" style="border:0;border-radius:0"><table class="tabla"><tbody>' + a.ajustes.map(x => '<tr><td><div class="quien"><b class="num">Línea ' + esc(x.linea) + '</b><small>' + esc(x.fecha) + ', ' + esc(x.usuario.split('@')[0]) + '</small></div></td>' +
@@ -1458,19 +1599,21 @@ function pintarAjustes() {
       '<td>' + (x.estado === 'PENDIENTE' ? '<span class="chip suave">Espera aprobación</span>' : x.estado === 'ANULADO' ? '<span class="chip">Anulado</span>' : x.vigente ? '<span class="chip amarillo">Aplicando</span>' : '<span class="chip">Caducó con el Rep9 nuevo</span>') + '</td>' +
       '<td><div class="celda-acc">' + (x.estado === 'PENDIENTE' && can('aprobar') && x.usuario.toLowerCase() !== a.yo ? '<button class="btn chico principal" data-aprobar="' + esc(x.id) + '">Aprobar</button>' : '') + ((x.estado === 'ACTIVO' || x.estado === 'PENDIENTE') && can('ajustar') ? '<button class="btn chico" data-anular="' + esc(x.id) + '">Anular</button>' : '') + '</div></td></tr>').join('') + '</tbody></table></div>'
       : '<div class="vacio"><b>Sin ajustes</b>Los que registres aparecerán aquí.</div>') + '</div>';
-  const li = $('#aj-linea', raiz);
-  if (li) li.addEventListener('input', () => {
-    const l = S.cartera && S.cartera.ok ? S.cartera.lineas.find(x => x.linea === li.value.trim()) : null;
-    $('#aj-cliente', raiz).textContent = l ? l.cliente + ', saldo ' + dinero(l.saldoTotal, l.moneda) : ' ';
-  });
+  enlazarValidacion(raiz);
+  if (S.ajusteOk && $('#aj-form', raiz)) {
+    $('#aj-form', raiz).innerHTML = '<div class="exito-panel">' + ico('listo', 'ok') + '<div><b>' + esc(S.ajusteOk.titulo) + '</b><span>' + esc(S.ajusteOk.texto) + '</span></div><button class="btn principal" data-otro-ajuste>Registrar otro</button></div>';
+    $('[data-otro-ajuste]', raiz).addEventListener('click', () => { S.ajusteOk = null; pintarAjustes(); const f = $('#aj-linea'); if (f) f.focus(); });
+  }
   const g = $('#aj-guardar', raiz);
   if (g) g.addEventListener('click', async () => {
-    g.disabled = true;
-    const r = await api('crearAjuste', { linea: $('#aj-linea').value, vencimiento: $('#aj-venc').value, tipo: $('#aj-tipo').value, monto: $('#aj-monto').value, motivo: $('#aj-motivo').value });
-    g.disabled = false;
-    if (!r.ok) { toast(r.error, 'error'); return; }
-    toast(r.estado === 'PENDIENTE' ? 'Registrado. Espera la aprobación de otra persona.' : 'Registrado. El monto del aviso ya cambió.');
+    if (!validarForm($('#aj-form', raiz))) return;
+    const r = await accion(g, () => api('crearAjuste', { linea: $('#aj-linea').value.trim(), vencimiento: $('#aj-venc').value, tipo: $('#aj-tipo').value, monto: $('#aj-monto').value, motivo: $('#aj-motivo').value }), { espera: 400, cargando: 'Registrando…', listo: 'Registrado' });
+    if (!r.ok) { errorServidor(/l[ií]nea/i.test(r.error || '') ? $('#aj-linea') : /monto/i.test(r.error || '') ? $('#aj-monto') : $('#aj-motivo'), r.error || 'No se pudo registrar.'); toast(r.error || 'No se pudo registrar.', 'error'); return; }
+    const pend = r.estado === 'PENDIENTE';
+    S.ajusteOk = { titulo: pend ? 'Ajuste registrado, espera aprobación' : 'Ajuste registrado', texto: pend ? 'Otra persona debe aprobarlo antes de que cambie el monto del aviso.' : 'El monto del aviso ya cambió. Lo ves abajo en "Ajustes registrados".' };
+    toast(pend ? 'Registrado. Espera la aprobación de otra persona.' : 'Registrado. El monto del aviso ya cambió.');
     S.hoja = null; await cargarAjustes(); cargarCola(true);
+    const nueva = $('#v-ajustes tbody tr'); if (nueva) nueva.classList.add('flash');
   });
   $$('[data-aprobar]', raiz).forEach(b => b.addEventListener('click', async () => { const r = await api('aprobarAjuste', b.dataset.aprobar); if (!r.ok) toast(r.error, 'error'); else { toast('Ajuste aprobado.'); S.hoja = null; await cargarAjustes(); cargarCola(true); } }));
   $$('[data-anular]', raiz).forEach(b => b.addEventListener('click', () => {
@@ -1497,20 +1640,88 @@ const LISTAS_DATOS = [
   ['contactosDuplicados', 'Correos repetidos', 'La línea aparece más de una vez en el catálogo de correos; el envío usa la primera fila.']
 ];
 
+const CAMPOS_LISTA = {
+  sinTasa: { permiso: 'tasas', campos: ['tasa'] },
+  sinCorreo: { permiso: 'catalogo', campos: ['correos', 'stp?'] },
+  sinStp: { permiso: 'catalogo', campos: ['stp'] },
+  correoInvalido: { permiso: 'catalogo', campos: ['correos', 'stp?'] }
+};
+const ETQ_CAMPO = { tasa: 'Tasa anual del contrato', correos: 'Correo del cliente', stp: 'Cuenta STP (18 dígitos)' };
+
+function datosPendientes(a) {
+  const u = new Set(); ['sinTasa', 'sinCorreo', 'correoInvalido', 'sinStp'].forEach(k => (a[k] || []).forEach(x => u.add(x.linea))); return u.size;
+}
+function avanceDatosHTML(a) {
+  const total = a.cartera, pend = Math.min(datosPendientes(a), total), pct = total ? Math.round((total - pend) / total * 100) : 100;
+  return '<div class="avance-datos" id="avance-datos"><div class="gran">' + pct + '<small>%</small></div><div class="tx"><b>' + (pend ? pct + '% de la cartera tiene sus datos completos' : 'Todos los datos están completos') + '</b><span>' + (pend ? 'Faltan datos en ' + pl(pend, 'línea', 'líneas') + ' de ' + total + '. Complétalos aquí mismo: escribe y pulsa Enter.' : 'Los ' + total + ' clientes del Rep9 tienen tasa, correo y cuenta STP.') + '</span><div class="pista"><i style="width:' + pct + '%"></i></div></div></div>';
+}
+function filaDatosHTML(x, tipo) {
+  const cfg = CAMPOS_LISTA[tipo], editable = cfg && can(cfg.permiso);
+  const campo = (k, i) => {
+    const op = k.indexOf('?') > 0, n = k.replace('?', '');
+    if (op && x.stp) return '';                 // la STP ya existe: no se pide otra vez
+    const id = 'd-' + x.linea + '-' + n;
+    if (n === 'tasa') return '<div class="campo"><label for="' + id + '">' + ETQ_CAMPO.tasa + '</label><div class="entrada"><input id="' + id + '" data-campo="tasa" data-v="tasa" data-req inputmode="decimal" placeholder="Por ejemplo 36" autocomplete="off"><span class="suf">%</span></div></div>';
+    if (n === 'correos') return '<div class="campo"><label for="' + id + '">' + ETQ_CAMPO.correos + '<em>(varios, con coma)</em></label><input id="' + id + '" data-campo="correos" data-v="correos" data-req value="' + esc(tipo === 'correoInvalido' ? x.correo || '' : '') + '" placeholder="nombre@empresa.com" autocomplete="off" spellcheck="false"></div>';
+    return '<div class="campo"><label for="' + id + '">' + ETQ_CAMPO.stp + '</label><input id="' + id + '" data-campo="stp" data-v="stp" data-req inputmode="numeric" maxlength="22" placeholder="18 dígitos" autocomplete="off"></div>';
+  };
+  return '<div class="fila-datos" data-form data-fila="' + esc(x.linea) + '"><div class="quien"><b title="' + esc(x.cliente || '') + '">' + esc(x.cliente || ('Línea ' + x.linea)) + '</b><small>Línea ' + esc(x.linea) + '</small>' + (x.saldo ? '<div class="saldo">Saldo ' + dinero(x.saldo, x.moneda) + '</div>' : '') + '</div>' +
+    (editable ? '<div class="campos">' + cfg.campos.map(campo).join('') + '</div><div class="acc"><button class="btn principal" data-enviar-form data-guardar-fila="' + esc(x.linea) + '">Guardar</button><button class="btn texto chico" data-ficha="' + esc(x.linea) + '">Ver ficha</button></div>'
+      : '<div class="campos"><p class="nota">Tu rol solo permite consultar estos datos.</p></div><div class="acc"><button class="btn chico" data-ficha="' + esc(x.linea) + '">Ver ficha</button></div>') +
+    '<div class="confirma" aria-hidden="true">' + ico('listo') + '<span></span></div></div>';
+}
+
 function pintarDatos() {
   const raiz = $('#v-datos'), c = S.datos;
-  if (!c || !c.ok) { raiz.innerHTML = '<div class="titulo-pag"><div><h2>Datos faltantes</h2><p class="para">Clientes a los que les falta correo, cuenta STP o tasa para poder avisarles bien.</p></div></div><div class="panel"><div class="vacio"><b>No se pudo leer</b>' + esc(c && c.error) + '</div></div>'; return; }
+  const cab = '<div class="titulo-pag"><div><h2>Datos faltantes</h2><p class="para">Clientes a los que les falta correo, cuenta STP o tasa para poder avisarles bien.</p></div></div>';
+  if (!c || !c.ok) { raiz.innerHTML = cab + '<div class="panel">' + vacioHTML('datos', 'No se pudo leer', esc(c && c.error)) + '</div>'; return; }
   const a = c.auditoria;
-  if (!a.cartera) { raiz.innerHTML = '<div class="titulo-pag"><div><h2>Datos faltantes</h2><p class="para">Clientes a los que les falta correo, cuenta STP o tasa para poder avisarles bien.</p></div></div><div class="panel"><div class="vacio"><b>Primero sube un Rep9</b>La revisión compara los catálogos contra la cartera del Rep9.<div style="margin-top:16px"><button class="btn principal" data-ir="reportes">Cargar los reportes</button></div></div></div>'; enlazarGeneral(raiz); return; }
+  if (!a.cartera) { raiz.innerHTML = cab + '<div class="panel">' + vacioHTML('reportes', 'Primero sube un Rep9', 'La revisión compara los catálogos contra la cartera del Rep9.', false, '<div style="margin-top:16px"><button class="btn principal" data-ir="reportes">Cargar los reportes</button></div>') + '</div>'; enlazarGeneral(raiz); return; }
   const actual = LISTAS_DATOS.find(l => l[0] === S.listaDatos) || LISTAS_DATOS[0];
-  const lista = a[actual[0]] || [];
-  raiz.innerHTML = '<div class="titulo-pag"><div><h2>Datos faltantes</h2><p class="para">Clientes a los que les falta correo, cuenta STP o tasa para poder avisarles bien.</p><p class="lead">Lo que le falta a la cartera para que sus avisos y sus moratorios salgan completos.</p></div></div>' +
-    '<div class="pildoras" style="margin-bottom:12px">' + LISTAS_DATOS.map(l => '<button aria-pressed="' + (S.listaDatos === l[0]) + '" data-cl="' + l[0] + '">' + l[1] + '<b>' + (a[l[0]] || []).length + '</b></button>').join('') + '</div>' +
-    '<p class="grupo-nota" style="padding-left:0">' + esc(actual[2]) + '</p>' +
-    (lista.length ? '<div class="tabla-wrap"><table class="tabla"><tbody>' + lista.slice(0, 150).map(x => '<tr><td><div class="quien"><b title="' + esc(x.cliente || '') + '">' + esc(x.cliente || ('Línea ' + x.linea)) + '</b><small>Línea ' + esc(x.linea) + (x.correo ? ', ' + esc(x.correo) : '') + '</small></div></td><td><div class="cuando">' + (x.saldo ? 'Saldo ' + dinero(x.saldo, x.moneda) : '') + '</div></td><td class="der">' + (can('catalogo') ? '<button class="btn chico principal" data-ficha="' + esc(x.linea) + '">Completar</button>' : '') + '</td></tr>').join('') + '</tbody></table></div>' + (lista.length > 150 ? '<p class="nota" style="margin-top:8px">Se muestran las primeras 150.</p>' : '')
-      : '<div class="panel"><div class="vacio"><b>Todo en orden</b>No hay pendientes en esta lista.</div></div>');
-  $$('[data-cl]', raiz).forEach(b => b.addEventListener('click', () => { S.listaDatos = b.dataset.cl; pintarDatos(); }));
+  const lista = a[actual[0]] || [], editable = !!CAMPOS_LISTA[actual[0]], tope = S.datosTope || 40;
+  raiz.innerHTML = cab + avanceDatosHTML(a) +
+    '<div class="pildoras" style="margin-bottom:12px">' + LISTAS_DATOS.map(l => '<button aria-pressed="' + (actual[0] === l[0]) + '" data-cl="' + l[0] + '">' + l[1] + '<b>' + (a[l[0]] || []).length + '</b></button>').join('') + '</div>' +
+    '<p class="grupo-nota" style="padding-left:0;margin-bottom:12px">' + esc(actual[2]) + '</p>' +
+    (lista.length ? (editable ? '<div class="filas-datos" id="filas-datos">' + lista.slice(0, tope).map(x => filaDatosHTML(x, actual[0])).join('') + '</div>' +
+        (lista.length > tope ? '<div class="datos-mas"><button class="btn" data-mas-datos>Mostrar ' + Math.min(40, lista.length - tope) + ' más <span class="chip">' + (lista.length - tope) + ' sin ver</span></button></div>' : '')
+      : '<div class="tabla-wrap"><table class="tabla"><tbody>' + lista.map(x => '<tr><td><div class="quien"><b>Línea ' + esc(x.linea) + '</b><small>' + esc(x.cliente || '') + '</small></div></td><td class="der">' + (can('catalogo') ? '<button class="btn chico" data-ficha="' + esc(x.linea) + '">Ver ficha</button>' : '') + '</td></tr>').join('') + '</tbody></table></div>')
+      : '<div class="panel" id="datos-vacio">' + vacioHTML('check', 'Todo en orden', 'No hay pendientes en esta lista.', true) + '</div>');
+  $$('[data-cl]', raiz).forEach(b => b.addEventListener('click', () => { S.listaDatos = b.dataset.cl; S.datosTope = 40; pintarDatos(); }));
   $$('[data-ficha]', raiz).forEach(b => b.addEventListener('click', () => abrirCliente(b.dataset.ficha, 'datos')));
+  const mas = $('[data-mas-datos]', raiz); if (mas) mas.addEventListener('click', () => { S.datosTope = tope + 40; pintarDatos(); });
+  enlazarValidacion(raiz);
+  $$('[data-guardar-fila]', raiz).forEach(b => b.addEventListener('click', () => guardarFilaDatos(b, actual[0])));
+}
+
+async function guardarFilaDatos(btn, tipo) {
+  const fila = btn.closest('.fila-datos'), linea = btn.dataset.guardarFila;
+  const lista = S.datos.auditoria[tipo], x = lista.find(i => i.linea === linea); if (!x) return;
+  if (!validarForm(fila)) return;
+  const v = n => { const e = $('[data-campo="' + n + '"]', fila); return e ? e.value.trim() : ''; };
+  const r = await accion(btn, async () => {
+    if (tipo === 'sinTasa') return api('guardarTasa', linea, x.cliente, v('tasa'));
+    return api('guardarContacto', linea, x.cliente, v('correos') || x.correo, v('stp') || x.stp);
+  }, { espera: 350 });
+  if (!r.ok) {
+    const inp = $('[data-campo="' + (tipo === 'sinTasa' ? 'tasa' : /correo/i.test(r.error || '') ? 'correos' : /STP/i.test(r.error || '') ? 'stp' : 'correos') + '"]', fila) || $('[data-v]', fila);
+    errorServidor(inp, r.error || 'No se pudo guardar. Inténtalo otra vez.'); toast(r.error || 'No se pudo guardar.', 'error'); return;
+  }
+  // 1) la fila confirma y se cierra
+  $('.confirma span', fila).textContent = (x.cliente || 'Línea ' + linea) + ': ' + (tipo === 'sinTasa' ? 'tasa guardada' : 'datos guardados');
+  fila.classList.add('hecha'); await sleep(900); fila.classList.add('sale'); await sleep(520);
+  // 2) se actualiza el conteo sin volver a pedir todo
+  const a = S.datos.auditoria;
+  if (tipo === 'sinTasa') a.sinTasa = a.sinTasa.filter(i => i.linea !== linea);
+  else ['sinCorreo', 'correoInvalido', 'sinStp'].forEach(k => { a[k] = a[k].filter(i => i.linea !== linea); });
+  S.cartera = null; S.hoja = null; contadores(); cargarCola(true);
+  if (S.vista === 'datos') {
+    const restan = $$('.fila-datos:not(.sale)').length;
+    fila.remove();
+    const av = $('#avance-datos'); if (av) av.outerHTML = avanceDatosHTML(a);
+    $$('[data-cl]').forEach(b => { const n = (a[b.dataset.cl] || []).length; $('b', b).textContent = n; });
+    if (!restan) pintarDatos(); else { const sig = $('.fila-datos input:not([disabled])'); if (sig) sig.focus(); }
+  }
+  toast((x.cliente || 'Línea ' + linea) + ' quedó completo' + (tipo === 'sinTasa' ? ' en tasa.' : '.'));
 }
 
 /* ═══════════════════════ CONFIGURACIÓN ═════════════════════════════════════ */
@@ -1621,9 +1832,15 @@ function pintarConfig() {
     }
     $$('[data-clave]', raiz).forEach(inp => inp.addEventListener('change', async () => {
       const valor = inp.dataset.bool !== undefined ? (inp.checked ? 'TRUE' : 'FALSE') : inp.value;
+      const ctl = inp.closest('.control'), previo = $('.cfg-msg', ctl.parentElement); if (previo) previo.remove(); inp.classList.remove('invalido');
       const r = await api('setConfig', inp.dataset.clave, valor);
-      if (!r.ok) { toast(r.error, 'error'); cargarConfig(); return; }
-      toast('Guardado.'); S.hoja = null; await refrescarEstado(); if (inp.dataset.clave === 'MODO_PRUEBA') cargarConfig(); if (S.cola) cargarCola(true);
+      if (!r.ok) {
+        inp.classList.add('invalido'); const m = document.createElement('div'); m.className = 'cfg-msg'; m.innerHTML = ico('error') + '<span>' + esc(r.error) + '</span>'; ctl.insertAdjacentElement('afterend', m);
+        ctl.classList.remove('sacude'); void ctl.offsetWidth; ctl.classList.add('sacude'); if (inp.focus && inp.dataset.bool === undefined) inp.focus();
+        inp.addEventListener('input', () => { inp.classList.remove('invalido'); m.remove(); }, { once: true }); return;
+      }
+      ctl.classList.remove('recien'); void ctl.offsetWidth; ctl.classList.add('recien'); setTimeout(() => ctl.classList.remove('recien'), 1900);
+      S.hoja = null; await refrescarEstado(); if (inp.dataset.clave === 'MODO_PRUEBA') cargarConfig(); if (S.cola) cargarCola(true);
     }));
     $$('[data-dias]', raiz).forEach(g => g.addEventListener('click', async ev => {
       const b = ev.target.closest('.dia-chip'); if (!b || b.disabled) return;
@@ -1636,6 +1853,127 @@ function pintarConfig() {
     if (q('#cfg-fecha-g')) q('#cfg-fecha-g').addEventListener('click', async () => { const r = await api('setFechaSimulada', q('#cfg-fecha').value); if (!r.ok) toast(r.error, 'error'); else { toast('Fecha simulada aplicada.'); S.hoja = null; await refrescarEstado(); if (S.cola) cargarCola(true); } });
     q('#inh-g').addEventListener('click', async () => { const r = await api('guardarInhabil', q('#inh-f').value, q('#inh-d').value, q('#inh-e').value); if (!r.ok) toast(r.error, 'error'); else { toast('Calendario actualizado.'); await refrescarEstado(); cargarConfig(); } });
   }
+}
+
+/* ═══════════════════════ MENÚ LATERAL: contraer y "Tu día" ═════════════════ */
+function guardarRail(v) { try { localStorage.setItem('cobranza_rail', v ? '1' : '0'); } catch (e) {} }
+function leerRail() { try { return localStorage.getItem('cobranza_rail') === '1'; } catch (e) { return false; } }
+function ponerRail(v, guardar) {
+  const app = $('.app'); if (!app) return;
+  app.classList.toggle('rail', !!v);
+  const b = $('#lado-colapsa');
+  if (b) { const t = v ? 'Expandir el menú' : 'Contraer el menú'; b.setAttribute('aria-label', t); b.title = t; b.setAttribute('aria-pressed', v ? 'true' : 'false'); }
+  if (guardar) guardarRail(v);
+}
+ponerRail(leerRail(), false);
+$('#lado-colapsa').addEventListener('click', () => ponerRail(!$('.app').classList.contains('rail'), true));
+
+function pintarLadoDia() {
+  const box = $('#lado-dia'); if (!box) return;
+  if (!S.estado || !S.estado.inicializado) { box.hidden = true; return; }
+  const P = pasosHoy(), hechos = P.p.filter(x => x.est === 'hecho').length, total = P.p.length;
+  const todo = hechos === total, act = P.p.find(x => x.est === 'activo');
+  const circ = 2 * Math.PI * 18, largo = (hechos / total) * circ;
+  box.hidden = false; box.classList.toggle('listo', todo);
+  box.setAttribute('role', 'button'); box.tabIndex = 0;
+  box.setAttribute('aria-label', 'Tu día: ' + hechos + ' de ' + total + ' pasos. ' + (todo ? 'Todo listo.' : act ? act.t : 'Esperando reportes.'));
+  box.innerHTML = '<div class="anillo"><svg viewBox="0 0 44 44"><circle class="fondo" cx="22" cy="22" r="18"/><circle class="avance" cx="22" cy="22" r="18" stroke-dasharray="' + largo.toFixed(1) + ' ' + circ.toFixed(1) + '"/></svg><b>' + (todo ? '✓' : hechos + '/' + total) + '</b></div>' +
+    '<div class="tx"><b>' + (todo ? 'Todo listo por hoy' : 'Tu día') + '</b><span>' + esc(todo ? 'No queda nada pendiente.' : act ? 'Sigue: ' + act.t.toLowerCase() : 'Falta cargar reportes.') + '</span></div>';
+}
+(function () {
+  const box = $('#lado-dia'); if (!box) return;
+  box.addEventListener('click', () => irA('hoy'));
+  box.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); irA('hoy'); } });
+})();
+
+/* ═══════════════════════ BUSCADOR GENERAL (Ctrl + K) ═══════════════════════ */
+const PAL = { abierta: false, ops: [], sel: 0, q: '' };
+function palOpciones() {
+  const ops = [];
+  $$('#nav .nav-item').forEach(b => {
+    const n = $('.nav-txt b', b), sm = $('.nav-txt small', b), ic = $('use', b);
+    ops.push({ g: 'Ir a', ic: ic ? ic.getAttribute('href').slice(3) : 'hoy', t: n ? n.textContent : b.dataset.nav, s: sm ? sm.textContent : '', k: b.dataset.nav, f: () => irA(b.dataset.nav) });
+  });
+  ops.push({ g: 'Acciones', ic: 'ayuda', t: 'Ayuda y glosario', s: 'Qué significa cada palabra', k: 'ayuda glosario', f: () => abrirAyuda() });
+  ops.push({ g: 'Acciones', ic: 'hoy', t: 'Repetir el tutorial', s: 'Recorrido de 8 pasos', k: 'tutorial recorrido', f: () => abrirTour(0) });
+  ops.push({ g: 'Acciones', ic: 'colapsa', t: $('.app').classList.contains('rail') ? 'Expandir el menú' : 'Contraer el menú', s: 'Más espacio para trabajar', k: 'menu lateral barra', f: () => ponerRail(!$('.app').classList.contains('rail'), true) });
+  ops.push({ g: 'Acciones', ic: 'estilo', t: 'Guía de estilo', s: 'Colores, botones y campos de la plataforma', k: 'diseno estilo componentes', f: () => irA('estilo') });
+  const c = S.cartera && S.cartera.ok ? S.cartera.lineas : [];
+  c.forEach(l => ops.push({ g: 'Clientes', ic: 'persona', t: l.cliente || l.linea, s: 'Línea ' + l.linea, k: l.linea + ' ' + l.cliente, f: () => abrirCliente(l.linea), cli: true }));
+  return ops;
+}
+function palMarca(txt, q) {
+  if (!q) return esc(txt);
+  const i = norm(txt).indexOf(q); if (i < 0) return esc(txt);
+  return esc(txt.slice(0, i)) + '<mark>' + esc(txt.slice(i, i + q.length)) + '</mark>' + esc(txt.slice(i + q.length));
+}
+function palFiltra() {
+  const q = norm(PAL.q);
+  let ops = PAL.todas.filter(o => !q || norm(o.t + ' ' + o.s + ' ' + o.k).indexOf(q) >= 0);
+  if (!q) ops = ops.filter(o => !o.cli);
+  const cli = ops.filter(o => o.cli).slice(0, 8), otros = ops.filter(o => !o.cli);
+  PAL.ops = otros.concat(cli); if (PAL.sel >= PAL.ops.length) PAL.sel = 0;
+}
+function palPinta() {
+  const lista = $('#pal-lista'); if (!lista) return;
+  const q = norm(PAL.q); let g = '', h = '';
+  PAL.ops.forEach((o, i) => {
+    if (o.g !== g) { g = o.g; h += '<div class="paleta-grupo">' + esc(g) + '</div>'; }
+    h += '<button class="paleta-op" role="option" id="pal-' + i + '" data-i="' + i + '" aria-selected="' + (i === PAL.sel) + '"><span class="ic"><svg viewBox="0 0 24 24"><use href="#i-' + o.ic + '"/></svg></span><span><b>' + palMarca(o.t, q) + '</b>' + (o.s ? '<small>' + esc(o.s) + '</small>' : '') + '</span><svg class="ir" viewBox="0 0 24 24"><use href="#i-flecha"/></svg></button>';
+  });
+  lista.innerHTML = h || '<div class="paleta-vacia"><b>Sin resultados para “' + esc(PAL.q) + '”</b><br>Prueba con el nombre del cliente, su línea o una sección.</div>';
+  const sel = $('#pal-' + PAL.sel); if (sel) { sel.scrollIntoView({ block: 'nearest' }); const inp = $('#pal-in'); if (inp) inp.setAttribute('aria-activedescendant', 'pal-' + PAL.sel); }
+}
+function abrirPaleta() {
+  if (PAL.abierta) return; PAL.abierta = true; PAL.q = ''; PAL.sel = 0; PAL.todas = palOpciones(); palFiltra();
+  $('#paleta-root').innerHTML = '<div class="paleta-velo" id="pal-velo"><div class="paleta" role="dialog" aria-modal="true" aria-label="Buscar o ir a otra sección"><div class="paleta-in"><svg viewBox="0 0 24 24"><use href="#i-buscar"/></svg><input id="pal-in" type="text" role="combobox" aria-expanded="true" aria-controls="pal-lista" autocomplete="off" spellcheck="false" placeholder="Busca un cliente, una línea o una sección"><kbd>Esc</kbd></div><div class="paleta-lista" id="pal-lista" role="listbox"></div><div class="paleta-pie"><span><kbd>↑</kbd> <kbd>↓</kbd> moverse</span><span><kbd>Enter</kbd> abrir</span><span><kbd>Esc</kbd> cerrar</span></div></div></div>';
+  palPinta();
+  const inp = $('#pal-in'); inp.focus();
+  inp.addEventListener('input', () => { PAL.q = inp.value; PAL.sel = 0; palFiltra(); palPinta(); });
+  $('#pal-velo').addEventListener('mousedown', e => { if (e.target.id === 'pal-velo') cerrarPaleta(); });
+  $('#pal-lista').addEventListener('mousemove', e => { const b = e.target.closest('.paleta-op'); if (b && +b.dataset.i !== PAL.sel) { PAL.sel = +b.dataset.i; $$('.paleta-op').forEach((x, i) => x.setAttribute('aria-selected', String(+x.dataset.i === PAL.sel))); } });
+  $('#pal-lista').addEventListener('click', e => { const b = e.target.closest('.paleta-op'); if (b) palElegir(+b.dataset.i); });
+  // los clientes se cargan una sola vez, sin frenar la apertura
+  if (!S.cartera) api('getCartera').then(c => { S.cartera = c; if (PAL.abierta) { PAL.todas = palOpciones(); palFiltra(); palPinta(); } });
+}
+function cerrarPaleta() { PAL.abierta = false; const r = $('#paleta-root'); if (r) r.innerHTML = ''; }
+function palElegir(i) { const o = PAL.ops[i]; if (!o) return; cerrarPaleta(); o.f(); }
+document.addEventListener('keydown', e => {
+  const tecla = (e.key || '').toLowerCase();
+  if ((e.ctrlKey || e.metaKey) && tecla === 'k') { e.preventDefault(); PAL.abierta ? cerrarPaleta() : abrirPaleta(); return; }
+  if (!PAL.abierta) {
+    const t = e.target, escribe = t && (/^(input|textarea|select)$/i.test(t.tagName) || t.isContentEditable);
+    if (e.key === '/' && !escribe && !e.ctrlKey && !e.metaKey && !e.altKey && !$('#modal-root').firstChild) { e.preventDefault(); abrirPaleta(); }
+    return;
+  }
+  if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); cerrarPaleta(); }
+  else if (e.key === 'ArrowDown') { e.preventDefault(); if (PAL.ops.length) PAL.sel = (PAL.sel + 1) % PAL.ops.length; palPinta(); $$('.paleta-op').forEach(x => x.setAttribute('aria-selected', String(+x.dataset.i === PAL.sel))); }
+  else if (e.key === 'ArrowUp') { e.preventDefault(); if (PAL.ops.length) PAL.sel = (PAL.sel - 1 + PAL.ops.length) % PAL.ops.length; palPinta(); }
+  else if (e.key === 'Enter') { e.preventDefault(); palElegir(PAL.sel); }
+}, true);
+$('#btn-paleta').addEventListener('click', abrirPaleta);
+
+/* ═══════════════════════ GUÍA DE ESTILO (base para los módulos nuevos) ═════ */
+function pintarEstilo() {
+  const col = [['Amarillo Cualli', '--amarillo', '#FDB913'], ['Amarillo fuerte', '--amarillo-fuerte', '#E5A300'], ['Amarillo suave', '--amarillo-suave', '#FFF0C2'], ['Amarillo tenue', '--amarillo-tenue', '#FFF9E6'], ['Tinta oscura', '--g900', '#1F1F1F'], ['Gris 700', '--g700', '#3A3A3A'], ['Gris 500', '--g500', '#6B6B6B'], ['Gris 300', '--g300', '#C8C8C8'], ['Gris 100', '--g100', '#F1F1F1'], ['Fondo', '--fondo', '#EEEDEB'], ['Ladrillo (error)', '--ladrillo', '#B3261E'], ['Papel', '--papel', '#FFFFFF']];
+  $('#v-estilo').innerHTML = '<div class="titulo-pag"><div><h2>Guía de estilo</h2><p class="para">Las piezas con las que se arma toda la plataforma. Cada módulo nuevo (calculadora de saldos, bitácora de cobranza) usa estas mismas piezas para verse y comportarse igual.</p></div></div>' +
+    '<div class="ge-sec"><h3>Color</h3><p>El amarillo es la acción y la marca. Los grises ordenan. El rojo ladrillo se reserva para errores.</p><div class="ge-colores">' + col.map(c => '<div class="ge-col"><i style="background:var(' + c[1] + ')"></i><div><b>' + c[0] + '</b><code>' + c[2] + '</code><br><code>' + c[1] + '</code></div></div>').join('') + '</div></div>' +
+    '<div class="ge-sec"><h3>Tipografía</h3><p>Poppins para títulos y cifras importantes. IBM Plex Sans para todo lo que se lee.</p><div class="ge-caja ge-tipo">' +
+    '<div><span>Título de página · 28</span><h2 style="margin:0">Cartera de clientes</h2></div><div><span>Título de panel · 18</span><h3 style="margin:0">Avisos por enviar</h3></div><div><span>Texto · 15</span><p style="margin:0">Se enviaron 42 avisos por $1,284,500.00 sin errores.</p></div><div><span>Apoyo · 13.5</span><p style="margin:0;font-size:13.5px;color:var(--g600)">Último envío hoy a las 10:02 por roberto</p></div></div></div>' +
+    '<div class="ge-sec"><h3>Botones</h3><p>Uno solo principal por pantalla. Al presionar muestran “Guardando…” y luego “Guardado”.</p><div class="ge-caja"><div class="ge-fila">' +
+    '<button class="btn principal">Guardar cambios</button><button class="btn">Cancelar</button><button class="btn peligro">Eliminar</button><button class="btn principal" disabled>No disponible</button><button class="btn chico">Chico</button><button class="btn principal" id="ge-demo-btn">Probar el guardado</button></div></div></div>' +
+    '<div class="ge-sec"><h3>Campos y validación</h3><p>El error aparece al salir del campo, dice qué corregir y no borra lo escrito. Al corregirlo, se confirma en verde.</p><div class="ge-grid2"><div class="ge-caja" id="ge-campos" data-form>' +
+    '<div class="campo"><label>Correos del cliente</label><div class="entrada"><input type="text" data-v="correos" value="cliente@empresa" placeholder="uno@correo.com, otro@correo.com"></div><div class="msg"></div></div>' +
+    '<div class="campo"><label>Tasa anual</label><div class="entrada"><input type="text" data-v="tasa" inputmode="decimal" value="36"><span class="suf">%</span></div><div class="msg"></div></div>' +
+    '<div class="campo"><label>Monto del pago</label><div class="entrada"><span class="pre">$</span><input type="text" data-v="monto" inputmode="decimal" placeholder="0.00"></div><div class="msg"></div></div></div>' +
+    '<div class="ge-caja"><div class="campo"><label>Estados</label></div><div class="ge-fila" style="margin-bottom:12px"><span class="chip">Sin cargar</span><span class="chip oscuro">Al día</span><span class="chip amarillo">Falta rango</span><span class="chip suave">Programado</span><span class="chip rojo">Vencido</span></div>' +
+    '<div class="ge-fila"><button class="btn chico" data-ge-toast="ok">Aviso de éxito</button><button class="btn chico" data-ge-toast="error">Aviso de error</button></div></div></div></div>' +
+    '<div class="ge-sec"><h3>Sombras y esquinas</h3><p>Más sombra, más cerca del usuario: tarjetas, ventanas y buscador.</p><div class="ge-sombras"><div style="box-shadow:var(--sh-1)">Sombra 1</div><div style="box-shadow:var(--sh-2)">Sombra 2</div><div style="box-shadow:var(--sh-3)">Sombra 3</div><div style="box-shadow:var(--anillo)">Anillo de foco</div></div></div>' +
+    '<div class="ge-sec"><h3>Estados vacíos y de carga</h3><div class="ge-grid2"><div class="panel">' + vacioHTML('check', 'Todo en orden', 'Cuando no hay nada que hacer, lo decimos y damos el siguiente paso.', true) + '</div><div class="panel" style="padding:20px"><div class="sk" style="height:18px;width:60%;margin-bottom:12px"></div><div class="sk" style="height:14px;margin-bottom:8px"></div><div class="sk" style="height:14px;width:85%;margin-bottom:8px"></div><div class="sk" style="height:14px;width:70%"></div></div></div></div>' +
+    '<div class="ge-sec"><h3>Atajos</h3><p><kbd class="ge-code">Ctrl K</kbd> o <kbd class="ge-code">/</kbd> abre el buscador general. <kbd class="ge-code">Esc</kbd> cierra lo que esté abierto.</p></div>';
+  const raiz = $('#ge-campos'); enlazarValidacion(raiz);
+  $('#ge-demo-btn').addEventListener('click', ev => accion(ev.currentTarget, async () => { await sleep(900); return { ok: true }; }, { cargando: 'Guardando…', listo: 'Guardado' }));
+  $$('[data-ge-toast]').forEach(b => b.addEventListener('click', () => toast(b.dataset.geToast === 'ok' ? 'Cambios guardados.' : 'No se pudo guardar. Revisa tu conexión e intenta de nuevo.', b.dataset.geToast)));
 }
 
 document.addEventListener('DOMContentLoaded', arrancar);
