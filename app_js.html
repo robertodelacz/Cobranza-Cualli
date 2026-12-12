@@ -246,7 +246,7 @@ async function arrancar() {
   if (S.arrancado) return; S.arrancado = true;
   $('#v-hoy').innerHTML = '<div class="cargando"><span class="giro"></span>Cargando…</div>';
   const e = await api('getEstadoInicial');
-  if (!e.ok) { $('#v-hoy').innerHTML = '<div class="panel"><div class="vacio"><b>No se pudo abrir la plataforma</b>' + esc(e.error) + '</div></div>'; cerrarSplash(); return; }
+  if (!e.ok) { $('#v-hoy').innerHTML = '<div class="panel"><div class="vacio"><b>No se pudo abrir la plataforma</b>' + esc(e.error) + '</div></div>'; return; }
   S.estado = e;
   $('#yo-correo').textContent = e.usuario.email;
   $('#yo-inicial').textContent = (e.usuario.email || '?').charAt(0).toUpperCase();
@@ -257,8 +257,8 @@ async function arrancar() {
   api('getResumenInicio').then(r => { S.resumen = r; if (S.vista === 'hoy') pintarHoy(); });
   cargarCobertura();
   irA('hoy');
-  cerrarSplash();
-  if (!tourVisto()) setTimeout(() => { if (!$('#modal-root').firstChild) abrirTour(0); }, Math.max(0, (window.__splashMin || 0) - (Date.now() - (window.__splash0 || Date.now()))) + 1300);
+  entrada($('.seccion:not(.oculto)'));
+  if (!tourVisto()) setTimeout(() => { if (!$('#modal-root').firstChild) abrirTour(0); }, 1300);
 }
 
 function pintarCtx() {
@@ -2134,7 +2134,7 @@ const bp2 = $('#btn-paleta2'); if (bp2) bp2.addEventListener('click', abrirPalet
 function pintarEstilo() {
   const col = [['Amarillo Cualli', '--amarillo', '#FDB913'], ['Amarillo fuerte', '--amarillo-fuerte', '#E5A300'], ['Amarillo suave', '--amarillo-suave', '#FFF0C2'], ['Amarillo tenue', '--amarillo-tenue', '#FFF9E6'], ['Tinta oscura', '--g900', '#1F1F1F'], ['Gris 700', '--g700', '#3A3A3A'], ['Gris 500', '--g500', '#6B6B6B'], ['Gris 300', '--g300', '#C8C8C8'], ['Gris 100', '--g100', '#F1F1F1'], ['Fondo', '--fondo', '#EEEDEB'], ['Ladrillo (error)', '--ladrillo', '#B3261E'], ['Papel', '--papel', '#FFFFFF']];
   $('#v-estilo').innerHTML = '<div class="titulo-pag"><div><h2>Guía de estilo</h2><p class="para">Las piezas con las que se arma toda la plataforma. Cada módulo nuevo (calculadora de saldos, bitácora de cobranza) usa estas mismas piezas para verse y comportarse igual.</p></div></div>' +
-    '<div class="ge-sec"><h3>Identidad</h3><p>El logo de Cualli no se redibuja ni se deforma: solo cambia su marco, su halo y su brillo. Va siempre sobre tarjeta blanca.</p><div class="ge-marcas"><div class="ge-marca claro"><div class="logo-tile"><img src="https://cualli.mx/wp-content/uploads/2022/07/cualli-bl@3x.png" alt="Cualli" onerror="this.replaceWith(Object.assign(document.createElement(\'span\'),{className:\'logo-c\',textContent:\'C\'}))"></div><b>Sobre claro</b><small>Marco con halo amarillo</small></div><div class="ge-marca oscuro"><div class="logo-tile"><img src="https://cualli.mx/wp-content/uploads/2022/07/cualli-bl@3x.png" alt="Cualli" onerror="this.replaceWith(Object.assign(document.createElement(\'span\'),{className:\'logo-c\',textContent:\'C\'}))"></div><b>Sobre grafito</b><small>Menú lateral y bienvenida</small></div><div class="ge-marca amarillo"><div class="logo-tile"><img src="https://cualli.mx/wp-content/uploads/2022/07/cualli-bl@3x.png" alt="Cualli" onerror="this.replaceWith(Object.assign(document.createElement(\'span\'),{className:\'logo-c\',textContent:\'C\'}))"></div><b>Sobre amarillo</b><small>Piezas de campaña</small></div></div><div class="ge-fila" style="margin-top:14px"><button class="btn" id="ge-splash">Ver la pantalla de bienvenida</button></div></div>' +
+    '<div class="ge-sec"><h3>Identidad</h3><p>El logo de Cualli no se redibuja ni se deforma: solo cambia su marco, su halo y su brillo. Va siempre sobre tarjeta blanca.</p><div class="ge-marcas"><div class="ge-marca claro"><div class="logo-tile"><img src="https://cualli.mx/wp-content/uploads/2022/07/cualli-bl@3x.png" alt="Cualli" onerror="this.replaceWith(Object.assign(document.createElement(\'span\'),{className:\'logo-c\',textContent:\'C\'}))"></div><b>Sobre claro</b><small>Marco con halo amarillo</small></div><div class="ge-marca oscuro"><div class="logo-tile"><img src="https://cualli.mx/wp-content/uploads/2022/07/cualli-bl@3x.png" alt="Cualli" onerror="this.replaceWith(Object.assign(document.createElement(\'span\'),{className:\'logo-c\',textContent:\'C\'}))"></div><b>Sobre grafito</b><small>Menú lateral y bienvenida</small></div><div class="ge-marca amarillo"><div class="logo-tile"><img src="https://cualli.mx/wp-content/uploads/2022/07/cualli-bl@3x.png" alt="Cualli" onerror="this.replaceWith(Object.assign(document.createElement(\'span\'),{className:\'logo-c\',textContent:\'C\'}))"></div><b>Sobre amarillo</b><small>Piezas de campaña</small></div></div><div class="ge-fila" style="margin-top:14px"></div></div>' +
     '<div class="ge-sec"><h3>Color</h3><p>El amarillo es la acción y la marca. Los grises ordenan. El rojo ladrillo se reserva para errores.</p><div class="ge-colores">' + col.map(c => '<div class="ge-col"><i style="background:var(' + c[1] + ')"></i><div><b>' + c[0] + '</b><code>' + c[2] + '</code><br><code>' + c[1] + '</code></div></div>').join('') + '</div></div>' +
     '<div class="ge-sec"><h3>Tipografía</h3><p>Poppins para títulos y cifras importantes. IBM Plex Sans para todo lo que se lee.</p><div class="ge-caja ge-tipo">' +
     '<div><span>Título de página · 28</span><h2 style="margin:0">Cartera de clientes</h2></div><div><span>Título de panel · 18</span><h3 style="margin:0">Avisos por enviar</h3></div><div><span>Texto · 15</span><p style="margin:0">Se enviaron 42 avisos por $1,284,500.00 sin errores.</p></div><div><span>Apoyo · 13.5</span><p style="margin:0;font-size:13.5px;color:var(--g600)">Último envío hoy a las 10:02 por roberto</p></div></div></div>' +
@@ -2150,7 +2150,6 @@ function pintarEstilo() {
     '<div class="ge-sec"><h3>Estados vacíos y de carga</h3><div class="ge-grid2"><div class="panel">' + vacioHTML('check', 'Todo en orden', 'Cuando no hay nada que hacer, lo decimos y damos el siguiente paso.', true) + '</div><div class="panel" style="padding:20px"><div class="sk" style="height:18px;width:60%;margin-bottom:12px"></div><div class="sk" style="height:14px;margin-bottom:8px"></div><div class="sk" style="height:14px;width:85%;margin-bottom:8px"></div><div class="sk" style="height:14px;width:70%"></div></div></div></div>' +
     '<div class="ge-sec"><h3>Atajos</h3><p><kbd class="ge-code">Ctrl K</kbd> o <kbd class="ge-code">/</kbd> abre el buscador general. <kbd class="ge-code">Esc</kbd> cierra lo que esté abierto.</p></div>';
   const raiz = $('#ge-campos'); enlazarValidacion(raiz);
-  $('#ge-splash').addEventListener('click', () => mostrarSplash(1900));
   $('#ge-demo-btn').addEventListener('click', ev => accion(ev.currentTarget, async () => { await sleep(900); return { ok: true }; }, { cargando: 'Guardando…', listo: 'Guardado' }));
   $$('[data-ge-toast]').forEach(b => b.addEventListener('click', () => toast(b.dataset.geToast === 'ok' ? 'Cambios guardados.' : 'No se pudo guardar. Revisa tu conexión e intenta de nuevo.', b.dataset.geToast)));
 }
@@ -2163,22 +2162,7 @@ function entrada(sec) {
   sec.classList.remove('entra'); void sec.offsetWidth; sec.classList.add('entra');
   setTimeout(() => sec.classList.remove('entra'), 900);
 }
-function cerrarSplash() {
-  const s = $('#splash'); if (!s || s.dataset.cerrado) return; s.dataset.cerrado = '1';
-  const resta = Math.max(0, (window.__splashMin || 0) - (Date.now() - (window.__splash0 || Date.now())));
-  setTimeout(() => {
-    s.classList.add('sp-sale');
-    try { sessionStorage.setItem('cobranza_splash', '1'); } catch (e) {}
-    setTimeout(() => entrada($('.seccion:not(.oculto)')), 250);
-    setTimeout(() => s.remove(), 650);
-  }, resta);
-}
-function mostrarSplash(ms) {
-  const t = $('#tpl-splash'); if (!t || $('#splash')) return;
-  document.body.insertAdjacentHTML('afterbegin', t.innerHTML);
-  const s = $('#splash'); s.style.setProperty('--sp-ms', ms + 'ms');
-  setTimeout(() => { s.classList.add('sp-sale'); setTimeout(() => s.remove(), 650); }, ms);
-}
+
 (function () {
   const SEL = '.panel, .kpi, .carga-card, .paso, .ge-caja, .lado';
   let pend = null, raf = 0;

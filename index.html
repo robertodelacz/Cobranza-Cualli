@@ -13,31 +13,6 @@
   <?!= include('styles'); ?>
 </head>
 <body>
-<template id="tpl-splash"><div id="splash" aria-hidden="true">
-  <div class="sp-centro">
-    <div class="sp-logo"><svg class="sp-aro" viewBox="0 0 252 164" preserveAspectRatio="none"><rect class="base" x="2" y="2" width="248" height="160" rx="40" pathLength="100"/><rect class="gira" x="2" y="2" width="248" height="160" rx="40" pathLength="100"/></svg><div class="logo-tile"><img src="https://cualli.mx/wp-content/uploads/2022/07/cualli-bl@3x.png" alt="Cualli" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'logo-c',textContent:'C'}))"></div></div>
-    <div class="sp-titulo"><b>Cobranza</b><span>Preventiva</span></div>
-    <div class="sp-sub">Financiera Cualli</div>
-  </div>
-  <div class="sp-pie"><div class="sp-barra"><i></i></div><span id="sp-txt">Preparando tu día…</span></div>
-</div></template>
-<script>
-/* Pantalla de bienvenida: se pinta antes que todo lo demás y se retira cuando la plataforma está lista */
-(function () {
-  window.__splash0 = Date.now();
-  var rapido = false, reducido = false;
-  try { rapido = sessionStorage.getItem('cobranza_splash') === '1'; } catch (e) {}
-  try { reducido = window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) {}
-  window.__splashMin = (typeof window.SPLASH_MS === 'number') ? window.SPLASH_MS : (reducido ? 200 : rapido ? 250 : 750);
-  if (window.__splashMin <= 0) return;
-  var t = document.getElementById('tpl-splash'); if (!t) return;
-  document.body.insertAdjacentHTML('afterbegin', t.innerHTML);
-  var s = document.getElementById('splash'); if (s) s.style.setProperty('--sp-ms', window.__splashMin + 'ms');
-  [[300, 'Revisando el calendario…'], [550, 'Leyendo los reportes…']].forEach(function (x) { setTimeout(function () { var e = document.getElementById('sp-txt'); if (e && !rapido) e.textContent = x[1]; }, x[0]); });
-  setTimeout(function () { var e = document.getElementById('splash'); if (e) e.remove(); }, 12000);   // por si algo falla: nunca se queda tapando
-})();
-</script>
-
 <!-- Íconos. Cada estado tiene forma propia además de color. -->
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <symbol id="g-listo" viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="#FDB913"/><path d="M6.8 12.4l3.6 3.6 6.8-7.4" fill="none" stroke="#262626" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>

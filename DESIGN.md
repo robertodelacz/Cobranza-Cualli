@@ -7,7 +7,7 @@ Esta guía es la base visual y de comportamiento de toda la plataforma. Cualquie
 Grafito + luz amarilla. Lo oscuro enmarca (menú, portada de Inicio, bienvenida) y lo claro trabaja (paneles y tablas).
 
 - **Logo**: el de Cualli no se redibuja ni se deforma. Solo se le cambia el marco (tarjeta blanca con esquinas suaves), el halo amarillo y un brillo que lo cruza cada pocos segundos. Va siempre sobre tarjeta blanca (`.logo-tile`).
-- **Bienvenida** (`#splash`, plantilla `#tpl-splash`): logo con aro que gira, nombre y barra de carga; se retira sola al estar lista la plataforma (mínimo 1.7 s la primera vez de la sesión, 0.6 s después). Nunca bloquea clics. `mostrarSplash(ms)` la repite. `window.SPLASH_MS = 0` la desactiva (lo usan las pruebas).
+- **Arranque**: sin pantalla de bienvenida; la plataforma pinta directo y las secciones entran con una animación corta. (Se quitó porque con Apps Script el tiempo real de carga lo marca el servidor.)
 - **Menú lateral**: fondo grafito con luz que sigue al cursor; la sección activa es una píldora amarilla con flecha; tarjeta "Tu día" con anillo luminoso.
 - **Barra superior**: migas, buscador (Ctrl K), estado de reportes y Ayuda; una línea amarilla en el borde inferior muestra el avance del día (`--dia`).
 - **Títulos de página**: icono de la sección en un cuadro amarillo (variable `--ic` por sección al final de `styles.html`).
