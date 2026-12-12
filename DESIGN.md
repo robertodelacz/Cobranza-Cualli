@@ -2,6 +2,19 @@
 
 Esta guía es la base visual y de comportamiento de toda la plataforma. Cualquier módulo nuevo (calculadora de saldos, bitácora de cobranza, etc.) debe armarse con estas mismas piezas para que se vea y se sienta igual. Dentro de la plataforma, la vista **Guía de estilo** (menú Ctrl K → "Guía de estilo") muestra todo en vivo.
 
+## Identidad (v4: "centro de mando")
+
+Grafito + luz amarilla. Lo oscuro enmarca (menú, portada de Inicio, bienvenida) y lo claro trabaja (paneles y tablas).
+
+- **Logo**: el de Cualli no se redibuja ni se deforma. Solo se le cambia el marco (tarjeta blanca con esquinas suaves), el halo amarillo y un brillo que lo cruza cada pocos segundos. Va siempre sobre tarjeta blanca (`.logo-tile`).
+- **Bienvenida** (`#splash`, plantilla `#tpl-splash`): logo con aro que gira, nombre y barra de carga; se retira sola al estar lista la plataforma (mínimo 1.7 s la primera vez de la sesión, 0.6 s después). Nunca bloquea clics. `mostrarSplash(ms)` la repite. `window.SPLASH_MS = 0` la desactiva (lo usan las pruebas).
+- **Menú lateral**: fondo grafito con luz que sigue al cursor; la sección activa es una píldora amarilla con flecha; tarjeta "Tu día" con anillo luminoso.
+- **Barra superior**: migas, buscador (Ctrl K), estado de reportes y Ayuda; una línea amarilla en el borde inferior muestra el avance del día (`--dia`).
+- **Títulos de página**: icono de la sección en un cuadro amarillo (variable `--ic` por sección al final de `styles.html`).
+- **Portada de Inicio** (`.hero2`): grafito con malla, haz de luz y el calendario del día inclinado.
+- **Luz bajo el cursor**: `.panel`, `.kpi`, `.carga-card`, `.paso` y el menú reciben `--mx/--my` desde un solo listener.
+- **Entrada de pantalla**: al cambiar de sección los bloques suben en cascada corta (`entrada()`), y se respeta `prefers-reduced-motion`.
+
 ## Principios
 
 1. **Amarillo Cualli = acción y marca; grises = orden; rojo ladrillo = solo errores.** Nunca se usa #364494.
@@ -56,4 +69,4 @@ Esta guía es la base visual y de comportamiento de toda la plataforma. Cualquie
 
 ## Pruebas
 
-`pruebas/ui_playwright.js` cubre menú contraído, buscador, guía de estilo, validación de campos, filas de Datos faltantes y fichas. Si cambias una pieza de este sistema, ejecuta las pruebas.
+`pruebas/ui_playwright.js` cubre bienvenida, portada, menú contraído, buscador, guía de estilo, validación de campos, filas de Datos faltantes y fichas. Si cambias una pieza de este sistema, ejecuta las pruebas.

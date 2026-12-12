@@ -8,6 +8,30 @@
   <?!= include('styles'); ?>
 </head>
 <body>
+<template id="tpl-splash"><div id="splash" aria-hidden="true">
+  <div class="sp-centro">
+    <div class="sp-logo"><svg class="sp-aro" viewBox="0 0 176 138" preserveAspectRatio="none"><rect class="base" x="2" y="2" width="172" height="134" rx="36" pathLength="100"/><rect class="gira" x="2" y="2" width="172" height="134" rx="36" pathLength="100"/></svg><div class="logo-tile"><img src="https://cualli.mx/wp-content/uploads/2022/07/cualli-bl@3x.png" alt="Cualli" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'logo-c',textContent:'C'}))"></div></div>
+    <div class="sp-titulo"><b>Cobranza</b><span>Preventiva</span></div>
+    <div class="sp-sub">Financiera Cualli</div>
+  </div>
+  <div class="sp-pie"><div class="sp-barra"><i></i></div><span id="sp-txt">Preparando tu día…</span></div>
+</div></template>
+<script>
+/* Pantalla de bienvenida: se pinta antes que todo lo demás y se retira cuando la plataforma está lista */
+(function () {
+  window.__splash0 = Date.now();
+  var rapido = false, reducido = false;
+  try { rapido = sessionStorage.getItem('cobranza_splash') === '1'; } catch (e) {}
+  try { reducido = window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) {}
+  window.__splashMin = (typeof window.SPLASH_MS === 'number') ? window.SPLASH_MS : (reducido ? 300 : rapido ? 600 : 1700);
+  if (window.__splashMin <= 0) return;
+  var t = document.getElementById('tpl-splash'); if (!t) return;
+  document.body.insertAdjacentHTML('afterbegin', t.innerHTML);
+  var s = document.getElementById('splash'); if (s) s.style.setProperty('--sp-ms', window.__splashMin + 'ms');
+  [[650, 'Revisando el calendario…'], [1150, 'Leyendo los reportes…']].forEach(function (x) { setTimeout(function () { var e = document.getElementById('sp-txt'); if (e && !rapido) e.textContent = x[1]; }, x[0]); });
+  setTimeout(function () { var e = document.getElementById('splash'); if (e) e.remove(); }, 12000);   // por si algo falla: nunca se queda tapando
+})();
+</script>
 
 <!-- Íconos. Cada estado tiene forma propia además de color. -->
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -86,8 +110,8 @@
 
   <div class="cuerpo-app">
     <header class="ctx">
-      <div class="ctx-fecha"><nav class="ctx-mig" aria-label="Dónde estás"><span>Cobranza</span><svg><use href="#i-der"/></svg><b id="ctx-sec">Inicio</b></nav><div class="ctx-sub"><span id="ctx-fecha">…</span><span id="ctx-tanda"></span></div></div>
-      <div class="ctx-der"><div class="ctx-reportes" id="ctx-reportes"></div><button class="ctx-ayuda" id="btn-ayuda2" aria-label="Ayuda y tutorial">?<span> Ayuda</span></button></div>
+      <div class="ctx-fecha"><div class="ctx-txt"><nav class="ctx-mig" aria-label="Dónde estás"><span>Cobranza</span><svg><use href="#i-der"/></svg><b id="ctx-sec">Inicio</b></nav><div class="ctx-sub"><span id="ctx-fecha">…</span><span id="ctx-tanda"></span></div></div></div>
+      <div class="ctx-der"><button class="ctx-buscar" id="btn-paleta2" aria-label="Buscar o ir a otra sección"><svg viewBox="0 0 24 24"><use href="#i-buscar"/></svg><span>Buscar</span><kbd>Ctrl K</kbd></button><div class="ctx-reportes" id="ctx-reportes"></div><button class="ctx-ayuda" id="btn-ayuda2" aria-label="Ayuda y tutorial">?<span> Ayuda</span></button></div>
     </header>
     <div class="banners" id="banners"></div>
     <main class="contenido">

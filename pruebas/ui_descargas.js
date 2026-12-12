@@ -18,7 +18,8 @@ const log = []; const check = (n, ok, x) => { log.push((ok ? 'ok   - ' : 'FALLA 
   const errs = []; page.on('pageerror', e => errs.push(e.message));
   await page.route('**/xlsx.full.min.js', r => r.abort()); await page.route('https://fonts.googleapis.com/**', r => r.abort()); await page.route('https://fonts.gstatic.com/**', r => r.abort());
   await page.exposeFunction('__gs', (fn, args) => { try { return JSON.stringify(m.plain(m.run(fn + '(' + args.map(a => JSON.stringify(a === undefined ? null : a)).join(',') + ')'))); } catch (e) { return JSON.stringify({ ok: false, error: String(e.message) }); } });
-  const mock = `<script>(function(){const mk=(ok,ko)=>new Proxy({},{get:(_,p)=>{if(p==='withSuccessHandler')return f=>mk(f,ko);if(p==='withFailureHandler')return f=>mk(ok,f);return (...a)=>{window.__gs(p,a).then(r=>ok&&ok(JSON.parse(r)))}}});window.google={script:{run:mk(null,null)}};})();</script>`;
+  const SPLASH = process.env.CON_SPLASH ? '' : '<script>window.SPLASH_MS=0;</script>';
+  const mock = SPLASH + `<script>(function(){const mk=(ok,ko)=>new Proxy({},{get:(_,p)=>{if(p==='withSuccessHandler')return f=>mk(f,ko);if(p==='withFailureHandler')return f=>mk(ok,f);return (...a)=>{window.__gs(p,a).then(r=>ok&&ok(JSON.parse(r)))}}});window.google={script:{run:mk(null,null)}};})();</script>`;
   await page.setContent(html.replace('<body>', '<body>' + mock), { waitUntil: 'load' });
   await page.waitForSelector('#v-hoy h1', { timeout: 8000 });
   await page.waitForTimeout(600);

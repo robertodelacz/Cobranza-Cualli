@@ -50,7 +50,8 @@ const shot = async (page, n, full) => {
   await page.route('https://fonts.gstatic.com/**', r => r.abort());
   await ctx.route(/cualli\.mx|accounts\.google\.com/, r => r.abort());
   await page.exposeFunction('__gs', (fn, args) => { try { return JSON.stringify(m.plain(m.run(fn + '(' + args.map(a => JSON.stringify(a === undefined ? null : a)).join(',') + ')'))); } catch (e) { return JSON.stringify({ ok: false, error: 'EXC ' + e.message }); } });
-  const mock = `<script>(function(){const mk=(ok,ko)=>new Proxy({},{get:(_,p)=>{if(p==='withSuccessHandler')return f=>mk(f,ko);if(p==='withFailureHandler')return f=>mk(ok,f);return (...a)=>{window.__gs(p,a).then(s=>ok&&ok(JSON.parse(s)),e=>ko&&ko(e));};}});window.google={script:{run:mk(null,null)}};})();<\/script>`;
+  const SPLASH = process.env.CON_SPLASH ? '' : '<script>window.SPLASH_MS=0;</script>';
+  const mock = SPLASH + `<script>(function(){const mk=(ok,ko)=>new Proxy({},{get:(_,p)=>{if(p==='withSuccessHandler')return f=>mk(f,ko);if(p==='withFailureHandler')return f=>mk(ok,f);return (...a)=>{window.__gs(p,a).then(s=>ok&&ok(JSON.parse(s)),e=>ko&&ko(e));};}});window.google={script:{run:mk(null,null)}};})();<\/script>`;
   await page.setContent(html.replace('<body>', '<body>' + mock), { waitUntil: 'load' });
   await page.waitForSelector('#v-hoy h1', { timeout: 8000 });
 
@@ -299,6 +300,25 @@ const shot = async (page, n, full) => {
   await page.evaluate(() => irA('estilo'));
   check('Guía de estilo: muestra colores, botones y campos', !!(await page.$('#v-estilo .ge-col')) && !!(await page.$('#v-estilo #ge-demo-btn')) && !!(await page.$('#v-estilo [data-v]')));
   await shot(page, '24e_guia_estilo', true);
+
+  // ── Identidad: bienvenida animada, menú y portada
+  {
+    const pg = await ctx.newPage();
+    await pg.route('**/xlsx.full.min.js', r => r.abort()); await pg.route('https://fonts.googleapis.com/**', r => r.abort()); await pg.route('https://fonts.gstatic.com/**', r => r.abort());
+    await pg.exposeFunction('__gs', (fn, args) => { try { return JSON.stringify(m.plain(m.run(fn + '(' + args.map(a => JSON.stringify(a === undefined ? null : a)).join(',') + ')'))); } catch (e) { return JSON.stringify({ ok: false, error: String(e.message) }); } });
+    await pg.addInitScript(() => { try { localStorage.setItem('cobranza_tour_v1', '1'); } catch (e) {} });
+    await pg.setContent(html.replace('<body>', '<body>' + mock.replace('<script>window.SPLASH_MS=0;</script>', '')), { waitUntil: 'load' });
+    await pg.waitForSelector('#splash', { timeout: 3000 }).catch(() => {});
+    check('Bienvenida: aparece al abrir la plataforma, con logo y nombre', await pg.evaluate(() => !!document.querySelector('#splash .logo-tile') && /Cobranza/.test((document.querySelector('#splash') || { textContent: '' }).textContent)));
+    check('Bienvenida: no bloquea los clics (nunca deja la pantalla atorada)', await pg.evaluate(() => getComputedStyle(document.querySelector('#splash')).pointerEvents === 'none'));
+    await pg.waitForFunction(() => !document.getElementById('splash'), null, { timeout: 8000 }).catch(() => {});
+    check('Bienvenida: se retira sola cuando la plataforma está lista', !(await pg.$('#splash')) && !!(await pg.$('#v-hoy h1')));
+    await pg.close();
+  }
+  check('Portada: Inicio usa la portada oscura con el calendario del día', await page.evaluate(() => { irA('hoy'); const h = document.querySelector('.hero2'); return !!h && getComputedStyle(h).backgroundImage.indexOf('gradient') >= 0 && !!h.querySelector('.hoja-cal'); }));
+  check('Menú: la sección activa se marca en amarillo', await page.evaluate(() => { const a = document.querySelector('.nav-item[aria-current="page"]'); return !!a && /rgb\(25[0-9], 1[0-9][0-9], [0-9]+\)/.test(getComputedStyle(a).backgroundImage + getComputedStyle(a).backgroundColor); }));
+  check('Barra superior: buscador visible y línea de avance del día', !!(await page.$('#btn-paleta2')) && await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--dia') !== ''));
+  check('Páginas: cada título lleva el icono de su sección', await page.evaluate(() => { irA('cartera'); const h = document.querySelector('#v-cartera .titulo-pag h2'); return !h || getComputedStyle(h, '::before').width === '48px'; }));
 
   // ── Configuración
   await page.click('[data-nav="config"]');
