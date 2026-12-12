@@ -260,6 +260,71 @@ function crearAjuste(a) {
   });
 }
 
+/**
+ * Descarta avisos que hoy tocaba enviar: dejan de aparecer como pendientes y no salen solos ni a mano.
+ * Queda registrado quién, cuándo y por qué, y se puede restaurar.
+ */
+function descartarAvisos(keys, motivo, detalle) {
+  return envolver_(() => {
+    requerir_('enviar');
+    const lista = (Array.isArray(keys) ? keys : []).map(String).filter(Boolean);
+    const cod = String(motivo || '');
+    const txt = String(detalle || '').trim();
+    if (!lista.length) return { ok: false, error: 'Elige al menos un aviso para descartar.' };
+    if (!MOTIVOS_DESCARTE[cod]) return { ok: false, error: 'Elige el motivo del descarte.' };
+    if (cod === 'OTRO' && txt.length < 8) return { ok: false, error: 'Cuéntanos el motivo con un poco más de detalle (mínimo 8 caracteres).' };
+    const u = usuarioActual_();
+    return conCandado_(() => {
+      const calc = calcularCola_();
+      if (!calc.ok) return { ok: false, error: calc.error || 'No se pudo calcular la cola.' };
+      const sh = asegurarHojaDescartes_();
+      const porKey = new Map(calc.items.map(i => [i.key, i]));
+      const filas = [], omitidos = [], ahora = new Date();
+      lista.forEach((k, n) => {
+        const i = porKey.get(k);
+        if (!i) { omitidos.push({ key: k, motivo: 'Ya no está en la cola.' }); return; }
+        if (i.estado === 'DESCARTADA') { omitidos.push({ key: k, motivo: 'Ya estaba descartado.' }); return; }
+        const aviso = i.accion || i.proximoAviso;
+        if (!aviso) { omitidos.push({ key: k, motivo: 'Ya no tiene avisos por salir.' }); return; }
+        const id = 'DS-' + Utilities.formatDate(ahora, TZ, 'yyyyMMddHHmmss') + '-' + (100 + n) + Math.floor(Math.random() * 9);
+        filas.push([id, ahora, u.email, i.linea, fechaDeKey_(i.fechaNominal), aviso, i.cliente, i.total, cod, txt, 'ACTIVO', '', '']);
+      });
+      if (filas.length) {
+        const r = Math.max(sh.getLastRow(), 1) + 1;
+        sh.getRange(r, 1, filas.length, DESCARTES_HEADERS.length).setValues(filas);
+        sh.getRange(r, 2, filas.length, 1).setNumberFormat('yyyy-mm-dd hh:mm');
+        sh.getRange(r, 5, filas.length, 1).setNumberFormat('dd/mm/yyyy');
+        sh.getRange(r, 8, filas.length, 1).setNumberFormat('$#,##0.00');
+      }
+      return { ok: true, descartados: filas.length, omitidos: omitidos };
+    });
+  });
+}
+
+/** Regresa un aviso descartado a la cola (si todavía le toca, vuelve a aparecer). */
+function restaurarDescarte(id) {
+  return envolver_(() => {
+    requerir_('enviar');
+    const u = usuarioActual_();
+    return conCandado_(() => {
+      const d = leerDescartes_().find(x => x.id === String(id || '') && x.estado === 'ACTIVO');
+      if (!d) return { ok: false, error: 'Ese descarte ya no está activo.' };
+      const sh = spreadsheet_().getSheetByName(SHEETS.DESCARTES);
+      sh.getRange(d.fila, 11, 1, 3).setValues([['RESTAURADO', u.email, new Date()]]);
+      sh.getRange(d.fila, 13).setNumberFormat('yyyy-mm-dd hh:mm');
+      return { ok: true, id: d.id };
+    });
+  });
+}
+
+/** Historial de descartes (activos y restaurados), lo más reciente primero. */
+function getDescartes() {
+  return envolver_(() => {
+    const todos = leerDescartes_().reverse().slice(0, 300);
+    return { ok: true, descartes: todos, motivos: MOTIVOS_DESCARTE };
+  });
+}
+
 function cambiarEstadoAjuste_(id, nuevo, nota) {
   const sh = spreadsheet_().getSheetByName(SHEETS.AJUSTES);
   const a = leerAjustes_().find(x => x.id === id);

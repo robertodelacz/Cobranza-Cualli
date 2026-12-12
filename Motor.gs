@@ -17,6 +17,7 @@
  *    PROGRAMADA     aún no entra a la ventana del aviso 1.
  *    ESPERA_VISPERA ya tuvo aviso 1; falta el aviso 2.
  *    COMPLETA       ya recibió lo que le correspondía.
+ *    DESCARTADA     la coordinadora decidió no enviar este aviso (hoja Descartes); no cuenta como pendiente.
  *    VENCE_HOY / VENCIDA   salen del flujo preventivo.
  */
 
@@ -111,6 +112,7 @@ function calcularCola_() {
   const tasas = leerTasas_();
   const contactos = leerContactos_();
   const bitacora = leerBitacoraMapa_();
+  const descartes = descartesActivosMapa_();
 
   const r9 = new Map();
   rep9.forEach(r => { const l = normLinea_(r[REP9.LINEA]); if (l && !r9.has(l)) r9.set(l, r); });
@@ -255,11 +257,20 @@ function calcularCola_() {
       else estado = 'LISTA';
     }
 
+    // Descartado a propósito por la coordinadora: sale de la cola y no vuelve a estorbar (se restaura desde Descartados).
+    // También se puede descartar por adelantado el aviso que viene (p. ej. el cliente ya pagó antes de su segundo aviso).
+    const proximoAviso = accion || (estado === 'ESPERA_VISPERA' ? 'VISPERA' : estado === 'PROGRAMADA' ? 'PREVENTIVO' : null);
+    let descarte = null, accionDescartada = null;
+    if (proximoAviso) {
+      const d = descartes.get(key + '|' + proximoAviso);
+      if (d) { descarte = d; accionDescartada = proximoAviso; accion = null; estado = 'DESCARTADA'; }
+    }
+
     const tieneVencido = (capVencido + intVencidos + moratoriosAcum + moratoriosProy) > 0.005;
     return {
       key: key, linea: linea, cliente: (contacto && contacto.cliente) || nombreRep1 || (x9 ? String(x9[REP9.NOMBRE] || '') : ''),
       nombreRep1: nombreRep1, moneda: moneda1, fechaNominal: c.nominal, fechaPago: c.pago, diasHabiles: dh,
-      estado: estado, accion: accion, programadaPara: programadaPara, nota: nota,
+      estado: estado, accion: accion, programadaPara: programadaPara, nota: nota, proximoAviso: proximoAviso, descarte: descarte, accionDescartada: accionDescartada,
       calendario: calendarioAvisos_(c.nominal, dh, reg, dias, hoy, vigenciaHasta),
       previo: reg.previo, vispera: reg.vispera, reenvios: reg.reenvios, ultimo: reg.ultimo,
       bloqueos: bloqueos, alertas: alertas, destinatarios: destinatarios, cuentaSTP: contacto ? contacto.stp : '',
@@ -285,7 +296,8 @@ function estadisticas_(items) {
     aviso2: porEnviar.filter(i => i.accion === 'VISPERA').length,
     sumaMXN: suma(porEnviar, 'MXN'), sumaUSD: suma(porEnviar, 'USD'),
     sinTasa: items.filter(i => i.sinTasa).length, sinRep9: items.filter(i => i.sinRep9).length,
-    conVencido: items.filter(i => i.plantilla === 'B').length
+    conVencido: items.filter(i => i.plantilla === 'B').length,
+    descartadas: items.filter(i => i.estado === 'DESCARTADA').length
   };
 }
 

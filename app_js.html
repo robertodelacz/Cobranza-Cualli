@@ -321,6 +321,7 @@ function grupos() {
     revisar: it.filter(i => i.estado === 'REVISAR'),
     bloqueadas: it.filter(i => i.estado === 'BLOQUEADA'),
     luego: it.filter(i => i.estado === 'PROGRAMADA' || i.estado === 'ESPERA_VISPERA'),
+    descartadas: it.filter(i => i.estado === 'DESCARTADA'),
     atendidas: it.filter(i => i.estado === 'COMPLETA' || i.estado === 'VENCE_HOY' || i.estado === 'VENCIDA')
   };
 }
@@ -448,7 +449,7 @@ function pendientesHTML() {
   const cab = '<div class="panel-cab"><div><h3>Necesita tu atención</h3><p>' + (lista.length ? pl(lista.length, 'aviso', 'avisos') + ' con un dato faltante u observación' : 'Nada pendiente por ahora') + '</p></div>' + (lista.length ? '<button class="btn chico" data-ir="avisos">Ir a Enviar avisos</button>' : '') + '</div>';
   if (!lista.length) return '<div class="panel">' + cab + '<div class="vacio" style="padding:30px"><b>Todo en orden</b>Los avisos de hoy no tienen observaciones.</div></div>';
   return '<div class="panel">' + cab + '<div class="tabla-wrap" style="border:0;border-radius:0"><table class="tabla"><tbody>' + lista.slice(0, 6).map(i =>
-    '<tr class="clic" data-cuota="' + esc(i.key) + '"><td>' + (i.estado === 'BLOQUEADA' ? ico('error') : ico('warn')) + '</td><td><div class="quien"><b>' + esc(i.cliente) + '</b><small>Línea ' + esc(i.linea) + '</small></div></td><td class="motivo">' + esc(motivos(i)[0] || '') + '</td></tr>').join('') +
+    '<tr class="clic" data-cuota="' + esc(i.key) + '"><td>' + (i.estado === 'BLOQUEADA' ? ico('error') : ico('warn')) + '</td><td><div class="quien"><b>' + esc(i.cliente) + '</b><small>Línea ' + esc(i.linea) + '</small></div></td><td class="motivo">' + esc(motivos(i)[0] || '') + '</td>' + (can('enviar') ? '<td class="der"><button class="btn texto chico" data-descartar="' + esc(i.key) + '">Descartar envío</button></td>' : '') + '</tr>').join('') +
     '</tbody></table></div>' + (lista.length > 6 ? '<div class="panel-cuerpo nota">Y ' + (lista.length - 6) + ' más en Avisos.</div>' : '') + '</div>';
 }
 
@@ -566,16 +567,16 @@ function coberturaHTML() {
     const d = pk(c.fecha), dia = d.getUTCDate(), ant = cs[i - 1], sig = cs[i + 1];
     const ini = c.cubierto && !(ant && ant.cubierto), fin = c.cubierto && !(sig && sig.cubierto);
     const cls = ['cb-dia', c.esHoy ? 'hoy' : '', c.cubierto ? 'cub' : '', !c.habil ? 'inh' : '', c.descarga ? 'desc' : '', ini ? 'ini' : '', fin ? 'fin' : '', sel && sel.fecha === c.fecha ? 'sel' : ''].filter(Boolean).join(' ');
-    return '<button class="' + cls + '" data-cbdia="' + c.fecha + '" aria-pressed="' + (sel && sel.fecha === c.fecha ? 'true' : 'false') + '" aria-label="' + esc(dLarga(c.fecha)) + (c.cubierto ? ', cubierto' : '') + (c.descarga ? ', se descarga el Rep1' : '') + (!c.habil ? ', ' + esc((c.motivo || 'inhábil').toLowerCase()) : '') + '">' +
-      '<span class="cb-in"><span class="d1">' + (dia === 1 ? MES[d.getUTCMonth()] : DOW[c.dow]) + '</span><span class="d2">' + dia + '</span><span class="d3">' + (c.descarga ? '<span class="tagr1">Rep1</span>' : '') + '</span></span>' +
+    return '<button class="' + cls + '" data-cbdia="' + c.fecha + '" aria-pressed="' + (sel && sel.fecha === c.fecha ? 'true' : 'false') + '" aria-label="' + esc(dLarga(c.fecha)) + (c.cubierto ? ', cubierto' : '') + (c.descarga ? ', se descargan el Rep1 y el Rep9' : c.rep9 ? ', se descarga el Rep9' : '') + (!c.habil ? ', ' + esc((c.motivo || 'inhábil').toLowerCase()) : '') + '">' +
+      '<span class="cb-in"><span class="d1">' + (dia === 1 ? MES[d.getUTCMonth()] : DOW[c.dow]) + '</span><span class="d2">' + dia + '</span><span class="d3">' + (c.descarga ? '<span class="tagr1">Rep1</span>' : '') + (c.rep9 ? '<span class="tagr9">Rep9</span>' : '') + '</span></span>' +
       '<span class="cb-seg"></span>' + (fin && sig ? '<span class="cb-flag">cubierto hasta aquí</span>' : '') + '</button>';
   }).join('');
   const tit = hay ? 'Tus avisos están cubiertos hasta el ' + dLarga(ult) : 'Todavía no hay avisos cubiertos';
-  const sub = hay ? 'Con el Rep1 que ya cargaste salen todos los avisos hasta ese día.' + (estadoReporte('rep9') !== 'ok' ? ' Para enviar los de hoy falta cargar el Rep9.' : '') : 'Carga el Rep1 para que puedan salir los avisos de los próximos días.';
-  const proxTxt = prox ? '<div class="cb-prox">' + icoI('calendario') + '<span>' + (prox.fecha === hoy ? 'Hoy toca descargar' : 'Próxima descarga: <b>' + esc(dLarga(prox.fecha)) + '</b>') + ' · Rep1 con vencimientos del <b>' + dma(prox.ventana.desde) + '</b> al <b>' + dma(prox.ventana.hasta) + '</b></span></div>' : '';
+  const sub = (hay ? 'Con el Rep1 que ya cargaste salen todos los avisos hasta ese día.' : 'Carga el Rep1 para que puedan salir los avisos de los próximos días.') + ' El Rep9 de saldos se baja cada día hábil.' + (estadoReporte('rep9') !== 'ok' ? ' Para enviar los de hoy falta cargar el Rep9.' : '');
+  const proxTxt = prox ? '<div class="cb-prox">' + icoI('calendario') + '<span>' + (prox.fecha === hoy ? 'Hoy toca descargar' : 'Próxima descarga: <b>' + esc(dLarga(prox.fecha)) + '</b>') + ' · Rep1 con vencimientos del <b>' + dma(prox.ventana.desde) + '</b> al <b>' + dma(prox.ventana.hasta) + '</b>, y el Rep9 de ese día</span></div>' : '';
   return '<div class="panel cobertura"><div class="panel-cab"><div><h3>' + esc(tit) + ayudaBtn('cubre') + '</h3><p>' + esc(sub) + '</p></div><button class="btn chico" data-ir="calendario">Abrir el calendario</button></div>' +
     '<div class="cb-escala" role="group" aria-label="Los próximos 14 días">' + celdas + '</div>' +
-    '<div class="cb-pie">' + proxTxt + '<div class="cb-ley"><span><i class="l-cub"></i>Cubierto</span><span><i class="l-sin"></i>Sin cubrir</span><span><i class="l-inh"></i>Inhábil</span><em>Toca un día para ver el detalle</em></div></div></div>' +
+    '<div class="cb-pie">' + proxTxt + '<div class="cb-ley"><span class="lg"><b class="tagr1">Rep1</b>solo los días marcados</span><span class="lg"><b class="tagr9">Rep9</b>cada día hábil, con corte del día</span><span><i class="l-cub"></i>Cubierto</span><span><i class="l-sin"></i>Sin cubrir</span><span><i class="l-inh"></i>Inhábil</span><em>Toca un día para ver el detalle</em></div></div></div>' +
     (sel ? detalleDiaHTML(sel, r) : '');
 }
 
@@ -646,8 +647,8 @@ function detalleDiaHTML(c, r) {
   let bajar;
   if (c.descarga) {
     const v = c.ventana;
-    bajar = '<p>' + (pasado ? 'Se descargaba' : 'Descarga') + ' el <b>Rep1</b> con vencimientos del <span class="rango"><b>' + dma(v.desde) + '</b><button class="copiar" data-copiar="' + dma(v.desde) + '">copiar</button> al <b>' + dma(v.hasta) + '</b><button class="copiar" data-copiar="' + dma(v.hasta) + '">copiar</button></span>.</p><p>Y el <b>Rep9</b> con corte de ese día, todas las líneas.</p>';
-  } else if (c.habil) bajar = '<p>Solo el <b>Rep9</b> con corte de ese día. El Rep1 de la descarga anterior sigue valiendo.</p>';
+    bajar = '<p>' + (pasado ? 'Se descargaba' : 'Descarga') + ' el <b>Rep1</b> con vencimientos del <span class="rango"><b>' + dma(v.desde) + '</b><button class="copiar" data-copiar="' + dma(v.desde) + '">copiar</button> al <b>' + dma(v.hasta) + '</b><button class="copiar" data-copiar="' + dma(v.hasta) + '">copiar</button></span>.</p><p>Y también el <b>Rep9</b> de saldos, con corte de ese día y todas las líneas.</p>';
+  } else if (c.habil) bajar = '<p>Solo el <b>Rep9</b> de saldos, con corte de ese día y todas las líneas. No toca Rep1: el de la descarga anterior sigue valiendo.</p>';
   else bajar = '<p><b>Nada.</b> Es ' + esc((c.motivo || 'día inhábil').toLowerCase()) + '. ' + (nat ? 'Los avisos de ese día salen solos con los reportes del último día hábil.' : 'No sale ningún aviso.') + '</p>';
   const quien = a => 'a quienes ' + verbo + ' el <b>' + dLarga(a.vence) + '</b>' + (a.paga !== a.vence ? ' <span style="color:var(--g500)">(paga el ' + dLarga(a.paga) + ')</span>' : '');
   const avisos = c.a1.length || c.a2.length
@@ -665,21 +666,21 @@ function detalleDiaHTML(c, r) {
 
 function pintarCalendario() {
   const raiz = $('#v-calendario'), C = S.cal, r = C.datos, t = S.estado.tanda;
-  const cab = '<div class="titulo-pag"><div><h2>Calendario</h2><p class="para">Cuándo se descarga cada reporte y qué avisos salen cada día.</p><p class="lead">Toca un día para ver el detalle. En fin de semana no se descarga nada: los avisos salen solos con los reportes del último día hábil.</p></div></div>';
+  const cab = '<div class="titulo-pag"><div><h2>Calendario</h2><p class="para">Cuándo se descarga cada reporte y qué avisos salen cada día.</p><p class="lead">Toca un día para ver el detalle. El Rep9 de saldos se baja todos los días hábiles; el Rep1, solo los días marcados. En fin de semana no se descarga nada: los avisos salen solos con los reportes del último día hábil.</p></div></div>';
   if (!r || !r.ok) { raiz.innerHTML = cab + '<div class="panel"><div class="vacio"><b>No se pudo leer el calendario</b>' + esc(r && r.error) + '</div></div>'; return; }
   const sel = r.celdas.find(c => c.fecha === C.sel) || r.celdas.find(c => c.esHoy) || r.celdas.find(c => c.delMes);
   const dias = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'].map(x => '<div class="cal-dow">' + x + '</div>').join('');
-  const celdas = r.celdas.map(c => '<button class="cal-dia ' + (c.delMes ? '' : 'fuera ') + (c.habil ? '' : 'inh ') + (c.esHoy ? 'hoy ' : '') + (c.cubierto ? 'cubre ' : '') + (sel && sel.fecha === c.fecha ? 'sel' : '') + '" data-dia="' + c.fecha + '" aria-label="' + esc(dLarga(c.fecha)) + (c.descarga ? ', se descarga el Rep1' : '') + '"><span class="n">' + Number(c.fecha.slice(8)) + '</span>' +
-    (c.descarga ? '<span class="t">Rep1</span>' : '') + (!c.habil && c.delMes ? '<span class="t2">' + esc(c.motivo || 'Inhábil') + '</span>' : '') + '</button>').join('');
+  const celdas = r.celdas.map(c => '<button class="cal-dia ' + (c.delMes ? '' : 'fuera ') + (c.habil ? '' : 'inh ') + (c.esHoy ? 'hoy ' : '') + (c.cubierto ? 'cubre ' : '') + (sel && sel.fecha === c.fecha ? 'sel' : '') + '" data-dia="' + c.fecha + '" aria-label="' + esc(dLarga(c.fecha)) + (c.descarga ? ', se descargan el Rep1 y el Rep9' : c.rep9 ? ', se descarga el Rep9' : '') + '"><span class="n">' + Number(c.fecha.slice(8)) + '</span>' +
+    (c.descarga ? '<span class="t">Rep1</span>' : '') + (c.rep9 && c.delMes ? '<span class="t9">Rep9</span>' : '') + (!c.habil && c.delMes ? '<span class="t2">' + esc(c.motivo || 'Inhábil') + '</span>' : '') + '</button>').join('');
   const prox = t.calendario.slice(0, 6).map(c => {
     const v = c.ventana, hoy = c.fecha === t.hoy;
-    return '<div class="desc-card ' + (hoy ? 'hoy' : '') + '"><b class="f">' + dLarga(c.fecha) + '</b><div class="r">Rep1: vencimientos del <b>' + dma(v.nominalDesde) + '</b> al <b>' + dma(v.nominalHasta) + '</b><span>Cubre los avisos del ' + dCorta(c.enviosDesde) + ' al ' + dCorta(c.enviosHasta) + (c.hecha ? ' · ya cubierta' : hoy ? ' · toca hoy' : '') + '</span></div></div>';
+    return '<div class="desc-card ' + (hoy ? 'hoy' : '') + '"><b class="f">' + dLarga(c.fecha) + '</b><div class="r">Rep1: vencimientos del <b>' + dma(v.nominalDesde) + '</b> al <b>' + dma(v.nominalHasta) + '</b> · y Rep9 de ese día<span>Cubre los avisos del ' + dCorta(c.enviosDesde) + ' al ' + dCorta(c.enviosHasta) + (c.hecha ? ' · ya cubierta' : hoy ? ' · toca hoy' : '') + '</span></div></div>';
   }).join('');
   raiz.innerHTML = cab +
     '<div class="cal-layout"><div><div class="cal-barra"><button class="nav-mes" data-mes="-1" aria-label="Mes anterior"><svg><use href="#i-izq"/></svg></button><h3>' + MES_L[C.mes - 1] + ' ' + C.anio + '</h3><button class="nav-mes" data-mes="1" aria-label="Mes siguiente"><svg><use href="#i-der"/></svg></button><button class="btn chico" data-mes="0">Hoy</button></div>' +
-    '<div class="panel cal-tabla"><div class="cal-grid">' + dias + celdas + '</div><div class="cal-leyenda"><span><i class="l-r1"></i>Día de descargar el Rep1 (y el Rep9)</span><span><i class="l-cub"></i>Ya cubierto por el Rep1 cargado' + ayudaBtn('cubre') + '</span><span><i class="l-inh"></i>Fin de semana o inhábil</span><span><i class="l-hoy"></i>Hoy</span></div></div></div>' +
+    '<div class="panel cal-tabla"><div class="cal-grid">' + dias + celdas + '</div><div class="cal-leyenda"><span><i class="l-r1"></i>Rep1: solo en los días marcados</span><span><i class="l-r9"></i>Rep9 de saldos: cada día hábil</span><span><i class="l-cub"></i>Ya cubierto por el Rep1 cargado' + ayudaBtn('cubre') + '</span><span><i class="l-inh"></i>Fin de semana o inhábil</span><span><i class="l-hoy"></i>Hoy</span></div></div></div>' +
     '<div>' + (sel ? detalleDiaHTML(sel, r) : '') + '</div></div>' +
-    (prox ? '<div class="panel" style="margin-top:20px"><div class="panel-cab"><div><h3>Próximas descargas del Rep1</h3><p>Cada una cubre los avisos hasta la siguiente' + ayudaBtn('cubre') + '</p></div>' + (can('config') ? '<button class="btn chico" data-ir="config">Cambiar días</button>' : '') + '</div><div class="cal-proximas">' + prox + '</div></div>' : '');
+    (prox ? '<div class="panel" style="margin-top:20px"><div class="panel-cab"><div><h3>Próximas descargas del Rep1</h3><p>El Rep9 se baja además cada día hábil. Cada Rep1 cubre los avisos hasta la siguiente' + ayudaBtn('cubre') + '</p></div>' + (can('config') ? '<button class="btn chico" data-ir="config">Cambiar días</button>' : '') + '</div><div class="cal-proximas">' + prox + '</div></div>' : '');
   enlazarGeneral(raiz);
   $$('[data-dia]', raiz).forEach(b => b.addEventListener('click', () => { C.sel = b.dataset.dia; pintarCalendario(); }));
   $$('[data-mes]', raiz).forEach(b => b.addEventListener('click', () => {
@@ -749,6 +750,7 @@ function enlazarGeneral(raiz) {
   $$('[data-ir]', raiz).forEach(b => b.addEventListener('click', () => irA(b.dataset.ir)));
   $$('[data-copiar]', raiz).forEach(b => b.addEventListener('click', () => copiar(b.dataset.copiar)));
   $$('tr[data-cuota]', raiz).forEach(f => f.addEventListener('click', () => abrirCuota(f.dataset.cuota)));
+  enlazarDescartes(raiz);
 }
 
 /* ─── Carga de reportes: una tarjeta por reporte, sin casillas ──────────── */
@@ -1031,13 +1033,13 @@ function pintarAvisos() {
   }
   if (!S.cola.ok) { raiz.innerHTML = vacioSinReportes(S.cola.error); enlazarGeneral(raiz); return; }
   const c = S.cola, g = grupos(), f = x => x.filter(coincide);
-  const listos = f(g.listos), revisar = f(g.revisar), bloq = f(g.bloqueadas), luego = f(g.luego), atend = f(g.atendidas);
+  const listos = f(g.listos), revisar = f(g.revisar), bloq = f(g.bloqueadas), luego = f(g.luego), atend = f(g.atendidas), descart = f(g.descartadas);
   const caducos = !c.frescura.rep1.ok || !c.frescura.rep9.ok;
   const selec = g.listos.filter(i => !S.excl.has(i.key));
   const puedeEnviar = can('enviar');
 
   let h = '<div class="titulo-pag"><div><h2>Enviar avisos</h2><p class="para">Los correos de cobro que salen hoy: revisa, quita los que no quieras y envía.</p><p class="lead">Calculados con el Rep1 de ' + esc(cuandoTxt(c.frescura.rep1.corte.fechaHora)) + ' y el Rep9 de ' + esc(cuandoTxt(c.frescura.rep9.corte.fechaHora)) + '. Toca una fila para ver cómo se construyó su monto.' + (c.vigenciaHasta && c.vigenciaHasta >= c.hoy ? ' Estos reportes sirven para enviar hasta el ' + esc(dLarga(c.vigenciaHasta)) + '.' : '') + '</p></div>' +
-    '<div class="acciones-pag"><input class="buscar" type="search" placeholder="Buscar cliente o línea" value="' + esc(S.busqueda) + '" aria-label="Buscar"></div></div>';
+    '<div class="acciones-pag"><button class="btn texto chico" data-hist-descartes>Historial de descartes</button><input class="buscar" type="search" placeholder="Buscar cliente o línea" value="' + esc(S.busqueda) + '" aria-label="Buscar"></div></div>';
   if (caducos) h += '<div class="banner" style="margin-bottom:6px">' + ico('warn') + '<span>Los reportes ya no están al día, por eso no se puede enviar nada.</span><button class="btn chico" data-ir="reportes">Cargar reportes</button></div>';
 
   h += '<div class="grupo" style="margin-top:6px">' + grupoCab('listo', 'Listos para enviar' + ayudaBtn('listos'), g.listos.length ? pl(g.listos.length, 'aviso', 'avisos') + ', ' + montosTxt(g.listos) : '0 avisos',
@@ -1049,30 +1051,31 @@ function pintarAvisos() {
   h += '</div>';
 
   if (revisar.length) {
-    h += '<div class="grupo">' + grupoCab('warn', 'Revisa antes de enviar' + ayudaBtn('revisar'), pl(revisar.length, 'aviso', 'avisos')) + '<p class="grupo-nota">Se pueden enviar, pero tienen una observación. Completa el dato o envíalos tal como están.</p><div class="tabla-wrap"><table class="tabla"><tbody>' +
+    h += '<div class="grupo">' + grupoCab('warn', 'Revisa antes de enviar' + ayudaBtn('revisar'), pl(revisar.length, 'aviso', 'avisos'), puedeEnviar && revisar.length > 1 ? '<button class="btn texto chico" data-descartar-grupo="revisar">Descartar todos</button>' : '') + '<p class="grupo-nota">Se pueden enviar, pero tienen una observación. Completa el dato, envíalos tal como están o descártalos si no se van a enviar.</p><div class="tabla-wrap"><table class="tabla"><tbody>' +
       revisar.map(i => '<tr><td>' + quienHTML(i) + '</td><td class="motivo"><b>Paga ' + dCorta(i.fechaPago) + ', ' + dinero(i.total, i.moneda) + '.</b> ' + motivos(i).map(esc).join(' ') + calLinea(i) + '</td><td><div class="celda-acc">' +
         (codigos(i).some(k => k === 'SIN_TASA' || k === 'TASA_DUPLICADA' || k === 'CONTACTO_DUPLICADO') && can('catalogo') ? '<button class="btn chico" data-datos="' + esc(i.linea) + '">Completar datos</button>' : '') +
-        '<button class="btn chico" data-ver="' + esc(i.key) + '">Ver cálculo</button>' + (puedeEnviar ? '<button class="btn chico principal" data-asi="' + esc(i.key) + '">Enviar así</button>' : '') + '</div></td></tr>').join('') + '</tbody></table></div></div>';
+        '<button class="btn chico" data-ver="' + esc(i.key) + '">Ver cálculo</button>' + (puedeEnviar ? '<button class="btn chico" data-descartar="' + esc(i.key) + '">Descartar envío</button><button class="btn chico principal" data-asi="' + esc(i.key) + '">Enviar así</button>' : '') + '</div></td></tr>').join('') + '</tbody></table></div></div>';
   }
   if (bloq.length) {
-    h += '<div class="grupo">' + grupoCab('error', 'No se pueden enviar todavía' + ayudaBtn('bloqueados'), pl(bloq.length, 'aviso', 'avisos')) + '<p class="grupo-nota">Les falta algo indispensable. En cuanto lo completes pasan a la lista de arriba.</p><div class="tabla-wrap"><table class="tabla"><tbody>' +
+    h += '<div class="grupo">' + grupoCab('error', 'No se pueden enviar todavía' + ayudaBtn('bloqueados'), pl(bloq.length, 'aviso', 'avisos'), puedeEnviar && bloq.length > 1 ? '<button class="btn texto chico" data-descartar-grupo="bloqueadas">Descartar todos</button>' : '') + '<p class="grupo-nota">Les falta algo indispensable. En cuanto lo completes pasan a la lista de arriba. Si no se les va a avisar, descarta el envío y deja de aparecer aquí.</p><div class="tabla-wrap"><table class="tabla"><tbody>' +
       bloq.map(i => {
         const k = codigos(i);
         const boton = k.some(x => x === 'SIN_CORREO' || x === 'SIN_STP') ? '<button class="btn chico principal" data-datos="' + esc(i.linea) + '">Completar datos</button>'
           : k.some(x => x === 'REP1_VENCIDO' || x === 'REP9_VENCIDO') ? '<button class="btn chico principal" data-ir="reportes">Cargar reportes</button>'
           : k.indexOf('AJUSTE_PENDIENTE') >= 0 ? '<button class="btn chico principal" data-ir="ajustes">Ver ajustes</button>' : '<button class="btn chico" data-ficha="' + esc(i.linea) + '">Ver cliente</button>';
-        return '<tr><td>' + quienHTML(i) + '</td><td class="motivo"><b>Paga ' + dCorta(i.fechaPago) + '.</b> ' + motivos(i).map(esc).join(' ') + calLinea(i) + '</td><td><div class="celda-acc">' + boton + '</div></td></tr>';
+        return '<tr><td>' + quienHTML(i) + '</td><td class="motivo"><b>Paga ' + dCorta(i.fechaPago) + '.</b> ' + motivos(i).map(esc).join(' ') + calLinea(i) + '</td><td><div class="celda-acc">' + boton + (puedeEnviar ? '<button class="btn chico" data-descartar="' + esc(i.key) + '">Descartar envío</button>' : '') + '</div></td></tr>';
       }).join('') + '</tbody></table></div></div>';
   }
-  const filaSimple = (i, col2) => '<tr class="clic" data-key="' + esc(i.key) + '"><td>' + quienHTML(i) + '</td><td><div class="cuando">' + col2 + '</div></td><td class="der monto num">' + dinero(i.total, i.moneda) + '</td><td class="der">' + '<svg width="18" height="18" aria-hidden="true" style="color:var(--g400)"><use href="#g-der"/></svg>' + '</td></tr>';
+  const filaSimple = (i, col2, extra) => '<tr class="clic" data-key="' + esc(i.key) + '"><td>' + quienHTML(i) + '</td><td><div class="cuando">' + col2 + '</div></td><td class="der monto num">' + dinero(i.total, i.moneda) + '</td><td class="der">' + (extra || '') + '<svg width="18" height="18" aria-hidden="true" style="color:var(--g400)"><use href="#g-der"/></svg>' + '</td></tr>';
   if (luego.length) {
-    h += '<details class="plegable"><summary>' + ico('reloj') + '<h3>Más adelante</h3><span class="cuantos">' + pl(luego.length, 'aviso', 'avisos') + '</span><span class="mas">Ver ' + ico('abajo') + '</span></summary><div class="tabla-wrap"><table class="tabla"><tbody>' +
-      luego.map(i => { const k = i.calendario || {}; return filaSimple(i, 'Primer aviso: ' + esc(avisoPlano(k.a1)) + '<small>Segundo aviso: ' + esc(avisoPlano(k.a2)) + ' · Paga ' + dCorta(i.fechaPago) + '</small>'); }).join('') + '</tbody></table></div></details>';
+    h += '<details class="plegable"><summary>' + ico('reloj') + '<h3>Más adelante</h3><span class="cuantos">' + pl(luego.length, 'aviso', 'avisos') + '</span><span class="mas">Ver ' + ico('abajo') + '</span></summary><p class="grupo-nota" style="padding:4px 20px 0">¿El cliente ya pagó antes de su siguiente aviso? Toca “No enviar” en su fila y ya no saldrá.</p><div class="tabla-wrap"><table class="tabla"><tbody>' +
+      luego.map(i => { const k = i.calendario || {}; return filaSimple(i, 'Primer aviso: ' + esc(avisoPlano(k.a1)) + '<small>Segundo aviso: ' + esc(avisoPlano(k.a2)) + ' · Paga ' + dCorta(i.fechaPago) + '</small>', puedeEnviar && i.proximoAviso ? '<button class="btn texto chico" data-descartar="' + esc(i.key) + '">' + (i.proximoAviso === 'VISPERA' ? 'No enviar el segundo aviso' : 'No enviar el primer aviso') + '</button>' : ''); }).join('') + '</tbody></table></div></details>';
   }
   if (atend.length) {
     h += '<details class="plegable"><summary>' + ico('ok') + '<h3>Ya atendidos</h3><span class="cuantos">' + pl(atend.length, 'aviso', 'avisos') + '</span><span class="mas">Ver ' + ico('abajo') + '</span></summary><div class="tabla-wrap"><table class="tabla"><tbody>' +
       atend.map(i => { const k = i.calendario || {}; return filaSimple(i, ({ COMPLETA: 'Avisos enviados', VENCE_HOY: 'Vence hoy', VENCIDA: 'Ya venció' })[i.estado] + '<small>Pago ' + dCorta(i.fechaPago) + ' · Primer aviso: ' + esc(avisoPlano(k.a1)) + ' · Segundo aviso: ' + esc(avisoPlano(k.a2)) + (i.nota ? ' · ' + esc(i.nota) : '') + '</small>'); }).join('') + '</tbody></table></div></details>';
   }
+  if (descart.length) h += descartadosHTML(descart);
   if (selec.length && puedeEnviar) {
     h += '<div class="barra-envio"><div class="resumen-envio">' + pl(selec.length, 'aviso seleccionado', 'avisos seleccionados') + '<small>' + esc(montosTxt(selec)) + '</small></div>' +
       '<button class="btn principal grande" data-enviar-sel>' + icoI('enviar') + 'Enviar ' + pl(selec.length, 'aviso', 'avisos') + '</button></div>';
@@ -1095,6 +1098,87 @@ function enlazarAvisos(raiz, selec) {
   $$('[data-ver]', raiz).forEach(b => b.addEventListener('click', () => abrirCuota(b.dataset.ver)));
   $$('[data-asi]', raiz).forEach(b => b.addEventListener('click', () => confirmarEnvio([b.dataset.asi])));
   const en = $('[data-enviar-sel]', raiz); if (en) en.addEventListener('click', () => confirmarEnvio(selec.map(i => i.key)));
+}
+
+/* ═══ DESCARTAR ENVÍO ════════════════════════════════════════════════════════
+   Un aviso que no se va a mandar (ya pagó, hay convenio, se avisa por otro medio…)
+   se descarta con su motivo: deja de aparecer como pendiente, queda el rastro de
+   quién y por qué, y se puede restaurar. */
+const MOTIVOS_DESC = [
+  ['PAGADO', 'El cliente ya pagó o se puso al corriente'],
+  ['ACUERDO', 'Hay un acuerdo o convenio con el cliente'],
+  ['OTRO_MEDIO', 'Se le avisará por otro medio (llamada, mensaje)'],
+  ['SIN_DATOS', 'Faltan datos y no se enviará este aviso'],
+  ['ERROR_REPORTE', 'El dato del reporte está mal'],
+  ['OTRO', 'Otro motivo']
+];
+const MOTIVO_DESC_TXT = MOTIVOS_DESC.reduce((o, m) => { o[m[0]] = m[1]; return o; }, {});
+
+function abrirDescartar(keys) {
+  const items = keys.map(k => S.cola.items.find(i => i.key === k)).filter(i => i && (i.accion || i.proximoAviso));
+  if (!items.length) { toast('Esos avisos ya no están pendientes.', 'error'); return; }
+  const futuro = items.every(i => !i.accion);
+  const uno = items.length === 1;
+  const lista = '<ul class="resumen-lista">' + items.slice(0, 6).map(i => '<li><span>' + esc(i.cliente) + '<small style="display:block;color:var(--g500)">' + ((i.accion || i.proximoAviso) === 'PREVENTIVO' ? 'Primer aviso' : 'Segundo aviso') + (i.accion ? '' : ' (todavía no sale)') + ' · paga ' + esc(dCorta(i.fechaPago)) + '</small></span><span class="num">' + dinero(i.total, i.moneda) + '</span></li>').join('') + (items.length > 6 ? '<li><span>y ' + (items.length - 6) + ' más</span><span></span></li>' : '') + '</ul>';
+  const velo = abrirModal({
+    titulo: uno ? (futuro ? 'No enviar el siguiente aviso' : 'Descartar este envío') : 'Descartar ' + items.length + ' envíos',
+    cuerpo: '<p>' + (uno ? (futuro ? 'Este aviso ya no saldrá cuando le toque.' : 'Este aviso ya no saldrá y dejará de aparecer como pendiente.') : 'Estos avisos ya no saldrán y dejarán de aparecer como pendientes.') + ' Queda registrado quién lo descartó y por qué. Puedes restaurarlo cuando quieras desde <b>Descartados</b>.</p>' + lista +
+      '<fieldset class="motivos-desc"><legend>¿Por qué se descarta?</legend>' + MOTIVOS_DESC.map(m => '<label class="mo"><input type="radio" name="ds-mot" value="' + m[0] + '"><span class="mo-txt">' + esc(m[1]) + '</span></label>').join('') + '</fieldset>' +
+      '<div class="campo" style="margin-top:14px"><label for="ds-det">Detalle <em id="ds-op">(opcional)</em></label><textarea id="ds-det" maxlength="300" placeholder="Por ejemplo: pagó por SPEI hoy a las 12:10, aún no aparece en el Rep9."></textarea></div><p class="error-ds" id="ds-err" role="alert" hidden></p>',
+    pie: '<button class="btn" data-cerrar>Cancelar</button><button class="btn principal grande" data-ds-ok>Descartar ' + (uno ? 'envío' : items.length + ' envíos') + '</button>',
+    ancho: false
+  });
+  $('[data-cerrar]', velo).addEventListener('click', cerrarModal);
+  const err = $('#ds-err', velo), det = $('#ds-det', velo);
+  const motivo = () => { const r = $('input[name=ds-mot]:checked', velo); return r ? r.value : ''; };
+  $$('input[name=ds-mot]', velo).forEach(r => r.addEventListener('change', () => { err.hidden = true; $('#ds-op', velo).textContent = motivo() === 'OTRO' ? '(obligatorio)' : '(opcional)'; if (motivo() === 'OTRO') det.focus(); }));
+  $('[data-ds-ok]', velo).addEventListener('click', async ev => {
+    const mo = motivo(), tx = det.value.trim();
+    if (!mo) { err.textContent = 'Elige por qué se descarta.'; err.hidden = false; return; }
+    if (mo === 'OTRO' && tx.length < 8) { err.textContent = 'Cuéntanos el motivo con un poco más de detalle (mínimo 8 letras).'; err.hidden = false; det.focus(); return; }
+    const r = await accion(ev.currentTarget, () => api('descartarAvisos', items.map(i => i.key), mo, tx), { cargando: 'Descartando…', listo: 'Descartado', espera: 450 });
+    if (!r || !r.ok) { err.textContent = (r && r.error) || 'No se pudo descartar.'; err.hidden = false; return; }
+    cerrarModal();
+    const n = r.descartados || 0;
+    toast(n ? (n === 1 ? 'Aviso descartado. Ya no aparece como pendiente.' : n + ' avisos descartados. Ya no aparecen como pendientes.') : 'No se descartó ninguno: ' + ((r.omitidos && r.omitidos[0] && r.omitidos[0].motivo) || 'ya no estaban pendientes.'), n ? 'ok' : 'error');
+    cerrarLateral();
+    await cargarCola(true);
+  });
+}
+
+async function restaurarDescarteUI(id, btn) {
+  const r = await accion(btn, () => api('restaurarDescarte', id), { cargando: 'Restaurando…', listo: 'Restaurado', espera: 400 });
+  if (!r || !r.ok) { toast((r && r.error) || 'No se pudo restaurar.', 'error'); return; }
+  toast('Aviso restaurado: vuelve a la lista si todavía le toca.');
+  cerrarModal();
+  await cargarCola(true);
+}
+
+async function abrirHistorialDescartes() {
+  const velo = abrirModal({ titulo: 'Historial de descartes', ancho: true, cuerpo: '<div class="cargando" style="padding:30px"><span class="giro"></span>Leyendo…</div>', pie: '<button class="btn" data-cerrar>Cerrar</button>' });
+  $('[data-cerrar]', velo).addEventListener('click', cerrarModal);
+  const r = await api('getDescartes');
+  const cuerpo = $('.modal-cuerpo', velo); if (!cuerpo) return;
+  if (!r.ok) { cuerpo.innerHTML = '<p>' + esc(r.error) + '</p>'; return; }
+  if (!r.descartes.length) { cuerpo.innerHTML = '<div class="vacio" style="padding:24px"><b>Aún no has descartado ningún aviso</b>Cuando descartes uno, aquí queda quién, cuándo y por qué.</div>'; return; }
+  cuerpo.innerHTML = '<div class="tabla-wrap"><table class="tabla"><thead><tr><th>Cliente</th><th>Motivo</th><th>Quién y cuándo</th><th>Estado</th></tr></thead><tbody>' + r.descartes.map(d =>
+    '<tr><td><div class="quien"><b>' + esc(d.cliente || d.linea) + '</b><small>Línea ' + esc(d.linea) + ' · ' + (d.aviso === 'PREVENTIVO' ? 'Primer aviso' : 'Segundo aviso') + ' · paga ' + esc(dma(d.vencimiento)) + ' · ' + dinero(d.total, 'MXN') + '</small></div></td>' +
+    '<td class="motivo"><b>' + esc(d.motivoTexto) + '</b>' + (d.detalle ? '<br>' + esc(d.detalle) : '') + '</td><td class="motivo">' + esc((d.usuario || '').split('@')[0]) + '<br><small>' + esc(d.fecha) + '</small></td>' +
+    '<td>' + (d.estado === 'ACTIVO' ? '<span class="chip">Descartado</span>' : '<span class="chip suave">Restaurado</span><br><small style="color:var(--g500)">' + esc((d.restauro || '').split('@')[0]) + ' · ' + esc(d.fechaRestauro) + '</small>') + '</td></tr>').join('') + '</tbody></table></div>';
+}
+
+function descartadosHTML(lista) {
+  const puede = can('enviar');
+  return '<details class="plegable" id="sec-descartados"><summary>' + ico('info') + '<h3>Descartados</h3><span class="cuantos">' + pl(lista.length, 'aviso', 'avisos') + '</span><span class="mas">Ver ' + ico('abajo') + '</span></summary>' +
+    '<p class="grupo-nota" style="padding:4px 20px 0">No salen ni cuentan como pendientes. Restáuralos si cambió algo.</p><div class="tabla-wrap"><table class="tabla"><tbody>' +
+    lista.map(i => { const d = i.descarte || {}; return '<tr class="clic" data-key="' + esc(i.key) + '"><td>' + quienHTML(i) + '</td><td class="motivo"><small style="color:var(--g500)">' + (i.accionDescartada === 'VISPERA' ? 'Segundo aviso' : 'Primer aviso') + ' descartado</small><br><b>' + esc(MOTIVO_DESC_TXT[d.motivo] || d.motivoTexto || 'Descartado') + '</b>' + (d.detalle ? '<br>' + esc(d.detalle) : '') + '<br><small style="color:var(--g500)">' + esc((d.usuario || '').split('@')[0]) + ' · ' + esc(d.fecha || '') + '</small></td><td class="der monto num">' + dinero(i.total, i.moneda) + '</td><td class="der">' + (puede && d.id ? '<button class="btn chico" data-restaurar="' + esc(d.id) + '">Restaurar</button>' : '') + '</td></tr>'; }).join('') + '</tbody></table></div></details>';
+}
+
+function enlazarDescartes(raiz) {
+  $$('[data-descartar]', raiz).forEach(b => b.addEventListener('click', ev => { ev.stopPropagation(); abrirDescartar([b.dataset.descartar]); }));
+  $$('[data-descartar-grupo]', raiz).forEach(b => b.addEventListener('click', ev => { ev.stopPropagation(); const g = grupos()[b.dataset.descartarGrupo] || []; abrirDescartar(g.map(i => i.key)); }));
+  $$('[data-restaurar]', raiz).forEach(b => b.addEventListener('click', ev => { ev.stopPropagation(); restaurarDescarteUI(b.dataset.restaurar, b); }));
+  $$('[data-hist-descartes]', raiz).forEach(b => b.addEventListener('click', abrirHistorialDescartes));
 }
 
 /* ─── La cinta: cómo se construyó un monto, con su fuente ──────────────── */
@@ -1150,12 +1234,14 @@ async function abrirCuota(key) {
   if (!i) { toast('Esa cuota ya no está en los reportes cargados.', 'error'); return; }
   const velo = abrirLateral(i.cliente, 'Línea ' + i.linea);
   const cuerpo = $('.lateral-cuerpo', velo), pie = $('.lateral-pie', velo);
-  const estadoTxt = { LISTA: 'Lista para enviar', REVISAR: 'Se puede enviar, con observaciones', BLOQUEADA: 'No se puede enviar todavía', PROGRAMADA: 'Su primer aviso sale el ' + (i.programadaPara ? dLarga(i.programadaPara) : ''), ESPERA_VISPERA: 'Su segundo aviso sale el ' + (i.programadaPara ? dLarga(i.programadaPara) : ''), COMPLETA: 'Sus avisos ya salieron', VENCE_HOY: 'Vence hoy', VENCIDA: 'Ya venció' }[i.estado];
+  const estadoTxt = { LISTA: 'Lista para enviar', REVISAR: 'Se puede enviar, con observaciones', BLOQUEADA: 'No se puede enviar todavía', PROGRAMADA: 'Su primer aviso sale el ' + (i.programadaPara ? dLarga(i.programadaPara) : ''), ESPERA_VISPERA: 'Su segundo aviso sale el ' + (i.programadaPara ? dLarga(i.programadaPara) : ''), COMPLETA: 'Sus avisos ya salieron', VENCE_HOY: 'Vence hoy', VENCIDA: 'Ya venció', DESCARTADA: 'Envío descartado: no se va a enviar' }[i.estado];
   const hist = [];
   if (i.previo) hist.push('Primer aviso enviado el ' + dCorta(i.previo.fechaKey) + ' por ' + dinero(i.previo.total, i.moneda) + '.');
   if (i.vispera) hist.push('Segundo aviso enviado el ' + dCorta(i.vispera.fechaKey) + '.');
   if (i.reenvios) hist.push(pl(i.reenvios, 'reenvío', 'reenvíos') + '.');
   if (i.nota) hist.push(i.nota);
+  const dsc = i.descarte;
+  if (dsc) hist.push('Descartado por ' + (dsc.usuario || '').split('@')[0] + ' el ' + dsc.fecha + '. Motivo: ' + (MOTIVO_DESC_TXT[dsc.motivo] || dsc.motivo) + (dsc.detalle ? ' — ' + dsc.detalle : '') + '.');
   const avs = i.bloqueos.map(b => ico('error') + '<span>' + esc(MOTIVO[b.codigo] || b.texto) + '</span>')
     .concat(i.alertas.filter(a => a.nivel === 'warn').map(a => ico('warn') + '<span>' + esc(MOTIVO[a.codigo] || a.texto) + '</span>'))
     .concat(i.alertas.filter(a => a.nivel !== 'warn').map(a => ico('info') + '<span>' + esc(a.texto) + '</span>'))
@@ -1169,12 +1255,14 @@ async function abrirCuota(key) {
   const puedeEnviar = can('enviar') && i.accion && i.estado !== 'BLOQUEADA';
   pie.classList.remove('oculto');
   pie.innerHTML = '<button class="btn" data-cliente>Ver cliente</button><button class="btn" data-hoja>Ver en la hoja de trabajo</button>' + (can('ajustar') ? '<button class="btn" data-ajustar>Ajustar saldo</button>' : '') +
-    (can('enviar') && (i.previo || i.vispera) && i.bloqueos.length === 0 && i.diasHabiles >= 0 ? '<button class="btn" data-reenviar>Reenviar</button>' : '') + (puedeEnviar ? '<button class="btn principal" data-enviar>' + icoI('enviar') + 'Enviar ahora</button>' : '');
+    (can('enviar') && (i.previo || i.vispera) && i.bloqueos.length === 0 && i.diasHabiles >= 0 ? '<button class="btn" data-reenviar>Reenviar</button>' : '') + (can('enviar') && (i.accion || i.proximoAviso) ? '<button class="btn" data-descartar-uno>' + (i.accion ? 'Descartar envío' : i.proximoAviso === 'VISPERA' ? 'No enviar el segundo aviso' : 'No enviar el primer aviso') + '</button>' : '') + (can('enviar') && dsc && dsc.id ? '<button class="btn" data-restaurar-uno>Restaurar</button>' : '') + (puedeEnviar ? '<button class="btn principal" data-enviar>' + icoI('enviar') + 'Enviar ahora</button>' : '');
   $('[data-cliente]', pie).addEventListener('click', () => abrirCliente(i.linea));
   $('[data-hoja]', pie).addEventListener('click', () => { S.resaltar = i.key; S.hojaTab = 'hoja'; S.hojaBusqueda = i.linea; irA('hoja'); });
   const aj = $('[data-ajustar]', pie); if (aj) aj.addEventListener('click', () => { irA('ajustes'); setTimeout(() => { const l = $('#aj-linea'); if (l) { l.value = i.linea; l.dispatchEvent(new Event('input')); $('#aj-venc').value = i.fechaNominal; $('#aj-monto').focus(); } }, 500); });
   const re = $('[data-reenviar]', pie); if (re) re.addEventListener('click', () => abrirReenvio(i.key));
   const en = $('[data-enviar]', pie); if (en) en.addEventListener('click', () => confirmarEnvio([i.key]));
+  const dd = $('[data-descartar-uno]', pie); if (dd) dd.addEventListener('click', () => abrirDescartar([i.key]));
+  const rr = $('[data-restaurar-uno]', pie); if (rr) rr.addEventListener('click', async () => { await restaurarDescarteUI(dsc.id, rr); cerrarLateral(); });
   $('[data-ver-correo]', cuerpo).addEventListener('click', async () => {
     const dest = $('#ap-correo', cuerpo); dest.innerHTML = '<div class="cargando" style="padding:24px"><span class="giro"></span>Armando el correo…</div>';
     const p = await api('previsualizarAviso', key);
@@ -1418,8 +1506,8 @@ function exportarHoja() {
 }
 
 /* ═══════════════════════ CARTERA ═══════════════════════════════════════════ */
-const CHIP_ESTADO = { LISTA: ['amarillo', 'Aviso listo'], REVISAR: ['suave', 'Por revisar'], BLOQUEADA: ['rojo', 'No se puede enviar'], PROGRAMADA: ['', 'Aviso programado'], ESPERA_VISPERA: ['', 'Espera segundo aviso'], COMPLETA: ['oscuro', 'Avisos enviados'], VENCE_HOY: ['suave', 'Vence hoy'], VENCIDA: ['', 'Ya venció'] };
-const ESTADO_TXT = { LISTA: 'Aviso listo para enviar', REVISAR: 'Se puede enviar, con observaciones', BLOQUEADA: 'No se puede enviar todavía', PROGRAMADA: 'Aviso programado', ESPERA_VISPERA: 'Espera su segundo aviso', COMPLETA: 'Avisos enviados', VENCE_HOY: 'Vence hoy', VENCIDA: 'Ya venció' };
+const CHIP_ESTADO = { LISTA: ['amarillo', 'Aviso listo'], REVISAR: ['suave', 'Por revisar'], BLOQUEADA: ['rojo', 'No se puede enviar'], PROGRAMADA: ['', 'Aviso programado'], ESPERA_VISPERA: ['', 'Espera segundo aviso'], COMPLETA: ['oscuro', 'Avisos enviados'], VENCE_HOY: ['suave', 'Vence hoy'], VENCIDA: ['', 'Ya venció'], DESCARTADA: ['', 'Descartado'] };
+const ESTADO_TXT = { LISTA: 'Aviso listo para enviar', REVISAR: 'Se puede enviar, con observaciones', BLOQUEADA: 'No se puede enviar todavía', PROGRAMADA: 'Aviso programado', ESPERA_VISPERA: 'Espera su segundo aviso', COMPLETA: 'Avisos enviados', VENCE_HOY: 'Vence hoy', VENCIDA: 'Ya venció', DESCARTADA: 'Envío descartado' };
 const FLECHA = '<svg width="18" height="18" aria-hidden="true" style="color:var(--g400)"><use href="#g-der"/></svg>';
 
 async function cargarCartera() {
@@ -1996,15 +2084,15 @@ function cerrarSplash() {
   setTimeout(() => {
     s.classList.add('sp-sale');
     try { sessionStorage.setItem('cobranza_splash', '1'); } catch (e) {}
-    setTimeout(() => entrada($('.seccion:not(.oculto)')), 380);
-    setTimeout(() => s.remove(), 900);
+    setTimeout(() => entrada($('.seccion:not(.oculto)')), 250);
+    setTimeout(() => s.remove(), 650);
   }, resta);
 }
 function mostrarSplash(ms) {
   const t = $('#tpl-splash'); if (!t || $('#splash')) return;
   document.body.insertAdjacentHTML('afterbegin', t.innerHTML);
   const s = $('#splash'); s.style.setProperty('--sp-ms', ms + 'ms');
-  setTimeout(() => { s.classList.add('sp-sale'); setTimeout(() => s.remove(), 900); }, ms);
+  setTimeout(() => { s.classList.add('sp-sale'); setTimeout(() => s.remove(), 650); }, ms);
 }
 (function () {
   const SEL = '.panel, .kpi, .carga-card, .paso, .ge-caja, .lado';

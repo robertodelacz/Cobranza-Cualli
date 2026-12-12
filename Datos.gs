@@ -305,6 +305,53 @@ function leerAjustes_() {
   })).filter(a => a.id);
 }
 
+// ─── DESCARTES ─────────────────────────────────────────────────────────────
+// Avisos que la coordinadora decidió NO enviar, con el porqué. Mientras estén ACTIVOS,
+// el motor deja la cuota fuera de la cola (no cuenta como pendiente ni se envía sola).
+// A ID | B Fecha | C Usuario | D Línea | E Vencimiento | F Aviso | G Cliente | H Total |
+// I Motivo (código) | J Detalle | K Estado (ACTIVO / RESTAURADO) | L Restauró | M Fecha restauró
+
+const DESCARTES_HEADERS = ['ID', 'Fecha', 'Usuario', 'Línea', 'Vencimiento', 'Aviso', 'Cliente', 'Total', 'Motivo', 'Detalle', 'Estado', 'Restauró', 'Fecha restauró'];
+const MOTIVOS_DESCARTE = {
+  PAGADO: 'El cliente ya pagó o se puso al corriente',
+  ACUERDO: 'Hay un acuerdo o convenio con el cliente',
+  OTRO_MEDIO: 'Se le avisará por otro medio (llamada, mensaje)',
+  SIN_DATOS: 'Faltan datos y no se enviará este aviso',
+  ERROR_REPORTE: 'El dato del reporte está mal',
+  OTRO: 'Otro motivo'
+};
+
+function leerDescartes_() {
+  const sh = spreadsheet_().getSheetByName(SHEETS.DESCARTES);
+  if (!sh || sh.getLastRow() < 2) return [];
+  const f = v => v instanceof Date ? Utilities.formatDate(v, TZ, 'yyyy-MM-dd HH:mm') : String(v || '');
+  return sh.getRange(2, 1, sh.getLastRow() - 1, DESCARTES_HEADERS.length).getValues().map((r, i) => ({
+    fila: i + 2, id: String(r[0] || ''), fecha: f(r[1]), usuario: String(r[2] || ''), linea: normLinea_(r[3]),
+    vencimiento: fechaKeyDeHoja_(r[4]) || '', aviso: String(r[5] || ''), cliente: String(r[6] || ''), total: num_(r[7]),
+    motivo: String(r[8] || ''), motivoTexto: MOTIVOS_DESCARTE[String(r[8] || '')] || String(r[8] || ''), detalle: String(r[9] || ''),
+    estado: String(r[10] || 'ACTIVO') || 'ACTIVO', restauro: String(r[11] || ''), fechaRestauro: f(r[12])
+  })).filter(d => d.id);
+}
+
+/** Mapa "línea|vencimiento|aviso" → descarte ACTIVO. Si hay varios, gana el más reciente. */
+function descartesActivosMapa_() {
+  const m = new Map();
+  leerDescartes_().forEach(d => { if (d.estado === 'ACTIVO' && d.linea && d.vencimiento) m.set(d.linea + '|' + d.vencimiento + '|' + d.aviso, d); });
+  return m;
+}
+
+function asegurarHojaDescartes_() {
+  const ss = spreadsheet_();
+  let sh = ss.getSheetByName(SHEETS.DESCARTES);
+  if (sh) return sh;
+  sh = ss.insertSheet(SHEETS.DESCARTES);
+  sh.getRange(1, 1, 1, DESCARTES_HEADERS.length).setValues([DESCARTES_HEADERS]);
+  formatoEncabezado_(sh, 1, DESCARTES_HEADERS.length);
+  sh.setFrozenRows(1);
+  for (let c = 1; c <= DESCARTES_HEADERS.length; c++) sh.setColumnWidth(c, c === 7 || c === 10 ? 220 : 120);
+  return sh;
+}
+
 // ─── BITÁCORA ──────────────────────────────────────────────────────────────
 // A Timestamp | B Venc. | C Tipo | D Línea | E Cliente | F Correos | G Total | H Status | I Mensaje |
 // J Usuario | K Corte Rep1 | L Corte Rep9 | M Moneda | N Días háb. | O Cuota | P Vencido | Q Moratorios | R Origen | S ID aviso | T Pago efectivo

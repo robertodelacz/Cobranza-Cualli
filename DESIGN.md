@@ -67,6 +67,9 @@ Grafito + luz amarilla. Lo oscuro enmarca (menú, portada de Inicio, bienvenida)
 4. **Pantalla**: arma con `.titulo-pag`, `.panel`, `.campo`, `.btn`, `accion(...)` y `toast(...)`. No inventes colores, sombras ni esquinas: usa los tokens.
 5. **Ayuda**: agrega sus términos al glosario y a `AYUDA_CFG` si tiene configuración.
 
+## Descartar envío
+Un aviso que no se va a mandar (ya pagó, hay convenio, se avisa por otro medio…) se descarta con motivo desde **Enviar avisos** (Revisa antes de enviar, No se pueden enviar, Más adelante), Inicio o la ficha de la cuota. Se guarda en la hoja `Descartes` (quién, cuándo, motivo, detalle; estado ACTIVO/RESTAURADO). El motor (`calcularCola_`) deja esa cuota+aviso como `DESCARTADA`: sin acción, fuera de "por enviar", del envío automático y de las alertas. También se puede descartar por adelantado el siguiente aviso (`proximoAviso`). Restaurar lo regresa a la cola. Los chips y textos del estado están en `CHIP_ESTADO` / `ESTADO_TXT`.
+
 ## Pruebas
 
 `pruebas/ui_playwright.js` cubre bienvenida, portada, menú contraído, buscador, guía de estilo, validación de campos, filas de Datos faltantes y fichas. Si cambias una pieza de este sistema, ejecuta las pruebas.

@@ -22,7 +22,8 @@ const SHEETS = {
   AJUSTES: 'Ajustes',
   INHABILES: 'Calendario_Inhabiles',
   USUARIOS: 'Usuarios',
-  CAMBIOS: 'Cambios_Catalogo'
+  CAMBIOS: 'Cambios_Catalogo',
+  DESCARTES: 'Descartes'
 };
 
 // Parámetros nuevos de la v2. inicializarV2() los agrega a Config SOLO si no existen.

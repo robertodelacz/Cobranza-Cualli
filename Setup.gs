@@ -24,6 +24,7 @@ function inicializarV2() {
   asegurarHoja_(ss, SHEETS.BITACORA, 'BITÁCORA DE ENVÍOS DE AVISOS DE COBRANZA', BITACORA_HEADERS, 2, reporte);
   asegurarHoja_(ss, SHEETS.CORTES, null, ['Corte', 'Reporte', 'Fecha y hora de carga', 'Cargado por', 'Archivo', 'Filas', 'Vencimiento mín.', 'Vencimiento máx.', 'Rango declarado', 'Control (Importe / Saldo total)'], 1, reporte);
   asegurarHoja_(ss, SHEETS.AJUSTES, null, ['ID', 'Fecha', 'Usuario', 'Línea', 'Vencimiento (opcional)', 'Tipo', 'Monto', 'Motivo', 'Estado', 'Corte Rep9', 'Aprobó', 'Nota'], 1, reporte);
+  asegurarHoja_(ss, SHEETS.DESCARTES, null, DESCARTES_HEADERS, 1, reporte);
   asegurarHoja_(ss, SHEETS.INHABILES, null, ['Fecha', 'Descripción', 'Origen', 'Estado (ACTIVO / QUITAR)'], 1, reporte);
   asegurarHoja_(ss, SHEETS.USUARIOS, null, ['Correo', 'Nombre', 'Rol (COORDINADORA / GERENTE / AUDITORIA / ADMIN)', 'Activo (SI / NO)'], 1, reporte);
   asegurarHoja_(ss, SHEETS.CAMBIOS, null, ['Fecha', 'Usuario', 'Hoja', 'Línea', 'Campo', 'Antes', 'Después'], 1, reporte);
