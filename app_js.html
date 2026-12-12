@@ -446,7 +446,7 @@ function kpisHoyHTML() {
 function pendientesHTML() {
   if (!(S.cola && S.cola.ok)) return '';
   const g = grupos(), lista = g.bloqueadas.concat(g.revisar);
-  const cab = '<div class="panel-cab"><div><h3>Necesita tu atención</h3><p>' + (lista.length ? pl(lista.length, 'aviso', 'avisos') + ' con un dato faltante u observación' : 'Nada pendiente por ahora') + '</p></div>' + (lista.length ? '<button class="btn chico" data-ir="avisos">Ir a Enviar avisos</button>' : '') + '</div>';
+  const cab = '<div class="panel-cab"><div><h3>Necesita tu atención</h3><p>' + (lista.length ? pl(lista.length, 'aviso', 'avisos') + ' con un dato faltante u observación' : 'Nada pendiente por ahora') + '</p></div>' + (lista.length ? '<button class="btn chico" data-av-ir="atencion">Ir a Enviar avisos</button>' : '') + '</div>';
   if (!lista.length) return '<div class="panel">' + cab + '<div class="vacio" style="padding:30px"><b>Todo en orden</b>Los avisos de hoy no tienen observaciones.</div></div>';
   return '<div class="panel">' + cab + '<div class="tabla-wrap" style="border:0;border-radius:0"><table class="tabla"><tbody>' + lista.slice(0, 6).map(i =>
     '<tr class="clic" data-cuota="' + esc(i.key) + '"><td>' + (i.estado === 'BLOQUEADA' ? ico('error') : ico('warn')) + '</td><td><div class="quien"><b>' + esc(i.cliente) + '</b><small>Línea ' + esc(i.linea) + '</small></div></td><td class="motivo">' + esc(motivos(i)[0] || '') + '</td>' + (can('enviar') ? '<td class="der"><button class="btn texto chico" data-descartar="' + esc(i.key) + '">Descartar envío</button></td>' : '') + '</tr>').join('') +
@@ -750,6 +750,7 @@ function enlazarGeneral(raiz) {
   $$('[data-ir]', raiz).forEach(b => b.addEventListener('click', () => irA(b.dataset.ir)));
   $$('[data-copiar]', raiz).forEach(b => b.addEventListener('click', () => copiar(b.dataset.copiar)));
   $$('tr[data-cuota]', raiz).forEach(f => f.addEventListener('click', () => abrirCuota(f.dataset.cuota)));
+  $$('[data-av-ir]', raiz).forEach(b => b.addEventListener('click', () => { S.avTab = b.dataset.avIr; irA('avisos'); }));
   enlazarDescartes(raiz);
 }
 
@@ -1034,48 +1035,106 @@ function pintarAvisos() {
   if (!S.cola.ok) { raiz.innerHTML = vacioSinReportes(S.cola.error); enlazarGeneral(raiz); return; }
   const c = S.cola, g = grupos(), f = x => x.filter(coincide);
   const listos = f(g.listos), revisar = f(g.revisar), bloq = f(g.bloqueadas), luego = f(g.luego), atend = f(g.atendidas), descart = f(g.descartadas);
+  const atencion = revisar.length + bloq.length;
   const caducos = !c.frescura.rep1.ok || !c.frescura.rep9.ok;
   const selec = g.listos.filter(i => !S.excl.has(i.key));
   const puedeEnviar = can('enviar');
+  const cuenta = { listos: listos.length, atencion: atencion, luego: luego.length, atendidos: atend.length, descartados: descart.length };
+  let tab = S.avTab;
+  if (!tab || (!cuenta[tab] && tab !== 'descartados' && !S.busqueda)) tab = cuenta.listos ? 'listos' : cuenta.atencion ? 'atencion' : cuenta.luego ? 'luego' : cuenta.atendidos ? 'atendidos' : 'listos';
+  if (!cuenta[tab] && tab === 'descartados') tab = cuenta.listos ? 'listos' : cuenta.atencion ? 'atencion' : 'luego';
+  S.avTab = tab;
 
-  let h = '<div class="titulo-pag"><div><h2>Enviar avisos</h2><p class="para">Los correos de cobro que salen hoy: revisa, quita los que no quieras y envía.</p><p class="lead">Calculados con el Rep1 de ' + esc(cuandoTxt(c.frescura.rep1.corte.fechaHora)) + ' y el Rep9 de ' + esc(cuandoTxt(c.frescura.rep9.corte.fechaHora)) + '. Toca una fila para ver cómo se construyó su monto.' + (c.vigenciaHasta && c.vigenciaHasta >= c.hoy ? ' Estos reportes sirven para enviar hasta el ' + esc(dLarga(c.vigenciaHasta)) + '.' : '') + '</p></div>' +
+  const tabs = [
+    ['listos', 'Listos para enviar', cuenta.listos ? montosTxt(listos) : 'Nada por enviar', ''],
+    ['atencion', 'Necesitan atención', atencion ? (bloq.length ? pl(bloq.length, 'no se puede enviar', 'no se pueden enviar') + (revisar.length ? ' · ' + revisar.length + ' por revisar' : '') : pl(revisar.length, 'por revisar', 'por revisar')) : 'Todo en orden', atencion ? 'alerta' : ''],
+    ['luego', 'Más adelante', cuenta.luego ? 'Aún no les toca' : 'Ninguno', ''],
+    ['atendidos', 'Ya atendidos', cuenta.atendidos ? 'Enviados o vencidos' : 'Ninguno', ''],
+  ];
+  if (g.descartadas.length) tabs.push(['descartados', 'Descartados', 'No se enviarán', '']);
+
+  let h = '<div class="titulo-pag"><div><h2>Enviar avisos</h2><p class="para">Los correos de cobro que salen hoy: revisa, quita los que no quieras y envía.</p><p class="lead">Calculados con el Rep1 de ' + esc(cuandoTxt(c.frescura.rep1.corte.fechaHora)) + ' y el Rep9 de ' + esc(cuandoTxt(c.frescura.rep9.corte.fechaHora)) + '.' + (c.vigenciaHasta && c.vigenciaHasta >= c.hoy ? ' Estos reportes sirven para enviar hasta el ' + esc(dLarga(c.vigenciaHasta)) + '.' : '') + '</p></div>' +
     '<div class="acciones-pag"><button class="btn texto chico" data-hist-descartes>Historial de descartes</button><input class="buscar" type="search" placeholder="Buscar cliente o línea" value="' + esc(S.busqueda) + '" aria-label="Buscar"></div></div>';
   if (caducos) h += '<div class="banner" style="margin-bottom:6px">' + ico('warn') + '<span>Los reportes ya no están al día, por eso no se puede enviar nada.</span><button class="btn chico" data-ir="reportes">Cargar reportes</button></div>';
 
-  h += '<div class="grupo" style="margin-top:6px">' + grupoCab('listo', 'Listos para enviar' + ayudaBtn('listos'), g.listos.length ? pl(g.listos.length, 'aviso', 'avisos') + ', ' + montosTxt(g.listos) : '0 avisos',
-    g.listos.length && puedeEnviar ? '<button class="btn texto chico" data-todos="' + (selec.length === g.listos.length ? 'no' : 'si') + '">' + (selec.length === g.listos.length ? 'Quitar todos' : 'Seleccionar todos') + '</button>' : '');
-  if (listos.length) {
-    h += '<p class="grupo-nota">Ya están marcados. Quita la marca de los que no quieras enviar ahora y usa el botón de abajo.</p><div class="tabla-wrap"><table class="tabla"><thead><tr><th class="col-tilde"></th><th>Cliente</th><th>Paga</th><th class="oculta-m">Primer aviso</th><th class="oculta-m">Segundo aviso</th><th class="der">Total</th><th></th></tr></thead><tbody>' + listos.map(i =>
-      '<tr class="clic" data-key="' + esc(i.key) + '"><td class="col-tilde"><input type="checkbox" class="tilde" data-sel ' + (S.excl.has(i.key) ? '' : 'checked') + (puedeEnviar ? '' : ' disabled') + ' aria-label="Incluir ' + esc(i.cliente) + ' en el envío"></td><td>' + quienHTML(i) + '</td><td>' + pagaHTML(i) + '</td><td class="oculta-m">' + avisoCelda((i.calendario || {}).a1, i.accion === 'PREVENTIVO') + '</td><td class="oculta-m">' + avisoCelda((i.calendario || {}).a2, i.accion === 'VISPERA') + '</td><td class="der monto num">' + dinero(i.total, i.moneda) + '</td><td class="der">' + '<svg width="18" height="18" aria-hidden="true" style="color:var(--g400)"><use href="#g-der"/></svg>' + '</td></tr>').join('') + '</tbody></table></div>';
-  } else h += '<div class="panel"><div class="vacio">' + (g.listos.length ? '<b>Sin resultados</b>Prueba con otro nombre o número de línea.' : '<b>No hay avisos listos por ahora</b>' + (g.revisar.length + g.bloqueadas.length ? 'Revisa los que necesitan atención.' : 'Cuando haya cuotas por avisar aparecerán aquí.')) + '</div></div>';
-  h += '</div>';
+  h += '<div class="av-tabs" role="tablist" aria-label="Clasificación de los avisos">' + tabs.map(t =>
+    '<button class="av-tab ' + t[3] + '" role="tab" aria-selected="' + (tab === t[0]) + '" data-avtab="' + t[0] + '"><b class="num">' + (cuenta[t[0]] === undefined ? g.descartadas.length : cuenta[t[0]]) + '</b><span class="tx"><strong>' + t[1] + '</strong><small>' + esc(t[2]) + '</small></span></button>').join('') + '</div>';
 
-  if (revisar.length) {
-    h += '<div class="grupo">' + grupoCab('warn', 'Revisa antes de enviar' + ayudaBtn('revisar'), pl(revisar.length, 'aviso', 'avisos'), puedeEnviar && revisar.length > 1 ? '<button class="btn texto chico" data-descartar-grupo="revisar">Descartar todos</button>' : '') + '<p class="grupo-nota">Se pueden enviar, pero tienen una observación. Completa el dato, envíalos tal como están o descártalos si no se van a enviar.</p><div class="tabla-wrap"><table class="tabla"><tbody>' +
-      revisar.map(i => '<tr><td>' + quienHTML(i) + '</td><td class="motivo"><b>Paga ' + dCorta(i.fechaPago) + ', ' + dinero(i.total, i.moneda) + '.</b> ' + motivos(i).map(esc).join(' ') + calLinea(i) + '</td><td><div class="celda-acc">' +
-        (codigos(i).some(k => k === 'SIN_TASA' || k === 'TASA_DUPLICADA' || k === 'CONTACTO_DUPLICADO') && can('catalogo') ? '<button class="btn chico" data-datos="' + esc(i.linea) + '">Completar datos</button>' : '') +
-        '<button class="btn chico" data-ver="' + esc(i.key) + '">Ver cálculo</button>' + (puedeEnviar ? '<button class="btn chico" data-descartar="' + esc(i.key) + '">Descartar envío</button><button class="btn chico principal" data-asi="' + esc(i.key) + '">Enviar así</button>' : '') + '</div></td></tr>').join('') + '</tbody></table></div></div>';
+  const vacio = (t, d) => '<div class="panel"><div class="vacio"><b>' + t + '</b>' + d + '</div></div>';
+  const filaSimple = (i, col2, extra) => '<tr class="clic" data-key="' + esc(i.key) + '"><td>' + quienHTML(i) + '</td><td><div class="cuando">' + col2 + '</div></td><td class="der monto num">' + dinero(i.total, i.moneda) + '</td><td class="der">' + (extra || '') + FLECHA + '</td></tr>';
+
+  if (tab === 'listos') {
+    if (!listos.length) h += vacio('No hay avisos listos por ahora', g.listos.length ? 'Prueba con otro nombre o número de línea.' : (cuenta.atencion ? 'Revisa los que necesitan atención.' : 'Cuando haya cuotas por avisar aparecerán aquí.'));
+    else {
+      const porFecha = agruparPor(listos, i => i.fechaPago);
+      h += '<div class="av-barra"><span>' + pl(selec.length, 'aviso marcado', 'avisos marcados') + ' de ' + g.listos.length + '. Ya están marcados: quita los que no quieras enviar ahora.</span><span class="espacio"></span>' +
+        (puedeEnviar ? '<button class="btn texto chico" data-todos="' + (selec.length === g.listos.length ? 'no' : 'si') + '">' + (selec.length === g.listos.length ? 'Quitar todos' : 'Marcar todos') + '</button>' : '') +
+        (porFecha.length > 1 ? '<button class="btn texto chico" data-expandir="' + (porFecha.some((x, n) => !abierto('listos|' + x[0], n)) ? 'si' : 'no') + '">' + (porFecha.some((x, n) => !abierto('listos|' + x[0], n)) ? 'Abrir todos los días' : 'Cerrar todos los días') + '</button>' : '') + '</div>';
+      porFecha.forEach((gp, n) => {
+        const fecha = gp[0], its = gp[1], id = 'listos|' + fecha;
+        const a1 = its.filter(i => i.accion === 'PREVENTIVO').length, a2 = its.length - a1;
+        const marc = its.filter(i => !S.excl.has(i.key)).length;
+        h += '<details class="av-grupo" data-g="' + esc(id) + '" ' + (abierto(id, n) ? 'open' : '') + '><summary><span class="av-chev">' + ico('abajo') + '</span>' +
+          (puedeEnviar ? '<label class="av-marca" title="Marcar o quitar todo este día"><input type="checkbox" class="tilde" data-selgrupo="' + esc(fecha) + '" ' + (marc === its.length ? 'checked' : '') + ' aria-label="Marcar todos los avisos de este día"></label>' : '') +
+          '<div class="av-tit"><h3>' + esc(tituloDia(fecha, c.hoy, 'Paga')) + '</h3><small>' + [a1 ? pl(a1, 'primer aviso', 'primeros avisos') : '', a2 ? pl(a2, 'segundo aviso', 'segundos avisos') : ''].filter(Boolean).join(' · ') + (marc !== its.length ? ' · ' + marc + ' marcados' : '') + '</small></div>' +
+          '<span class="av-n">' + pl(its.length, 'aviso', 'avisos') + '</span><span class="av-monto num">' + esc(montosTxt(its)) + '</span></summary>' +
+          '<div class="tabla-wrap"><table class="tabla"><tbody>' + its.map(i =>
+            '<tr class="clic" data-key="' + esc(i.key) + '"><td class="col-tilde"><input type="checkbox" class="tilde" data-sel ' + (S.excl.has(i.key) ? '' : 'checked') + (puedeEnviar ? '' : ' disabled') + ' aria-label="Incluir ' + esc(i.cliente) + ' en el envío"></td><td>' + quienHTML(i) + '</td>' +
+            '<td class="oculta-m">' + chipAviso(i) + '<small class="av-nota">' + esc(notaAviso(i)) + '</small></td><td class="der monto num">' + dinero(i.total, i.moneda) + '</td><td class="der">' + FLECHA + '</td></tr>').join('') + '</tbody></table></div></details>';
+      });
+    }
   }
-  if (bloq.length) {
-    h += '<div class="grupo">' + grupoCab('error', 'No se pueden enviar todavía' + ayudaBtn('bloqueados'), pl(bloq.length, 'aviso', 'avisos'), puedeEnviar && bloq.length > 1 ? '<button class="btn texto chico" data-descartar-grupo="bloqueadas">Descartar todos</button>' : '') + '<p class="grupo-nota">Les falta algo indispensable. En cuanto lo completes pasan a la lista de arriba. Si no se les va a avisar, descarta el envío y deja de aparecer aquí.</p><div class="tabla-wrap"><table class="tabla"><tbody>' +
-      bloq.map(i => {
-        const k = codigos(i);
-        const boton = k.some(x => x === 'SIN_CORREO' || x === 'SIN_STP') ? '<button class="btn chico principal" data-datos="' + esc(i.linea) + '">Completar datos</button>'
-          : k.some(x => x === 'REP1_VENCIDO' || x === 'REP9_VENCIDO') ? '<button class="btn chico principal" data-ir="reportes">Cargar reportes</button>'
-          : k.indexOf('AJUSTE_PENDIENTE') >= 0 ? '<button class="btn chico principal" data-ir="ajustes">Ver ajustes</button>' : '<button class="btn chico" data-ficha="' + esc(i.linea) + '">Ver cliente</button>';
-        return '<tr><td>' + quienHTML(i) + '</td><td class="motivo"><b>Paga ' + dCorta(i.fechaPago) + '.</b> ' + motivos(i).map(esc).join(' ') + calLinea(i) + '</td><td><div class="celda-acc">' + boton + (puedeEnviar ? '<button class="btn chico" data-descartar="' + esc(i.key) + '">Descartar envío</button>' : '') + '</div></td></tr>';
-      }).join('') + '</tbody></table></div></div>';
+
+  if (tab === 'atencion') {
+    if (!atencion) h += vacio('Todo en orden', g.revisar.length + g.bloqueadas.length ? 'Prueba con otro nombre o número de línea.' : 'Ningún aviso tiene observaciones ni datos faltantes.');
+    if (revisar.length) {
+      h += '<div class="grupo">' + grupoCab('warn', 'Revisa antes de enviar' + ayudaBtn('revisar'), pl(revisar.length, 'aviso', 'avisos'), puedeEnviar && revisar.length > 1 ? '<button class="btn texto chico" data-descartar-grupo="revisar">Descartar todos</button>' : '') + '<p class="grupo-nota">Se pueden enviar, pero tienen una observación. Completa el dato, envíalos tal como están o descártalos si no se van a enviar.</p><div class="tabla-wrap"><table class="tabla"><tbody>' +
+        revisar.map(i => '<tr><td>' + quienHTML(i) + '</td><td class="motivo"><b>Paga ' + dCorta(i.fechaPago) + ', ' + dinero(i.total, i.moneda) + '.</b> ' + motivos(i).map(esc).join(' ') + calLinea(i) + '</td><td><div class="celda-acc">' +
+          (codigos(i).some(k => k === 'SIN_TASA' || k === 'TASA_DUPLICADA' || k === 'CONTACTO_DUPLICADO') && can('catalogo') ? '<button class="btn chico" data-datos="' + esc(i.linea) + '">Completar datos</button>' : '') +
+          '<button class="btn chico" data-ver="' + esc(i.key) + '">Ver cálculo</button>' + (puedeEnviar ? '<button class="btn chico" data-descartar="' + esc(i.key) + '">Descartar envío</button><button class="btn chico principal" data-asi="' + esc(i.key) + '">Enviar así</button>' : '') + '</div></td></tr>').join('') + '</tbody></table></div></div>';
+    }
+    if (bloq.length) {
+      h += '<div class="grupo">' + grupoCab('error', 'No se pueden enviar todavía' + ayudaBtn('bloqueados'), pl(bloq.length, 'aviso', 'avisos'), puedeEnviar && bloq.length > 1 ? '<button class="btn texto chico" data-descartar-grupo="bloqueadas">Descartar todos</button>' : '') + '<p class="grupo-nota">Les falta algo indispensable. En cuanto lo completes pasan a Listos para enviar. Si no se les va a avisar, descarta el envío y deja de aparecer aquí.</p><div class="tabla-wrap"><table class="tabla"><tbody>' +
+        bloq.map(i => {
+          const k = codigos(i);
+          const boton = k.some(x => x === 'SIN_CORREO' || x === 'SIN_STP') ? '<button class="btn chico principal" data-datos="' + esc(i.linea) + '">Completar datos</button>'
+            : k.some(x => x === 'REP1_VENCIDO' || x === 'REP9_VENCIDO') ? '<button class="btn chico principal" data-ir="reportes">Cargar reportes</button>'
+            : k.indexOf('AJUSTE_PENDIENTE') >= 0 ? '<button class="btn chico principal" data-ir="ajustes">Ver ajustes</button>' : '<button class="btn chico" data-ficha="' + esc(i.linea) + '">Ver cliente</button>';
+          return '<tr><td>' + quienHTML(i) + '</td><td class="motivo"><b>Paga ' + dCorta(i.fechaPago) + '.</b> ' + motivos(i).map(esc).join(' ') + calLinea(i) + '</td><td><div class="celda-acc">' + boton +
+            (puedeEnviar ? '<button class="btn chico" data-descartar="' + esc(i.key) + '">Descartar envío</button>' : '') + '</div></td></tr>';
+        }).join('') + '</tbody></table></div></div>';
+    }
   }
-  const filaSimple = (i, col2, extra) => '<tr class="clic" data-key="' + esc(i.key) + '"><td>' + quienHTML(i) + '</td><td><div class="cuando">' + col2 + '</div></td><td class="der monto num">' + dinero(i.total, i.moneda) + '</td><td class="der">' + (extra || '') + '<svg width="18" height="18" aria-hidden="true" style="color:var(--g400)"><use href="#g-der"/></svg>' + '</td></tr>';
-  if (luego.length) {
-    h += '<details class="plegable"><summary>' + ico('reloj') + '<h3>Más adelante</h3><span class="cuantos">' + pl(luego.length, 'aviso', 'avisos') + '</span><span class="mas">Ver ' + ico('abajo') + '</span></summary><p class="grupo-nota" style="padding:4px 20px 0">¿El cliente ya pagó antes de su siguiente aviso? Toca “No enviar” en su fila y ya no saldrá.</p><div class="tabla-wrap"><table class="tabla"><tbody>' +
-      luego.map(i => { const k = i.calendario || {}; return filaSimple(i, 'Primer aviso: ' + esc(avisoPlano(k.a1)) + '<small>Segundo aviso: ' + esc(avisoPlano(k.a2)) + ' · Paga ' + dCorta(i.fechaPago) + '</small>', puedeEnviar && i.proximoAviso ? '<button class="btn texto chico" data-descartar="' + esc(i.key) + '">' + (i.proximoAviso === 'VISPERA' ? 'No enviar el segundo aviso' : 'No enviar el primer aviso') + '</button>' : ''); }).join('') + '</tbody></table></div></details>';
+
+  if (tab === 'luego') {
+    if (!luego.length) h += vacio('Nada más por salir', 'Cuando una cuota esté por entrar a su fecha de aviso aparecerá aquí.');
+    else {
+      h += '<p class="grupo-nota" style="margin:14px 2px 0">Ordenados por el día en que sale su siguiente aviso. ¿El cliente ya pagó antes de ese día? Toca “No enviar” en su fila y ya no saldrá.</p>';
+      agruparPor(luego, i => i.programadaPara || '9999').forEach((gp, n) => {
+        const its = gp[1], id = 'luego|' + gp[0];
+        const a1 = its.filter(i => i.estado === 'PROGRAMADA').length, a2 = its.length - a1;
+        h += '<details class="av-grupo" data-g="' + esc(id) + '" ' + (abierto(id, n) ? 'open' : '') + '><summary><span class="av-chev">' + ico('abajo') + '</span><div class="av-tit"><h3>' + esc(gp[0] === '9999' ? 'Sin fecha' : tituloDia(gp[0], c.hoy, 'Sale')) + '</h3><small>' + [a1 ? pl(a1, 'primer aviso', 'primeros avisos') : '', a2 ? pl(a2, 'segundo aviso', 'segundos avisos') : ''].filter(Boolean).join(' · ') + '</small></div><span class="av-n">' + pl(its.length, 'aviso', 'avisos') + '</span><span class="av-monto num">' + esc(montosTxt(its)) + '</span></summary>' +
+          '<div class="tabla-wrap"><table class="tabla"><tbody>' + its.map(i => { const k = i.calendario || {}; return filaSimple(i, (i.estado === 'PROGRAMADA' ? '<span class="chip suave">Primer aviso</span>' : '<span class="chip amarillo">Segundo aviso</span>') + '<small>Paga ' + dCorta(i.fechaPago) + (i.estado === 'ESPERA_VISPERA' ? ' · primer aviso ' + esc(avisoPlano(k.a1)) : '') + '</small>',
+            puedeEnviar && i.proximoAviso ? '<button class="btn texto chico" data-descartar="' + esc(i.key) + '">' + (i.proximoAviso === 'VISPERA' ? 'No enviar el segundo aviso' : 'No enviar el primer aviso') + '</button>' : ''); }).join('') + '</tbody></table></div></details>';
+      });
+    }
   }
-  if (atend.length) {
-    h += '<details class="plegable"><summary>' + ico('ok') + '<h3>Ya atendidos</h3><span class="cuantos">' + pl(atend.length, 'aviso', 'avisos') + '</span><span class="mas">Ver ' + ico('abajo') + '</span></summary><div class="tabla-wrap"><table class="tabla"><tbody>' +
-      atend.map(i => { const k = i.calendario || {}; return filaSimple(i, ({ COMPLETA: 'Avisos enviados', VENCE_HOY: 'Vence hoy', VENCIDA: 'Ya venció' })[i.estado] + '<small>Pago ' + dCorta(i.fechaPago) + ' · Primer aviso: ' + esc(avisoPlano(k.a1)) + ' · Segundo aviso: ' + esc(avisoPlano(k.a2)) + (i.nota ? ' · ' + esc(i.nota) : '') + '</small>'); }).join('') + '</tbody></table></div></details>';
+
+  if (tab === 'atendidos') {
+    if (!atend.length) h += vacio('Todavía no hay avisos atendidos', 'Aquí quedan las cuotas con sus avisos enviados, las que vencen hoy y las que ya vencieron.');
+    else {
+      const ORD = [['COMPLETA', 'Avisos enviados'], ['VENCE_HOY', 'Vencen hoy'], ['VENCIDA', 'Ya vencieron']];
+      ORD.forEach((o, n) => {
+        const its = atend.filter(i => i.estado === o[0]); if (!its.length) return;
+        const id = 'atend|' + o[0];
+        h += '<details class="av-grupo" data-g="' + id + '" ' + (abierto(id, n) ? 'open' : '') + '><summary><span class="av-chev">' + ico('abajo') + '</span><div class="av-tit"><h3>' + o[1] + '</h3></div><span class="av-n">' + pl(its.length, 'aviso', 'avisos') + '</span><span class="av-monto num">' + esc(montosTxt(its)) + '</span></summary><div class="tabla-wrap"><table class="tabla"><tbody>' +
+          its.map(i => { const k = i.calendario || {}; return filaSimple(i, 'Pago ' + dCorta(i.fechaPago) + '<small>Primer aviso: ' + esc(avisoPlano(k.a1)) + ' · Segundo aviso: ' + esc(avisoPlano(k.a2)) + (i.nota ? ' · ' + esc(i.nota) : '') + '</small>'); }).join('') + '</tbody></table></div></details>';
+      });
+    }
   }
-  if (descart.length) h += descartadosHTML(descart);
+
+  if (tab === 'descartados') h += descartadosHTML(descart);
+
   if (selec.length && puedeEnviar) {
     h += '<div class="barra-envio"><div class="resumen-envio">' + pl(selec.length, 'aviso seleccionado', 'avisos seleccionados') + '<small>' + esc(montosTxt(selec)) + '</small></div>' +
       '<button class="btn principal grande" data-enviar-sel>' + icoI('enviar') + 'Enviar ' + pl(selec.length, 'aviso', 'avisos') + '</button></div>';
@@ -1083,6 +1142,27 @@ function pintarAvisos() {
   raiz.innerHTML = h;
   enlazarAvisos(raiz, selec);
   contadores();
+}
+
+/* Agrupa en [clave, [items]] ordenado por clave */
+function agruparPor(items, fn) {
+  const m = new Map();
+  items.forEach(i => { const k = fn(i); if (!m.has(k)) m.set(k, []); m.get(k).push(i); });
+  return Array.from(m.entries()).sort((a, b) => a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0);
+}
+/* Los primeros dos días vienen abiertos; lo que la persona abra o cierre se respeta */
+function abierto(id, n) { return S.avAb && id in S.avAb ? S.avAb[id] : n < 2; }
+function tituloDia(fecha, hoy, verbo) {
+  const dif = Math.round((pk(fecha) - pk(hoy)) / 864e5);
+  const rel = dif === 0 ? 'hoy' : dif === 1 ? 'mañana' : dif > 1 ? 'en ' + dif + ' días' : 'hace ' + (-dif) + (dif === -1 ? ' día' : ' días');
+  return verbo + ' el ' + dLarga(fecha) + ' · ' + rel;
+}
+function notaAviso(i) {
+  const a = (i.calendario || {})[i.accion === 'VISPERA' ? 'a2' : 'a1'];
+  const partes = [];
+  if (a && a.estado === 'ATRASADO') partes.push('su día era el ' + dCorta(a.previsto));
+  if (i.fechaPago !== i.fechaNominal) partes.push('vence ' + dCorta(i.fechaNominal) + ', día inhábil');
+  return partes.join(' · ');
 }
 
 function enlazarAvisos(raiz, selec) {
@@ -1093,6 +1173,12 @@ function enlazarAvisos(raiz, selec) {
   $$('[data-sel]', raiz).forEach(ch => ch.addEventListener('change', () => { const k = ch.closest('tr').dataset.key; ch.checked ? S.excl.delete(k) : S.excl.add(k); pintarAvisos(); }));
   const t = $('[data-todos]', raiz);
   if (t) t.addEventListener('click', () => { const g = grupos().listos; if (t.dataset.todos === 'si') S.excl.clear(); else g.forEach(i => S.excl.add(i.key)); pintarAvisos(); });
+  $$('[data-avtab]', raiz).forEach(b => b.addEventListener('click', () => { S.avTab = b.dataset.avtab; pintarAvisos(); window.scrollTo({ top: 0 }); }));
+  $$('details.av-grupo', raiz).forEach(d => d.addEventListener('toggle', () => { S.avAb = S.avAb || {}; S.avAb[d.dataset.g] = d.open; }));
+  $$('[data-selgrupo]', raiz).forEach(ch => { ch.addEventListener('click', ev => ev.stopPropagation()); ch.addEventListener('change', () => { grupos().listos.filter(i => i.fechaPago === ch.dataset.selgrupo).forEach(i => ch.checked ? S.excl.delete(i.key) : S.excl.add(i.key)); pintarAvisos(); }); });
+  $$('.av-marca', raiz).forEach(l => l.addEventListener('click', ev => ev.stopPropagation()));
+  const ex = $('[data-expandir]', raiz);
+  if (ex) ex.addEventListener('click', () => { S.avAb = S.avAb || {}; const abrir = ex.dataset.expandir === 'si'; $$('details.av-grupo', raiz).forEach(d => { S.avAb[d.dataset.g] = abrir; }); pintarAvisos(); });
   $$('[data-ficha]', raiz).forEach(b => b.addEventListener('click', () => abrirCliente(b.dataset.ficha)));
   $$('[data-datos]', raiz).forEach(b => b.addEventListener('click', () => abrirCliente(b.dataset.datos, 'datos')));
   $$('[data-ver]', raiz).forEach(b => b.addEventListener('click', () => abrirCuota(b.dataset.ver)));
@@ -1169,9 +1255,8 @@ async function abrirHistorialDescartes() {
 
 function descartadosHTML(lista) {
   const puede = can('enviar');
-  return '<details class="plegable" id="sec-descartados"><summary>' + ico('info') + '<h3>Descartados</h3><span class="cuantos">' + pl(lista.length, 'aviso', 'avisos') + '</span><span class="mas">Ver ' + ico('abajo') + '</span></summary>' +
-    '<p class="grupo-nota" style="padding:4px 20px 0">No salen ni cuentan como pendientes. Restáuralos si cambió algo.</p><div class="tabla-wrap"><table class="tabla"><tbody>' +
-    lista.map(i => { const d = i.descarte || {}; return '<tr class="clic" data-key="' + esc(i.key) + '"><td>' + quienHTML(i) + '</td><td class="motivo"><small style="color:var(--g500)">' + (i.accionDescartada === 'VISPERA' ? 'Segundo aviso' : 'Primer aviso') + ' descartado</small><br><b>' + esc(MOTIVO_DESC_TXT[d.motivo] || d.motivoTexto || 'Descartado') + '</b>' + (d.detalle ? '<br>' + esc(d.detalle) : '') + '<br><small style="color:var(--g500)">' + esc((d.usuario || '').split('@')[0]) + ' · ' + esc(d.fecha || '') + '</small></td><td class="der monto num">' + dinero(i.total, i.moneda) + '</td><td class="der">' + (puede && d.id ? '<button class="btn chico" data-restaurar="' + esc(d.id) + '">Restaurar</button>' : '') + '</td></tr>'; }).join('') + '</tbody></table></div></details>';
+  return '<div id="sec-descartados"><p class="grupo-nota" style="margin:14px 2px 8px">No salen ni cuentan como pendientes. Restáuralos si cambió algo.</p><div class="tabla-wrap"><table class="tabla"><tbody>' +
+    lista.map(i => { const d = i.descarte || {}; return '<tr class="clic" data-key="' + esc(i.key) + '"><td>' + quienHTML(i) + '</td><td class="motivo"><small style="color:var(--g500)">' + (i.accionDescartada === 'VISPERA' ? 'Segundo aviso' : 'Primer aviso') + ' descartado</small><br><b>' + esc(MOTIVO_DESC_TXT[d.motivo] || d.motivoTexto || 'Descartado') + '</b>' + (d.detalle ? '<br>' + esc(d.detalle) : '') + '<br><small style="color:var(--g500)">' + esc((d.usuario || '').split('@')[0]) + ' · ' + esc(d.fecha || '') + '</small></td><td class="der monto num">' + dinero(i.total, i.moneda) + '</td><td class="der">' + (puede && d.id ? '<button class="btn chico" data-restaurar="' + esc(d.id) + '">Restaurar</button>' : '') + '</td></tr>'; }).join('') + '</tbody></table></div></div>';
 }
 
 function enlazarDescartes(raiz) {

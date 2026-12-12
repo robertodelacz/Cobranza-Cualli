@@ -28,7 +28,10 @@ const log = []; const check = (n, ok, x) => { log.push((ok ? 'ok   - ' : 'FALLA 
   m.run("var __lc = leerContactos_; leerContactos_ = function () { const mp = __lc(); mp.set('" + lis.linea + "', { correo: '', stp: '646180153110001997', duplicado: false }); return mp; }");
 
   await page.evaluate(() => cargarCola(true)); await page.waitForTimeout(500);
-  await page.click('[data-nav="avisos"]'); await page.waitForSelector('#v-avisos .grupo'); await page.waitForTimeout(500);
+  await page.click('[data-nav="avisos"]'); await page.waitForSelector('#v-avisos .av-tabs'); await page.waitForTimeout(500);
+  check('hay pestañas de clasificación', (await page.$$('#v-avisos .av-tab')).length >= 4);
+  check('Listos para enviar viene agrupado por día de pago', (await page.$$('#v-avisos details.av-grupo')).length >= 1 && /Paga el/.test(await page.textContent('#v-avisos details.av-grupo h3')));
+  await page.click('[data-avtab="atencion"]'); await page.waitForTimeout(300);
   const c1 = cola(), bl = c1.items.filter(i => i.estado === 'BLOQUEADA'), rv = c1.items.filter(i => i.estado === 'REVISAR');
   check('hay uno bloqueado y varios por revisar', bl.length === 1 && rv.length >= 2, bl.length + ' / ' + rv.length);
   const nBtn = (await page.$$('#v-avisos [data-descartar]')).length;
@@ -52,10 +55,10 @@ const log = []; const check = (n, ok, x) => { log.push((ok ? 'ok   - ' : 'FALLA 
   check('se guardó con motivo, detalle y quién', ds.length === 1 && ds[0].motivo === 'OTRO' && /no le escribamos/.test(ds[0].detalle) && ds[0].usuario, JSON.stringify(ds[0] || {}));
   check('el modal se cerró', (await page.$$('.modal')).length === 0);
   check('ya no aparece en "Revisa antes de enviar"', (await page.$$('#v-avisos [data-descartar="' + rv[0].key + '"]')).length === 0);
-  check('aparece en Descartados con su motivo y quién', /Descartados/.test(await page.textContent('#sec-descartados summary')) && /no le escribamos/.test(await page.evaluate(() => document.getElementById('sec-descartados').textContent)));
+  check('aparece en Descartados con su motivo y quién', (await page.click('[data-avtab="descartados"]'), await page.waitForSelector('#sec-descartados'), true) && /no le escribamos/.test(await page.evaluate(() => document.getElementById('sec-descartados').textContent)));
   check('el contador del menú bajó solo si era de los por enviar', (await page.textContent('#cuenta-avisos')) === String(cola().stats.porEnviar));
-  await page.click('#sec-descartados summary'); await page.waitForTimeout(300);
   await shot('ds4_descartados', true);
+  await page.click('[data-avtab="atencion"]'); await page.waitForTimeout(300);
 
   // grupo completo con un motivo de lista
   await page.click('#v-avisos [data-descartar-grupo="revisar"]'); await page.waitForSelector('.motivos-desc');
@@ -76,7 +79,7 @@ const log = []; const check = (n, ok, x) => { log.push((ok ? 'ok   - ' : 'FALLA 
   await shot('ds5_inicio');
 
   // restaurar
-  await page.click('[data-nav="avisos"]'); await page.waitForSelector('#sec-descartados'); await page.click('#sec-descartados summary'); await page.waitForTimeout(300);
+  await page.click('[data-nav="avisos"]'); await page.waitForSelector('.av-tabs'); await page.click('[data-avtab="descartados"]'); await page.waitForSelector('#sec-descartados'); await page.waitForTimeout(300);
   const nRes = (await page.$$('#sec-descartados [data-restaurar]')).length;
   check('cada descartado tiene Restaurar', nRes === cola().stats.descartadas && nRes >= 3, String(nRes));
   await page.click('#sec-descartados [data-restaurar]'); await page.waitForTimeout(1200);
@@ -107,9 +110,9 @@ const log = []; const check = (n, ok, x) => { log.push((ok ? 'ok   - ' : 'FALLA 
   const esp = cola().items.find(i => i.estado === 'LISTA' && i.accion === 'PREVENTIVO' && i.fechaPago >= '2026-08-31');
   m.run("var __lb = leerBitacoraMapa_; leerBitacoraMapa_ = function () { const mp = __lb(); mp.set('" + esp.key + "', { previo: { fechaKey: '2026-08-19', total: " + esp.total + " }, vispera: null, ultimo: null, reenvios: 0 }); return mp; }");
   await page.evaluate(() => cargarCola(true)); await page.waitForTimeout(500);
-  await page.click('[data-nav="hoy"]'); await page.click('[data-nav="avisos"]'); await page.waitForSelector('#v-avisos .plegable'); await page.waitForTimeout(400);
-  const det = await page.evaluateHandle(() => [...document.querySelectorAll('#v-avisos details.plegable')].find(d => /Más adelante/.test(d.textContent)) || null).then(h => h.asElement());
-  check('"Más adelante" lista los que esperan su segundo aviso', !!det && cola().items.some(i => i.estado === 'ESPERA_VISPERA'));
+  await page.click('[data-nav="hoy"]'); await page.click('[data-nav="avisos"]'); await page.waitForSelector('#v-avisos .av-tabs'); await page.click('[data-avtab="luego"]'); await page.waitForTimeout(400);
+  const det = await page.$('#v-avisos details.av-grupo');
+  check('"Más adelante" lista los que esperan su segundo aviso, por día de salida', !!det && /Sale el/.test(await det.textContent()) && cola().items.some(i => i.estado === 'ESPERA_VISPERA'));
   await det.evaluate(e => e.open = true); await page.waitForTimeout(200);
   const bt = await page.$('#v-avisos [data-descartar="' + esp.key + '"]');
   check('tiene el botón "No enviar el segundo aviso"', !!bt && /No enviar el segundo aviso/.test(await bt.textContent()));
@@ -119,6 +122,7 @@ const log = []; const check = (n, ok, x) => { log.push((ok ? 'ok   - ' : 'FALLA 
   await page.click('.motivos-desc input[value=PAGADO]'); await page.fill('#ds-det', 'Pagó el lunes por SPEI'); await page.click('[data-ds-ok]'); await page.waitForTimeout(1200);
   const dx = cola().items.find(i => i.key === esp.key);
   check('queda descartado el segundo aviso con su motivo', dx.estado === 'DESCARTADA' && dx.accionDescartada === 'VISPERA' && dx.descarte.motivo === 'PAGADO');
+  await page.click('[data-avtab="descartados"]'); await page.waitForSelector('#sec-descartados');
   check('aparece en Descartados como segundo aviso', /Segundo aviso descartado/.test(await page.evaluate(() => document.getElementById('sec-descartados').textContent)));
 
   check('sin errores de JavaScript', errs.length === 0, errs.join(' | '));
