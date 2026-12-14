@@ -282,4 +282,27 @@ t('solo Administración puede leer la configuración', () => {
   assert.strictEqual(m.plain(m.run('getConfigUI()')).ok, true);
 });
 
+// ── 13. Encabezado del correo (curvas) ──
+t('el correo trae el encabezado de curvas: imagen adjunta (cid), sin la palabra COMUNICADO ni la etiqueta vieja', () => {
+  const m = nuevo(); const c = m.plain(m.run('calcularCola_()')); const it = c.items.find(i => i.accion);
+  const r = m.plain(m.run('construirCorreo_(calcularCola_().items.find(i => i.accion), {})'));
+  assert.ok(r.html.includes('src="cid:ondas"'), 'falta la imagen de curvas');
+  assert.ok(!/COMUNICADO/i.test(r.html) && !/box-shadow:0px 3px 0px/.test(r.html));
+  assert.ok(/Aviso de pago<\/div>/.test(r.html));
+  assert.ok(r.htmlVista.includes('data:image/png;base64,') && !r.htmlVista.includes('cid:ondas'), 'la vista previa debe llevar la imagen incrustada');
+});
+t('el segundo aviso se titula "Recordatorio de pago"', () => {
+  const m = nuevo();
+  const h = m.run('construirCorreo_(Object.assign({}, calcularCola_().items.find(i => i.accion), { accion: "VISPERA" }), {}).html');
+  assert.ok(/Recordatorio de pago<\/div>/.test(h));
+});
+t('al enviar, la imagen de las curvas viaja como adjunto en línea', () => {
+  const m = nuevo(); setCfg(m, 'MODO_PRUEBA', true);
+  const k = m.plain(m.run('calcularCola_()')).items.filter(i => i.estado === 'LISTA')[0].key;
+  const n0 = m.mails.length; m.run('ejecutarEnvios_(' + JSON.stringify([k]) + ", { origen: 'MANUAL' })");
+  const mail = m.mails[m.mails.length - 1]; assert.strictEqual(m.mails.length, n0 + 1);
+  assert.ok(mail.adv.inlineImages && mail.adv.inlineImages.ondas, 'sin inlineImages');
+  assert.ok(mail.adv.htmlBody.includes('cid:ondas'));
+});
+
 console.log('\n' + ok + ' pruebas OK');

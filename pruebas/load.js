@@ -20,7 +20,8 @@ const Utilities = {
     return wallToInstant(+m[1], +m[2], +m[3], +(m[4] || 0), +(m[5] || 0), +(m[6] || 0), tz);
   },
   sleep() {}, base64Encode: s => Buffer.from(s).toString('base64'),
-  newBlob: s => ({ getBytes: () => Buffer.from(s) }),
+  newBlob: (s, tipo, nombre) => ({ getBytes: () => Buffer.from(s), tipo: tipo, nombre: nombre, getContentType: () => tipo, getName: () => nombre }),
+  base64Decode: s => Array.from(Buffer.from(s, 'base64')),
   getUuid: () => require('crypto').randomUUID()
 };
 function makeContext(extra) {

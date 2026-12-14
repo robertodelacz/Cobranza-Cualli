@@ -12,6 +12,21 @@ const BENEFICIARIO_FIJO = 'Financiera Cualli SAPI de CV SOFOM ENR';
 const LOGO_URL = 'https://cualli.mx/wp-content/uploads/2022/07/cualli-bl@3x.png';
 const EMAIL_WIDTH = 720;
 
+// Franja de curvas del encabezado (PNG de 1440×144, ~3 KB). Viaja adjunta al correo (cid:ondas), no se aloja en ningún sitio.
+const ONDAS_PNG_B64 = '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';
+const ONDAS_CID = 'ondas';
+
+/** Imágenes que acompañan al correo (para MailApp inlineImages). */
+function imagenesCorreo_() {
+  const m = {};
+  m[ONDAS_CID] = Utilities.newBlob(Utilities.base64Decode(ONDAS_PNG_B64), 'image/png', 'ondas.png');
+  return m;
+}
+/** Para la vista previa en pantalla: el mismo HTML con la imagen incrustada. */
+function htmlParaVista_(html) {
+  return String(html).split('cid:' + ONDAS_CID).join('data:image/png;base64,' + ONDAS_PNG_B64);
+}
+
 const COLOR = {
   YELLOW: '#FDB913', GRAY_INST: '#515151', GRAY_DARK: '#2E2E2E', GRAY_500: '#6B6B6B',
   GRAY_300: '#C8C8C8', GRAY_200: '#E5E5E5', GRAY_100: '#F2F2F2', GRAY_50: '#FAFAFA', WHITE: '#FFFFFF'
@@ -34,9 +49,12 @@ function construirCorreo_(item, opts) {
   const prefijo = esVispera ? 'Recordatorio de pago' : 'Aviso de Pago';
   const asunto = 'Cualli / ' + prefijo + ' / 🗓️ Vencimiento ' + fechaCorta + ' / Línea ' + item.linea;
   const actualizado = opts.montoAnterior !== undefined && opts.montoAnterior !== null && Math.abs(opts.montoAnterior - item.total) > 0.01;
+  const html = construirHTML_(item, fechaLarga, moneda, esVispera, actualizado ? opts.montoAnterior : null);
   return {
     asunto: asunto,
-    html: construirHTML_(item, fechaLarga, moneda, esVispera, actualizado ? opts.montoAnterior : null),
+    html: html,
+    htmlVista: htmlParaVista_(html),
+    imagenes: imagenesCorreo_(),
     plain: construirTextoPlano_(item, fechaLarga, moneda, esVispera, actualizado ? opts.montoAnterior : null)
   };
 }
@@ -71,13 +89,13 @@ function construirHTML_(item, fechaLarga, moneda, esVispera, montoAnterior) {
 '<body style="margin:0; padding:0; background-color:' + COLOR.GRAY_50 + '; font-family: Arial, Helvetica, sans-serif; color:' + COLOR.GRAY_INST + ';">\n' +
 '<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="background-color:' + COLOR.GRAY_50 + '; padding:32px 0;"><tr><td align="center">\n' +
 '<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="' + EMAIL_WIDTH + '" style="max-width:' + EMAIL_WIDTH + 'px; width:100%; background-color:' + COLOR.WHITE + '; border:1px solid ' + COLOR.GRAY_200 + '; border-radius:8px; border-collapse: separate; border-spacing: 0; overflow:hidden;">\n' +
-// Encabezado
-'<tr><td style="padding:28px 36px 20px 36px; background-color:#515151; background: linear-gradient(135deg, #515151 0%, #FFFFFF 100%); border-bottom:1px solid ' + COLOR.GRAY_200 + ';">\n' +
+// Encabezado: logo + título sobre fondo blanco y franja de curvas (imagen adjunta) en la base
+'<tr><td style="padding:26px 36px 0 36px; background-color:#FFFFFF;">\n' +
 '<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%"><tr>\n' +
-'<td valign="middle" width="180"><table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td valign="middle" style="background-color:#FFFFFF; border-radius:8px; padding:10px 14px; border:1px solid #E5E5E5;"><img src="' + LOGO_URL + '" alt="Cualli" width="120" style="display:block; width:120px; max-width:120px; height:auto; border:0;"></td></tr></table></td>\n' +
-'<td align="right" valign="middle"><div style="display:inline-block; background-color:' + COLOR.YELLOW + '; color:' + COLOR.GRAY_INST + '; padding:5px 12px; border-radius:6px; font-family: Arial, sans-serif; font-size:11px; font-weight:bold; letter-spacing:0.08em; text-transform:uppercase; box-shadow:0px 3px 0px #DDA00C;">' + (esVispera ? 'RECORDATORIO DE PAGO' : 'AVISO DE PAGO') + '</div></td>\n' +
+'<td valign="top" width="140"><img src="' + LOGO_URL + '" alt="Cualli Financiera" width="112" style="display:block; width:112px; max-width:112px; height:auto; border:0;"></td>\n' +
+'<td align="right" valign="top" style="padding-top:10px;"><div style="font-family: Arial, Helvetica, sans-serif; font-size:26px; line-height:1.15; font-weight:bold; color:' + COLOR.GRAY_DARK + '; letter-spacing:0.01em;">' + (esVispera ? 'Recordatorio de pago' : 'Aviso de pago') + '</div></td>\n' +
 '</tr></table></td></tr>\n' +
-'<tr><td style="background: linear-gradient(90deg, #FDB913 0%, #FFD66B 50%, #FDB913 100%); height:4px; line-height:0; font-size:0;">&nbsp;</td></tr>\n' +
+'<tr><td style="background-color:#FFFFFF; line-height:0; font-size:0; padding:0;"><img src="cid:' + ONDAS_CID + '" alt="" width="718" style="display:block; width:100%; max-width:718px; height:auto; border:0;"></td></tr>\n' +
 // Saludo
 '<tr><td style="padding:22px 36px 0 36px;">\n' +
 '<p style="font-family: Arial, sans-serif; margin:0 0 14px 0; font-size:14px; color:' + COLOR.GRAY_INST + '; line-height:1.55;">Estimado Cliente: <strong style="color:' + COLOR.GRAY_DARK + ';">' + nombre + '</strong></p>\n' +

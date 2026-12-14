@@ -48,7 +48,7 @@ function previsualizar_(key) {
   const reg = leerBitacoraMapa_().get(key);
   const mail = construirCorreo_(item, { montoAnterior: reg && reg.ultimo ? reg.ultimo.total : null, esReenvio: false });
   const d = destinoReal_(item);
-  return { ok: true, asunto: mail.asunto, html: mail.html, para: item.destinatarios, cc: cfgStr_('CC_FIJO', ''),
+  return { ok: true, asunto: mail.asunto, html: mail.htmlVista, para: item.destinatarios, cc: cfgStr_('CC_FIJO', ''),
            desde: usuarioActual_().email, responderA: replyTo_(), sinRespuesta: sinRespuesta_(), pruebaDestino: d.prueba ? d.to[0] : '',
            item: item };
 }
@@ -117,7 +117,7 @@ function ejecutarEnvios_(keys, opts) {
       const tipo = esReenvio ? 'REENVIO' : item.accion;
       try {
         const asunto = (destino.prueba ? '[PRUEBA] ' : '') + mail.asunto;
-        const advanced = { htmlBody: mail.html, name: cfgStr_('REMITENTE_NOMBRE', 'Cobranza Cualli') };
+        const advanced = { htmlBody: mail.html, inlineImages: mail.imagenes, name: cfgStr_('REMITENTE_NOMBRE', 'Cobranza Cualli') };
         if (sinRespuesta_()) advanced.noReply = true; else advanced.replyTo = replyTo_();
         if (destino.cc) advanced.cc = destino.cc;
         if (destino.bcc) advanced.bcc = destino.bcc;
