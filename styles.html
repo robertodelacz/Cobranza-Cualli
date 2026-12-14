@@ -1164,6 +1164,7 @@ body {
 #v-historial .titulo-pag h2::before { --ic: url("data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22%20viewBox=%220%200%2024%2024%22%20fill=%22none%22%20stroke=%22%231F1F1F%22%20stroke-width=%221.9%22%20stroke-linecap=%22round%22%20stroke-linejoin=%22round%22%3E%3Ccircle%20cx=%2212%22%20cy=%2212%22%20r=%229%22/%3E%3Cpath%20d=%22M12%207v5l3%202%22/%3E%3C/svg%3E"); }
 #v-ajustes .titulo-pag h2::before { --ic: url("data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22%20viewBox=%220%200%2024%2024%22%20fill=%22none%22%20stroke=%22%231F1F1F%22%20stroke-width=%221.9%22%20stroke-linecap=%22round%22%20stroke-linejoin=%22round%22%3E%3Cpath%20d=%22M4%207h10M18%207h2M4%2017h2M10%2017h10%22/%3E%3Ccircle%20cx=%2216%22%20cy=%227%22%20r=%222%22/%3E%3Ccircle%20cx=%228%22%20cy=%2217%22%20r=%222%22/%3E%3C/svg%3E"); }
 #v-datos .titulo-pag h2::before { --ic: url("data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22%20viewBox=%220%200%2024%2024%22%20fill=%22none%22%20stroke=%22%231F1F1F%22%20stroke-width=%221.9%22%20stroke-linecap=%22round%22%20stroke-linejoin=%22round%22%3E%3Crect%20x=%223%22%20y=%225%22%20width=%2218%22%20height=%2214%22%20rx=%222%22/%3E%3Ccircle%20cx=%229%22%20cy=%2211%22%20r=%222%22/%3E%3Cpath%20d=%22M6%2016c.6-1.6%201.8-2.4%203-2.4s2.4.8%203%202.4M14%2010h4M14%2014h3%22/%3E%3C/svg%3E"); }
+#v-accesos .titulo-pag h2::before { --ic: url("data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22%20viewBox=%220%200%2024%2024%22%20fill=%22none%22%20stroke=%22%231F1F1F%22%20stroke-width=%221.9%22%20stroke-linecap=%22round%22%20stroke-linejoin=%22round%22%3E%3Ccircle%20cx=%2212%22%20cy=%228%22%20r=%224%22/%3E%3Cpath%20d=%22M4%2020c1.4-3.6%204.3-5.4%208-5.4s6.6%201.8%208%205.4%22/%3E%3C/svg%3E"); }
 #v-config .titulo-pag h2::before { --ic: url("data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22%20viewBox=%220%200%2024%2024%22%20fill=%22none%22%20stroke=%22%231F1F1F%22%20stroke-width=%221.9%22%20stroke-linecap=%22round%22%20stroke-linejoin=%22round%22%3E%3Ccircle%20cx=%2212%22%20cy=%2212%22%20r=%223%22/%3E%3Cpath%20d=%22M12%203v2.5M12%2018.5V21M3%2012h2.5M18.5%2012H21M5.6%205.6l1.8%201.8M16.6%2016.6l1.8%201.8M18.4%205.6l-1.8%201.8M7.4%2016.6l-1.8%201.8%22/%3E%3C/svg%3E"); }
 #v-estilo .titulo-pag h2::before { --ic: url("data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22%20viewBox=%220%200%2024%2024%22%20fill=%22none%22%20stroke=%22%231F1F1F%22%20stroke-width=%221.9%22%20stroke-linecap=%22round%22%20stroke-linejoin=%22round%22%3E%3Cpath%20d=%22M12%203a9%209%200%201%200%200%2018c1.2%200%202-.8%202-1.8%200-.5-.2-.9-.5-1.2-.3-.4-.5-.8-.5-1.3%200-1%20.8-1.7%201.8-1.7H17a4%204%200%200%200%204-4c0-4.4-4-8-9-8z%22/%3E%3Ccircle%20cx=%227.5%22%20cy=%2211%22%20r=%221%22%20fill=%22%231F1F1F%22/%3E%3Ccircle%20cx=%2210.5%22%20cy=%227.5%22%20r=%221%22%20fill=%22%231F1F1F%22/%3E%3Ccircle%20cx=%2215%22%20cy=%227.5%22%20r=%221%22%20fill=%22%231F1F1F%22/%3E%3C/svg%3E"); }
 
@@ -1266,7 +1267,7 @@ body {
 #sec-descartados summary h3 { color: var(--g600); }
 .tagr1 { display: inline-block; padding: 1px 7px; border-radius: 999px; background: var(--amarillo); color: var(--g900); font: 600 11px var(--f-texto); }
 
-/* ── Enviar avisos: pestañas y grupos por día ── */
+/* ── Centro de avisos: pestañas y grupos por día ── */
 .av-tabs { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; margin: 8px 0 18px; }
 .av-tab { display: flex; align-items: center; gap: 12px; padding: 12px 14px; text-align: left; background: #fff; border: 1.5px solid var(--g200); border-radius: 14px; cursor: pointer; transition: border-color var(--t-rapido), box-shadow var(--t-rapido), background var(--t-rapido), transform var(--t-rapido); }
 .av-tab:hover { border-color: var(--g400); transform: translateY(-1px); }
@@ -1298,4 +1299,18 @@ body {
 @media (max-width: 760px) { .av-grupo summary { flex-wrap: wrap; padding: 12px 14px; } .av-monto { min-width: 0; margin-left: auto; } .av-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); } .av-tab small { white-space: normal; } }
 @media (max-width: 760px) { .av-tit { flex: 1 1 150px; } .av-grupo summary { gap: 8px 10px; } .av-n { margin-left: 34px; } .av-tit h3 { font-size: 15px; } }
 @media (max-width: 760px) { .av-grupo .tabla td:last-child { display: none; } .av-grupo .tabla .quien b { white-space: normal; } .av-grupo .tabla td { padding-left: 10px; padding-right: 10px; } .av-grupo .tabla .monto { white-space: nowrap; } }
+/* ── Accesos ── */
+.acc-roles { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin-top: 4px; }
+.acc-rol { border: 1px solid var(--g200); border-radius: 12px; padding: 12px 14px; background: var(--blanco); }
+.acc-rol b { display: block; font-family: 'Poppins', sans-serif; font-size: 15px; color: var(--g900); }
+.acc-rol span { display: block; margin-top: 4px; font-size: 13px; color: var(--g600); line-height: 1.45; }
+.acc-fila td { vertical-align: middle; }
+.acc-fila.inactivo .quien b, .acc-fila.inactivo .quien small { color: var(--g400); text-decoration: line-through; }
+.acc-fila select { max-width: 190px; padding: 9px 12px; border: 1px solid var(--g300); border-radius: 10px; background: var(--blanco); font: inherit; font-size: 14px; color: var(--g800); }
+.acc-fila select:disabled { background: var(--g100); color: var(--g500); }
+.acc-etq { display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; background: var(--g100); color: var(--g700); }
+.acc-etq.dueno { background: #FFF3CF; color: #7A5600; }
+.acc-etq.baja { background: #FBE9E7; color: #8C2A1C; }
+.acc-nuevo { display: grid; grid-template-columns: 1.3fr 1fr 1fr auto; gap: 12px; align-items: end; }
+@media (max-width: 860px) { .acc-nuevo { grid-template-columns: 1fr; } .acc-fila td:nth-child(3) { display: none; } }
 </style>

@@ -68,7 +68,7 @@ Grafito + luz amarilla. Lo oscuro enmarca (menú, portada de Inicio, bienvenida)
 5. **Ayuda**: agrega sus términos al glosario y a `AYUDA_CFG` si tiene configuración.
 
 ## Descartar envío
-Un aviso que no se va a mandar (ya pagó, hay convenio, se avisa por otro medio…) se descarta con motivo desde **Enviar avisos** (Revisa antes de enviar, No se pueden enviar, Más adelante), Inicio o la ficha de la cuota. Se guarda en la hoja `Descartes` (quién, cuándo, motivo, detalle; estado ACTIVO/RESTAURADO). El motor (`calcularCola_`) deja esa cuota+aviso como `DESCARTADA`: sin acción, fuera de "por enviar", del envío automático y de las alertas. También se puede descartar por adelantado el siguiente aviso (`proximoAviso`). Restaurar lo regresa a la cola. Los chips y textos del estado están en `CHIP_ESTADO` / `ESTADO_TXT`.
+Un aviso que no se va a mandar (ya pagó, hay convenio, se avisa por otro medio…) se descarta con motivo desde el **Centro de avisos** (Revisa antes de enviar, No se pueden enviar, Más adelante), Inicio o la ficha de la cuota. Se guarda en la hoja `Descartes` (quién, cuándo, motivo, detalle; estado ACTIVO/RESTAURADO). El motor (`calcularCola_`) deja esa cuota+aviso como `DESCARTADA`: sin acción, fuera de "por enviar", del envío automático y de las alertas. También se puede descartar por adelantado el siguiente aviso (`proximoAviso`). Restaurar lo regresa a la cola. Los chips y textos del estado están en `CHIP_ESTADO` / `ESTADO_TXT`.
 
 ## Pruebas
 
@@ -77,5 +77,13 @@ Un aviso que no se va a mandar (ya pagó, hay convenio, se avisa por otro medio�
 
 ## Sin acceso y fuera de horario
 
-- **Cuenta sin acceso** (no está en la hoja Usuarios, o la hoja está vacía y no es el dueño): la plataforma abre solo en Inicio con un aviso claro ("Esta cuenta aún no tiene acceso"), sin menú de secciones y sin pedir datos al servidor. El servidor además rechaza cualquier lectura de esa cuenta.
-- **Fuera del horario de contacto** (antes de 7:00 o desde 22:00): Enviar avisos muestra un aviso amarillo con el horario y, al pulsar Enviar, una ventana que explica por qué no sale nada ahora y que los pendientes siguen en la lista. No se esconden ni se bloquean los botones de revisión o descarte.
+- **Cuenta sin acceso** (no está dada de alta en Accesos y no es el dueño de la plataforma): la plataforma abre solo en Inicio con un aviso claro ("Esta cuenta aún no tiene acceso"), sin menú de secciones y sin pedir datos al servidor. El servidor además rechaza cualquier lectura de esa cuenta.
+- **Fuera del horario de contacto** (antes de 7:00 o desde 22:00): el Centro de avisos muestra un aviso amarillo con el horario y, al pulsar Enviar, una ventana que explica por qué no sale nada ahora y que los pendientes siguen en la lista. No se esconden ni se bloquean los botones de revisión o descarte.
+
+## Accesos
+
+Sección propia (solo Administración) en el grupo Ajustes. Tabla de personas con su rol (selector), estado y "Quitar acceso" con confirmación; el dueño aparece fijo como "Acceso permanente" y nadie puede quitarse ni bajarse a sí mismo. Debajo, el formulario "Dar acceso a alguien" (correo, nombre opcional, rol) con el error junto al campo, y una explicación breve de qué puede hacer cada rol. No hay que tocar ninguna hoja.
+
+## Nombres de las secciones
+
+**Centro de avisos** concentra todos los avisos (listos, atención, más adelante, atendidos y descartados); **Historial de envíos** es solo el registro de lo que ya salió. Cuando faltan reportes, cada aviso dice exactamente qué falta y de qué fecha es lo cargado.

@@ -198,32 +198,52 @@ const PERMISOS = {
   aprobar:  ['GERENTE', 'ADMIN'],
   catalogo: ['COORDINADORA', 'GERENTE', 'ADMIN'],
   tasas:    ['GERENTE', 'ADMIN'],
-  config:   ['ADMIN']
+  config:   ['ADMIN'],
+  accesos:  ['ADMIN']
+};
+
+/** Roles que se pueden asignar desde la pantalla Accesos de la plataforma. */
+const ROLES_INFO = {
+  ADMIN:        { nombre: 'Administración', desc: 'Todo: configuración, accesos, tasas, aprobaciones y envíos.' },
+  GERENTE:      { nombre: 'Gerencia', desc: 'Carga reportes, envía, ajusta saldos y aprueba ajustes grandes; edita tasas y catálogos.' },
+  COORDINADORA: { nombre: 'Coordinación', desc: 'Carga reportes, envía, descarta y ajusta saldos; edita correos de clientes. No cambia tasas, configuración ni accesos.' },
+  AUDITORIA:    { nombre: 'Consulta', desc: 'Solo ve la información: no envía, no carga ni cambia nada.' }
 };
 
 var _usuario = null;
+
+/** Todas las personas dadas de alta desde la pantalla Accesos (guardadas en la hoja Usuarios, que la plataforma administra). */
+function leerUsuarios_() {
+  const sh = spreadsheet_().getSheetByName(SHEETS.USUARIOS);
+  if (!sh || sh.getLastRow() < 2) return [];
+  return sh.getRange(2, 1, sh.getLastRow() - 1, 6).getValues().map((r, i) => ({
+    fila: i + 2, email: String(r[0] || '').trim().toLowerCase(), nombre: String(r[1] || '').trim(),
+    rol: String(r[2] || 'AUDITORIA').trim().toUpperCase(), activo: String(r[3] === '' ? 'SI' : r[3]).trim().toUpperCase() !== 'NO'
+  })).filter(u => u.email);
+}
+
+function duenoPlataforma_() {
+  try { return String(Session.getEffectiveUser().getEmail() || '').toLowerCase(); } catch (e) { logErr_('dueño de la plataforma', e); return ''; }
+}
+
+/**
+ * Quién es quien abre la plataforma y qué rol tiene. Los accesos se dan desde la pantalla Accesos.
+ * La cuenta que implementó la plataforma (el dueño) siempre es Administración, para que nadie pueda
+ * quedarse sin acceso; cualquier otra cuenta necesita estar dada de alta y activa.
+ */
 function usuarioActual_() {
   if (_usuario) return _usuario;
-  let email = '', dueno = '';
+  let email = '';
   try { email = String(Session.getActiveUser().getEmail() || '').toLowerCase(); } catch (e) { logErr_('usuarioActual_/activo', e); }
-  try { dueno = String(Session.getEffectiveUser().getEmail() || '').toLowerCase(); } catch (e) { logErr_('usuarioActual_/dueño', e); }
-  // Sin hoja Usuarios con filas activas solo entra quien despliega la aplicación (el dueño);
-  // antes todos los del dominio eran ADMIN. Para dar acceso a más personas, se capturan en la hoja Usuarios.
-  let rol = (email && email === dueno) ? 'ADMIN' : 'SIN_ACCESO';
-  let abierto = true;
+  const dueno = duenoPlataforma_();
+  let rol = 'SIN_ACCESO';
   try {
-    const sh = spreadsheet_().getSheetByName(SHEETS.USUARIOS);
-    if (sh && sh.getLastRow() >= 2) {
-      const rows = sh.getRange(2, 1, sh.getLastRow() - 1, 4).getValues()
-        .filter(r => String(r[0] || '').trim() && String(r[3] === '' ? 'SI' : r[3]).toUpperCase() !== 'NO');
-      if (rows.length) {
-        abierto = false;
-        const mine = rows.find(r => String(r[0]).trim().toLowerCase() === email);
-        rol = mine ? String(mine[2] || 'AUDITORIA').trim().toUpperCase() : 'SIN_ACCESO';
-      }
-    }
-  } catch (e) { logErr_('usuarioActual_/hoja Usuarios', e); }
-  _usuario = { email: email || 'desconocido', rol: rol, abierto: abierto, soloDueno: abierto };
+    const mine = leerUsuarios_().find(u => u.activo && u.email === email);
+    if (mine) rol = ROLES_INFO[mine.rol] ? mine.rol : 'AUDITORIA';
+  } catch (e) { logErr_('usuarioActual_/accesos', e); }
+  const esDueno = !!(email && email === dueno);
+  if (esDueno) rol = 'ADMIN';
+  _usuario = { email: email || 'desconocido', rol: rol, esDueno: esDueno };
   return _usuario;
 }
 

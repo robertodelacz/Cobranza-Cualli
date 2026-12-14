@@ -201,6 +201,65 @@ t('el correo interno de avisos no interpreta HTML que venga en el texto', () => 
   assert.ok(/<b>importante<\/b>/.test(c.adv.htmlBody)); assert.ok(/href="https:\/\/app\.mx\/x"/.test(c.adv.htmlBody));
 });
 
+// ── 11. Accesos administrados desde la plataforma ──
+t('el dueño ve la lista de accesos con él mismo como Administración permanente', () => {
+  const m = nuevo(); const r = J(m.run('getUsuarios()'));
+  assert.ok(r.ok, r.error); assert.strictEqual(r.usuarios.length, 1); assert.strictEqual(r.usuarios[0].esDueno, true); assert.strictEqual(r.usuarios[0].rol, 'ADMIN');
+  assert.deepStrictEqual(r.roles.map(x => x.codigo).sort(), ['ADMIN', 'AUDITORIA', 'COORDINADORA', 'GERENTE']);
+});
+t('dar acceso desde la plataforma crea la hoja, deja entrar a la persona y respeta su rol', () => {
+  const m = nuevo(); assert.ok(!m.sheets.Usuarios);
+  const r = J(m.run("guardarUsuario({email:' Karelia@Cualli.mx ', nombre:'Karelia', rol:'COORDINADORA', activo:true})")); assert.ok(r.ok, r.error);
+  const h = m.sheets.Usuarios.grid; assert.strictEqual(h[0][0], 'Correo'); assert.strictEqual(h[1][0], 'karelia@cualli.mx'); assert.strictEqual(h[1][2], 'COORDINADORA'); assert.strictEqual(h[1][3], 'SI');
+  comoUsuario(m, 'karelia@cualli.mx');
+  const u = J(m.run('usuarioActual_()')); assert.strictEqual(u.rol, 'COORDINADORA');
+  assert.strictEqual(J(m.run('getCola()')).ok, true);
+  assert.strictEqual(J(m.run('getUsuarios()')).ok, false, 'Coordinación no administra accesos');
+  assert.strictEqual(J(m.run("guardarUsuario({email:'x@cualli.mx', rol:'ADMIN'})")).ok, false);
+  const e = J(m.run('getEstadoInicial()')); assert.ok(e.permisos.indexOf('enviar') >= 0 && e.permisos.indexOf('accesos') < 0 && e.permisos.indexOf('config') < 0);
+});
+t('un rol de Consulta solo lee; Gerencia aprueba; Administración todo', () => {
+  const m = nuevo();
+  m.run("guardarUsuario({email:'a@cualli.mx', rol:'AUDITORIA'})"); m.run("guardarUsuario({email:'g@cualli.mx', rol:'GERENTE'})"); m.run("guardarUsuario({email:'ad@cualli.mx', rol:'ADMIN'})");
+  comoUsuario(m, 'a@cualli.mx'); assert.strictEqual(J(m.run('getCartera()')).ok, true); assert.strictEqual(J(m.run("enviarAvisos(['x'], {})")).ok, false);
+  comoUsuario(m, 'g@cualli.mx'); assert.ok(J(m.run('getEstadoInicial()')).permisos.indexOf('aprobar') >= 0);
+  comoUsuario(m, 'ad@cualli.mx'); assert.strictEqual(J(m.run('getUsuarios()')).ok, true);
+});
+t('quitar el acceso deja a la persona en SIN_ACCESO; darlo otra vez la restablece (sin duplicar filas)', () => {
+  const m = nuevo(); m.run("guardarUsuario({email:'k@cualli.mx', nombre:'K', rol:'GERENTE'})");
+  assert.ok(J(m.run("guardarUsuario({email:'k@cualli.mx', rol:'GERENTE', activo:false})")).ok);
+  comoUsuario(m, 'k@cualli.mx'); assert.strictEqual(J(m.run('usuarioActual_()')).rol, 'SIN_ACCESO'); assert.strictEqual(J(m.run('getCola()')).ok, false);
+  comoUsuario(m, 'robertodelacruz@cualli.mx');
+  assert.ok(J(m.run("guardarUsuario({email:'k@cualli.mx', rol:'GERENTE', activo:true})")).ok);
+  assert.strictEqual(m.sheets.Usuarios.grid.filter(r => r && r[0] === 'k@cualli.mx').length, 1);
+  assert.strictEqual(m.sheets.Usuarios.grid.find(r => r && r[0] === 'k@cualli.mx')[1], 'K', 'conserva el nombre');
+  comoUsuario(m, 'k@cualli.mx'); assert.strictEqual(J(m.run('usuarioActual_()')).rol, 'GERENTE');
+});
+t('cambiar el rol de alguien se aplica de inmediato', () => {
+  const m = nuevo(); m.run("guardarUsuario({email:'k@cualli.mx', rol:'AUDITORIA'})"); m.run("guardarUsuario({email:'k@cualli.mx', rol:'COORDINADORA'})");
+  comoUsuario(m, 'k@cualli.mx'); assert.strictEqual(J(m.run('usuarioActual_()')).rol, 'COORDINADORA');
+});
+t('el dueño nunca pierde el acceso, aunque la hoja diga otra cosa', () => {
+  const m = nuevo(); m.ss.insertSheet('Usuarios').grid.push(['Correo', 'Nombre', 'Rol', 'Activo'], ['robertodelacruz@cualli.mx', 'Roberto', 'AUDITORIA', 'NO']);
+  assert.strictEqual(J(m.run('usuarioActual_()')).rol, 'ADMIN');
+  const r = J(m.run("guardarUsuario({email:'robertodelacruz@cualli.mx', rol:'AUDITORIA', activo:true})")); assert.strictEqual(r.ok, false); assert.ok(/siempre es Administración/.test(r.error));
+});
+t('un administrador no puede quitarse ni bajarse a sí mismo', () => {
+  const m = nuevo(); m.run("guardarUsuario({email:'ad@cualli.mx', rol:'ADMIN'})"); comoUsuario(m, 'ad@cualli.mx');
+  assert.strictEqual(J(m.run("guardarUsuario({email:'ad@cualli.mx', rol:'ADMIN', activo:false})")).ok, false);
+  assert.strictEqual(J(m.run("guardarUsuario({email:'ad@cualli.mx', rol:'AUDITORIA'})")).ok, false);
+  assert.strictEqual(J(m.run('usuarioActual_()')).rol, 'ADMIN');
+});
+t('correo o rol inválidos se rechazan y no escriben nada', () => {
+  const m = nuevo();
+  ['sin-arroba', 'a@b', 'a@b.mx, c@d.mx', ''].forEach(c => assert.strictEqual(J(m.run('guardarUsuario({email:' + JSON.stringify(c) + ", rol:'GERENTE'})")).ok, false, c));
+  assert.strictEqual(J(m.run("guardarUsuario({email:'a@cualli.mx', rol:'SUPERMAN'})")).ok, false);
+  assert.ok(!m.sheets.Usuarios || m.sheets.Usuarios.grid.length <= 1);
+});
+t('un correo de otro dominio se acepta pero avisa', () => {
+  const m = nuevo(); const r = J(m.run("guardarUsuario({email:'ext@gmail.com', rol:'AUDITORIA'})")); assert.ok(r.ok && /otro dominio/.test(r.aviso));
+});
+
 // ── 10. Instalación ──
 t('los archivos de la plataforma incluyen Seguridad.gs en la verificación de instalación', () => {
   const m = nuevo(); assert.ok(/versión nueva/.test(m.run('verificarInstalacion()')));

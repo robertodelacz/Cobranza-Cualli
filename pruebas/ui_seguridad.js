@@ -28,7 +28,7 @@ async function abrir(browser, m, ancho) {
   const a = await abrir(browser, m1);
   await a.page.waitForSelector('#v-hoy .vacio', { timeout: 8000 }); await a.page.waitForTimeout(500);
   const txt = await a.page.textContent('#v-hoy');
-  check('sin acceso: se explica qué hacer', /no tiene acceso/.test(txt) && /otro@cualli\.mx/.test(txt) && /hoja Usuarios/.test(txt));
+  check('sin acceso: se explica qué hacer', /no tiene acceso/.test(txt) && /otro@cualli\.mx/.test(txt) && /sección Accesos/.test(txt));
   check('sin acceso: el menú de secciones no se muestra', await a.page.evaluate(() => document.getElementById('nav').classList.contains('oculto')));
   await a.page.evaluate(() => irA('cartera')); await a.page.waitForTimeout(400);
   check('sin acceso: no se puede navegar a otras secciones', /no tiene acceso/.test(await a.page.textContent('#v-hoy')) && !(await a.page.evaluate(() => !document.getElementById('v-hoy').classList.contains('oculto') ? false : true)));
@@ -65,6 +65,46 @@ async function abrir(browser, m, ancho) {
   check('Configuración trae "Cumplimiento y seguridad" con horario, aclaraciones y respaldo', /Cumplimiento y seguridad/.test(cfg) && /Hora desde la que se envían avisos/.test(cfg) && /aclaraciones o quejas/i.test(cfg) && /Respaldo semanal/.test(cfg));
   await c.page.screenshot({ path: OUT + '/seg4_config.png', fullPage: true });
   check('en horario: sin errores de JavaScript', c.errs.length === 0, c.errs.join(' | '));
+
+
+  // 4. Accesos desde la plataforma + nombre del Centro de avisos
+  const m4 = build({ hoy: '2026-08-26' });
+  const d = await abrir(browser, m4);
+  await d.page.waitForSelector('#v-hoy h1, #v-hoy .hero2', { timeout: 8000 }); await d.page.waitForTimeout(600);
+  check('el menú se llama Centro de avisos y Historial de envíos', /Centro de avisos/.test(await d.page.textContent('[data-nav="avisos"]')) && /Historial de envíos/.test(await d.page.textContent('[data-nav="historial"]')) && !/Enviar avisos/.test(await d.page.textContent('#nav')));
+  check('el dueño ve el menú Accesos', await d.page.evaluate(() => !document.getElementById('nav-accesos').classList.contains('oculto')));
+  await d.page.evaluate(() => cargarCola(true)); await d.page.waitForTimeout(400);
+  await d.page.click('[data-nav="avisos"]'); await d.page.waitForSelector('#v-avisos .av-tabs');
+  check('la pantalla se titula Centro de avisos', (await d.page.textContent('#v-avisos h2')) === 'Centro de avisos');
+  await d.page.click('[data-nav="accesos"]'); await d.page.waitForSelector('#v-accesos .tabla'); await d.page.waitForTimeout(300);
+  check('Accesos: aparece el dueño como acceso permanente', /Acceso permanente/.test(await d.page.textContent('#v-accesos')));
+  await d.page.fill('#acc-correo', 'sin-arroba'); await d.page.click('#acc-dar'); await d.page.waitForTimeout(300);
+  check('Accesos: un correo inválido muestra el error junto al campo', /correo válido/.test(await d.page.textContent('#acc-err')) && m4.sheets.Usuarios === undefined);
+  await d.page.fill('#acc-correo', 'karelia@cualli.mx'); await d.page.fill('#acc-nombre', 'Karelia Monroy'); await d.page.selectOption('#acc-rol', 'GERENTE');
+  await d.page.click('#acc-dar'); await d.page.waitForSelector('.acc-fila[data-email="karelia@cualli.mx"]'); await d.page.waitForTimeout(300);
+  check('Accesos: la persona aparece con su rol y quedó guardada', (await d.page.inputValue('.acc-fila[data-email="karelia@cualli.mx"] [data-acc-rol]')) === 'GERENTE' && m4.sheets.Usuarios.grid[1][2] === 'GERENTE');
+  await d.page.screenshot({ path: OUT + '/seg5_accesos.png', fullPage: true });
+  await d.page.selectOption('.acc-fila[data-email="karelia@cualli.mx"] [data-acc-rol]', 'AUDITORIA'); await d.page.waitForTimeout(600);
+  check('Accesos: cambiar el rol se guarda', m4.sheets.Usuarios.grid[1][2] === 'AUDITORIA');
+  await d.page.click('.acc-fila[data-email="karelia@cualli.mx"] [data-acc-quitar]'); await d.page.waitForSelector('.modal'); await d.page.click('.modal [data-ok]'); await d.page.waitForTimeout(700);
+  check('Accesos: quitar el acceso la deja como Sin acceso y se puede restablecer', /Sin acceso/.test(await d.page.textContent('.acc-fila[data-email="karelia@cualli.mx"]')) && (await d.page.$$('.acc-fila[data-email="karelia@cualli.mx"] [data-acc-volver]')).length === 1 && m4.sheets.Usuarios.grid[1][3] === 'NO');
+  check('Accesos: sin errores de JavaScript', d.errs.length === 0, d.errs.join(' | '));
+
+  // 5. Un Coordinador no ve Accesos
+  const m5 = build({ hoy: '2026-08-26', usuario: 'coord@cualli.mx' }); m5.run("var __u = leerUsuarios_; leerUsuarios_ = function () { return [{ fila: 2, email: 'coord@cualli.mx', nombre: '', rol: 'COORDINADORA', activo: true }]; }");
+  const e5 = await abrir(browser, m5);
+  await e5.page.waitForSelector('#v-hoy h1, #v-hoy .hero2', { timeout: 8000 }); await e5.page.waitForTimeout(600);
+  check('Coordinación no ve el menú Accesos', await e5.page.evaluate(() => document.getElementById('nav-accesos').classList.contains('oculto')));
+
+  // 6. Mensajes claros cuando los reportes no están al día
+  const m6 = build({ hoy: '2026-08-27', dias: '1,4', conteo: 'NATURALES' }); m6.sheets.Config.grid.push(['MODO_PRUEBA', false, '']); m6.run('invalidarConfig_()');
+  const f = await abrir(browser, m6);
+  await f.page.waitForSelector('#v-hoy h1, #v-hoy .hero2', { timeout: 8000 }); await f.page.waitForTimeout(600);
+  await f.page.evaluate(() => cargarCola(true)); await f.page.waitForTimeout(500);
+  await f.page.click('[data-nav="avisos"]'); await f.page.waitForSelector('#v-avisos .av-tabs'); await f.page.click('[data-avtab="atencion"]'); await f.page.waitForTimeout(300);
+  const tx = await f.page.textContent('#v-avisos');
+  check('reportes viejos: dice qué falta y de qué fecha es lo cargado', /Falta el Rep9 de hoy \(el cargado es del/.test(tx) && /Falta un Rep1 nuevo/.test(tx) && /falta cargar el Rep9 de hoy/.test(tx), tx.slice(0, 200));
+  await f.page.screenshot({ path: OUT + '/seg6_reportes_viejos.png', fullPage: true });
 
   await browser.close();
   console.log(log.join('\n')); console.log('\n' + log.filter(l => l.startsWith('ok')).length + ' ok, ' + log.filter(l => l.startsWith('FALLA')).length + ' FALLA');

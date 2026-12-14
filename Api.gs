@@ -363,6 +363,48 @@ function anularAjuste(id, motivo) {
   });
 }
 
+// ─── ACCESOS (quién puede entrar y con qué rol) ────────────────────────────
+
+function getUsuarios() {
+  return envolver_(() => {
+    requerir_('accesos');
+    const u = usuarioActual_(), dueno = duenoPlataforma_();
+    const lista = leerUsuarios_().filter(x => x.email !== dueno).map(x => ({ email: x.email, nombre: x.nombre, rol: x.rol, activo: x.activo, esDueno: false }));
+    lista.unshift({ email: dueno, nombre: '', rol: 'ADMIN', activo: true, esDueno: true });
+    const roles = Object.keys(ROLES_INFO).map(k => ({ codigo: k, nombre: ROLES_INFO[k].nombre, desc: ROLES_INFO[k].desc }));
+    return { ok: true, usuarios: lista, roles: roles, yo: u.email, dominio: dueno.split('@')[1] || '' };
+  });
+}
+
+/** a = { email, nombre, rol, activo }. Alta, cambio de rol, baja (activo = false) o reactivación. */
+function guardarUsuario(a) {
+  return envolver_(() => {
+    requerir_('accesos');
+    a = a || {};
+    const email = String(a.email || '').trim().toLowerCase();
+    const nombre = String(a.nombre || '').trim();
+    const rol = String(a.rol || '').trim().toUpperCase();
+    const activo = !(a.activo === false || String(a.activo).toUpperCase() === 'NO' || String(a.activo).toUpperCase() === 'FALSE');
+    if (!/^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(email)) return { ok: false, error: 'Escribe un correo válido (una sola persona por vez).' };
+    if (!ROLES_INFO[rol]) return { ok: false, error: 'Elige el rol de la persona.' };
+    const u = usuarioActual_(), dueno = duenoPlataforma_();
+    if (email === dueno) return { ok: false, error: 'Esta cuenta implementó la plataforma: siempre es Administración y no se puede cambiar ni quitar.' };
+    if (email === u.email && (!activo || rol !== 'ADMIN')) return { ok: false, error: 'No puedes quitarte ni bajarte tu propio rol: pídeselo a otro administrador.' };
+    return conCandado_(() => {
+      const sh = asegurarHojaUsuarios_();
+      const previo = leerUsuarios_().find(x => x.email === email);
+      const fila = [email, nombre || (previo ? previo.nombre : ''), rol, activo ? 'SI' : 'NO', new Date(), u.email];
+      let r;
+      if (previo) r = previo.fila; else r = Math.max(sh.getLastRow(), 1) + 1;
+      sh.getRange(r, 1, 1, 6).setValues(filasSeguras_([fila]));
+      sh.getRange(r, 5).setNumberFormat('yyyy-mm-dd hh:mm');
+      registrarCambio_('Accesos', '', email, previo ? previo.rol + (previo.activo ? '' : ' (sin acceso)') : '', rol + (activo ? '' : ' (sin acceso)'));
+      const otroDominio = dueno.split('@')[1] && email.split('@')[1] !== dueno.split('@')[1];
+      return { ok: true, aviso: otroDominio && activo ? 'Ese correo es de otro dominio; solo podrá entrar si tu organización permite abrir la plataforma a esa cuenta.' : '' };
+    });
+  });
+}
+
 // ─── CATÁLOGOS ─────────────────────────────────────────────────────────────
 
 function getCatalogos() {

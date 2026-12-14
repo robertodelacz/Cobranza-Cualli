@@ -352,6 +352,21 @@ function asegurarHojaDescartes_() {
   return sh;
 }
 
+/** La hoja de accesos solo la usa la plataforma (pantalla Accesos); se crea sola la primera vez. */
+const USUARIOS_HEADERS = ['Correo', 'Nombre', 'Rol', 'Activo', 'Última modificación', 'Modificó'];
+function asegurarHojaUsuarios_() {
+  const ss = spreadsheet_();
+  let sh = ss.getSheetByName(SHEETS.USUARIOS);
+  if (sh) return sh;
+  sh = ss.insertSheet(SHEETS.USUARIOS);
+  sh.getRange(1, 1, 1, USUARIOS_HEADERS.length).setValues([USUARIOS_HEADERS]);
+  formatoEncabezado_(sh, 1, USUARIOS_HEADERS.length);
+  sh.setFrozenRows(1);
+  for (let c = 1; c <= USUARIOS_HEADERS.length; c++) sh.setColumnWidth(c, c === 1 ? 240 : 140);
+  try { protegerHojasCriticas_(ss, null); } catch (e) { logErr_('proteger Usuarios', e); }
+  return sh;
+}
+
 // ─── BITÁCORA ──────────────────────────────────────────────────────────────
 // A Timestamp | B Venc. | C Tipo | D Línea | E Cliente | F Correos | G Total | H Status | I Mensaje |
 // J Usuario | K Corte Rep1 | L Corte Rep9 | M Moneda | N Días háb. | O Cuota | P Vencido | Q Moratorios | R Origen | S ID aviso | T Pago efectivo
