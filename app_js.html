@@ -271,8 +271,8 @@ function pintarCtx() {
   $('#ctx-tanda').textContent = t.esHabil && t.modo === 'semana' && !t.inicioTanda && t.proxima ? 'Próxima descarga de reportes: ' + dCorta(t.proxima.fecha) : t.esHabil ? 'El Rep1 de hoy cubre vencimientos del ' + dma(t.ventana.nominalDesde) + ' al ' + dma(t.ventana.nominalHasta) : t.dias.natural ? 'Hoy es ' + t.motivoInhabil.toLowerCase() + ': salen los avisos que tocan, con los reportes del último día hábil' : 'Hoy es ' + t.motivoInhabil.toLowerCase() + ': no sale ningún aviso';
   const est = ['rep1', 'rep9'].map(tp => ({ tp: tp, c: e.cortes[tp], st: estadoReporte(tp) }));
   const todos = est.every(x => x.st === 'ok');
-  $('#ctx-reportes').innerHTML = '<button class="ctx-rep ' + (todos ? 'ok' : 'aviso') + '" data-ctx-rep title="' + esc(est.map(x => REP[x.tp].n + ': ' + (x.st === 'falta' ? 'sin cargar' : (x.st === 'vencido' ? 'vencido, ' : '') + cuandoTxt(x.c.fechaHora))).join(' · ')) + '">' +
-    est.map(x => ico(x.st === 'ok' ? 'ok' : (x.st === 'vencido' || x.st === 'corto') ? 'warn' : 'vacio') + '<b>' + REP[x.tp].n + '</b>' + (x.st === 'ok' ? '' : '<span>' + (x.st === 'falta' ? 'sin cargar' : x.st === 'vencido' ? 'vencido' : 'incompleto') + '</span>')).join('') + '</button>';
+  $('#ctx-reportes').innerHTML = '<button class="ctx-rep ' + (todos ? 'ok' : 'aviso') + '" data-ctx-rep title="' + esc(est.map(x => REP[x.tp].n + ': ' + (x.st === 'falta' ? 'sin cargar' : (x.st === 'vencido' ? (x.tp === 'rep9' ? 'no es de hoy, ' : 'ya no cubre hoy, ') : '') + cuandoTxt(x.c.fechaHora))).join(' · ')) + '">' +
+    est.map(x => ico(x.st === 'ok' ? 'ok' : (x.st === 'vencido' || x.st === 'corto') ? 'warn' : 'vacio') + '<b>' + REP[x.tp].n + '</b>' + (x.st === 'ok' ? '' : '<span>' + (x.st === 'falta' ? 'sin cargar' : x.st === 'vencido' ? (x.tp === 'rep9' ? 'no es de hoy' : 'ya no cubre') : 'incompleto') + '</span>')).join('') + '</button>';
   $$('[data-ctx-rep]').forEach(b => b.addEventListener('click', () => irA('reportes')));
   pintarLadoDia();
 }
@@ -375,17 +375,23 @@ function heroeBase() {
     if (n > 0) {
       const a1 = g.listos.filter(i => i.accion === 'PREVENTIVO').length, a2 = n - a1;
       const partes = [a1 ? pl(a1, 'primer aviso', 'primeros avisos') : '', a2 ? pl(a2, 'segundo aviso', 'segundos avisos') : ''].filter(Boolean).join(' y ');
-      return { h: n === 1 ? 'Hoy sale 1 aviso.' : 'Hoy salen ' + n + ' avisos.', s: partes + ', por ' + montosTxt(g.listos) + '.' + (aten ? ' Otros ' + aten + ' necesitan tu revisión antes.' : '') + (reportesViejos() ? ' ' + textoViejos(S.cola) : '') };
+      return { h: n === 1 ? 'Hoy sale 1 aviso.' : 'Hoy salen ' + n + ' avisos.', s: partes + ', por ' + montosTxt(g.listos) + '.' + (aten ? ' Otros ' + aten + ' no salen hasta que los revises.' : '') + (reportesViejos() ? ' ' + textoViejosCorto(S.cola) + ' Puedes revisar y actualizar antes de enviar.' : '') };
     }
     if (aten > 0) return { h: aten === 1 ? 'Hay 1 aviso que necesita tu atención.' : 'Hay ' + aten + ' avisos que necesitan tu atención.', s: 'Completa lo que falta y podrás enviarlos.' };
     const prox = S.cola.items.map(i => i.programadaPara).filter(Boolean).sort()[0];
     return { h: 'Hoy no hay avisos por enviar.', s: prox ? 'El siguiente aviso sale el ' + dLarga(prox) + '.' : 'No hay cuotas pendientes de aviso con los reportes cargados.' };
   }
-  if (r1 === 'falta' && r9 === 'falta') return { h: 'Hoy toca descargar el Rep1 y el Rep9.', s: 'Rep1 con ' + rango + '. Rep9 con corte de hoy. Súbelos en las dos tarjetas de abajo y la plataforma calcula los avisos.' };
-  if (r1 === 'ok' && r9 === 'vencido') return { h: 'Falta el Rep9 de hoy.', s: 'Descárgalo con corte de hoy, todas las líneas, para que los avisos salgan con el saldo al día.' };
-  if (r1 === 'vencido' && r9 === 'ok') return { h: 'El Rep1 ya no cubre los avisos de hoy.', s: 'Descárgalo con ' + rango + '. Si bajas más rango, vale más días.' };
-  if (r1 === 'vencido' || r9 === 'vencido') return { h: 'Los reportes ya no están al día.', s: 'Descarga unos nuevos: Rep1 con ' + rango + ' y Rep9 con corte de hoy.' };
-  return { h: r1 === 'falta' ? 'Falta subir el Rep1.' : 'Falta subir el Rep9.', s: r1 === 'falta' ? 'Descárgalo con ' + rango + '.' : 'Descárgalo con corte de hoy.' };
+  const ult = ultimoRep9Txt(), f1 = r1 !== 'ok', f9 = r9 !== 'ok';
+  if (f1 && f9) return { h: 'Hoy toca descargar el Rep1 y el Rep9.', s: 'Rep1 con ' + rango + '. Rep9 con corte de hoy. Súbelos en las tarjetas de abajo y la plataforma calcula los avisos.' + (ult ? ' ' + ult : '') };
+  if (f9) return { h: 'Falta el Rep9 de hoy.', s: 'Descárgalo con corte de hoy, todas las líneas, para que los avisos salgan con el saldo al día.' + (ult ? ' ' + ult : '') };
+  return { h: r1 === 'falta' ? 'Falta subir el Rep1.' : 'El Rep1 ya no cubre los avisos de hoy.', s: 'Descárgalo con ' + rango + '. Si bajas más rango, vale más días.' };
+}
+
+function ultimoRep9Txt() {
+  const c = S.estado && S.estado.cortes && S.estado.cortes.rep9;
+  const k = S.cola && S.cola.ok && S.cola.frescura && S.cola.frescura.rep9 && S.cola.frescura.rep9.corte && S.cola.frescura.rep9.corte.fechaKey;
+  if (k) return 'El último Rep9 que cargaste es del ' + dLarga(k) + '.';
+  return c && c.cargado ? 'El último Rep9 que cargaste fue ' + cuandoTxt(c.fechaHora) + '.' : '';
 }
 
 function avisoHoyTxt(t) {
@@ -532,26 +538,40 @@ function pasosHoy() {
   const reportesOk = r1 === 'ok' && r9 === 'ok';
   const puedeEnviar = (['ok', 'corto'].indexOf(r1) >= 0 && r9 === 'ok') || viejosOk();
   const colaOk = !!(S.cola && S.cola.ok && puedeEnviar), aten = g.revisar.length + g.bloqueadas.length;
-  const faltan = [r1 !== 'ok' ? (r1 === 'corto' ? 'más rango en el Rep1' : 'el Rep1') : '', r9 !== 'ok' ? 'el Rep9' : ''].filter(Boolean);
+  const faltan = [r1 !== 'ok' && r1 !== 'corto' ? 'el Rep1' : r1 === 'corto' ? 'más rango en el Rep1' : '', r9 !== 'ok' ? 'el Rep9 de hoy' : ''].filter(Boolean);
+  const salen = g.listos.length > 0;
+  const p1 = reportesOk
+    ? { est: 'hecho', badge: 'Listo', txt: 'Rep1 y Rep9 al día.' }
+    : colaOk && salen
+      ? { est: 'aviso', badge: 'Opcional', txt: r1 === 'corto' && r9 === 'ok' ? 'Falta más rango en el Rep1 para que los avisos del fin de semana salgan solos.' : (S.cola.frescura && !S.cola.frescura.rep9.ok ? 'Los saldos son del Rep9 del ' + dCorta(S.cola.frescura.rep9.corte.fechaKey) + '. Cargar el de hoy los actualiza.' : 'El Rep1 cargado ya no alcanza. Cárgalo de nuevo cuando puedas.') }
+      : { est: 'activo', badge: 'Ahora', txt: 'Falta cargar ' + faltan.join(' y ') + '.' };
+  const p2 = !colaOk ? { est: 'espera', badge: '', txt: 'Se revisa después de cargar los reportes.' }
+    : aten ? { est: 'activo', badge: 'Ahora', txt: pl(aten, 'aviso necesita', 'avisos necesitan') + ' tu revisión.' }
+    : { est: 'hecho', badge: 'Listo', txt: 'Ningún aviso con observaciones.' };
+  const p3 = !colaOk ? { est: 'espera', badge: '', txt: 'Se decide después de cargar los reportes.' }
+    : salen ? { est: 'activo', badge: 'Ahora', txt: (g.listos.length === 1 ? 'Sale 1 aviso' : 'Salen ' + g.listos.length + ' avisos') + ' por ' + montosTxt(g.listos) + '.' }
+    : { est: 'vacio', badge: 'Sin envíos', txt: 'Hoy no sale ningún aviso.' };
   const p = [
-    { n: 1, t: 'Cargar reportes', k: 'paso1', est: reportesOk || viejosOk() ? 'hecho' : 'activo', txt: reportesOk ? 'Rep1 y Rep9 al día.' : viejosOk() ? 'Los saldos son del Rep9 del ' + dCorta(S.cola.frescura.rep9.corte.fechaKey) + '. Carga el de hoy si quieres actualizarlos.' : 'Falta cargar ' + faltan.join(' y ') + '.' },
-    { n: 2, t: 'Revisar pendientes', k: 'paso2', est: !colaOk ? 'espera' : aten ? 'activo' : 'hecho', txt: !colaOk ? 'Se habilita cuando los reportes estén al día.' : aten ? pl(aten, 'aviso necesita', 'avisos necesitan') + ' tu revisión.' : 'Nada pendiente por revisar.' },
-    { n: 3, t: 'Enviar avisos', k: 'paso3', est: !colaOk ? 'espera' : g.listos.length ? 'activo' : 'hecho', txt: !colaOk ? 'Se habilita cuando los reportes estén al día.' : g.listos.length ? pl(g.listos.length, 'aviso listo', 'avisos listos') + ' por ' + montosTxt(g.listos) + '.' : 'No hay avisos por enviar hoy.' }
+    Object.assign({ n: 1, t: 'Reportes de hoy', k: 'paso1' }, p1),
+    Object.assign({ n: 2, t: 'Revisar pendientes', k: 'paso2' }, p2),
+    Object.assign({ n: 3, t: 'Avisos de hoy', k: 'paso3' }, p3)
   ];
   const ahora = p.find(x => x.est === 'activo');
-  return { p: p, ahora: ahora ? ahora.n : 0, g: g, colaOk: colaOk, aten: aten, reportesOk: reportesOk || viejosOk() };
+  // solo el primer paso pendiente lleva "Ahora"; los demás pendientes dicen "Pendiente"
+  p.forEach(x => { if (x.est === 'activo' && ahora && x !== ahora) x.badge = 'Pendiente'; });
+  return { p: p, ahora: ahora ? ahora.n : 0, g: g, colaOk: colaOk, aten: aten, reportesOk: reportesOk, opcional: p1.est === 'aviso' };
 }
 
 function detallePasoHTML(P, t) {
   const g = P.g;
   if (P.ahora === 1) {
-    return '<div class="panel paso-det" id="paso-det"><div class="panel-cab"><div><h3>Paso 1 · Cargar los reportes' + ayudaBtn('paso1') + '</h3><p>Arrastra cada archivo a su tarjeta. Se revisan solos y se guardan.</p></div></div><div class="cargas" data-cargas>' + tarjetaCarga('rep1') + tarjetaCarga('rep9') + '</div></div>';
+    return '<div class="panel paso-det" id="paso-det"><div class="panel-cab"><div><h3>Cargar los reportes de hoy' + ayudaBtn('paso1') + '</h3><p>Arrastra cada archivo a su tarjeta. Se revisan solos y se guardan.</p></div></div><div class="cargas" data-cargas>' + tarjetaCarga('rep1') + tarjetaCarga('rep9') + '</div></div>';
   }
   if (P.ahora === 2) return '<div class="paso-det">' + pendientesHTML() + '</div>';
   if (P.ahora === 3) {
     const a1 = g.listos.filter(i => i.accion === 'PREVENTIVO').length, a2 = g.listos.length - a1;
     const partes = [a1 ? pl(a1, 'primer aviso', 'primeros avisos') : '', a2 ? pl(a2, 'segundo aviso', 'segundos avisos') : ''].filter(Boolean).join(' y ');
-    return '<div class="panel paso-det"><div class="panel-cab"><div><h3>Paso 3 · Enviar los avisos' + ayudaBtn('paso3') + '</h3><p>Ya revisamos los reportes y los datos de cada cliente.</p></div></div>' +
+    return '<div class="panel paso-det"><div class="panel-cab"><div><h3>Avisos de hoy' + ayudaBtn('paso3') + '</h3><p>Ya revisamos los reportes y los datos de cada cliente.</p></div></div>' +
       '<div class="resumen-listos"><span class="gr">' + g.listos.length + '</span><div class="tx"><b>' + (g.listos.length === 1 ? 'aviso listo' : 'avisos listos') + ' para enviar</b>' + esc(partes) + ', por ' + esc(montosTxt(g.listos)) + '.</div>' +
       (can('enviar') ? '<button class="btn principal grande" data-enviar-listos>' + icoI('enviar') + 'Enviar ' + pl(g.listos.length, 'aviso', 'avisos') + '</button>' : '') + '<button class="btn grande" data-ir="avisos">Revisar la lista</button></div></div>';
   }
@@ -582,12 +602,12 @@ function coberturaHTML() {
       '<span class="cb-in"><span class="d1">' + (dia === 1 ? MES[d.getUTCMonth()] : DOW[c.dow]) + '</span><span class="d2">' + dia + '</span><span class="d3">' + (c.descarga ? '<span class="tagr1">Rep1</span>' : '') + (c.rep9 ? '<span class="tagr9">Rep9</span>' : '') + '</span></span>' +
       '<span class="cb-seg"></span>' + (fin && sig ? '<span class="cb-flag">cubierto hasta aquí</span>' : '') + '</button>';
   }).join('');
-  const tit = hay ? 'Tus avisos están cubiertos hasta el ' + dLarga(ult) : 'Todavía no hay avisos cubiertos';
-  const sub = (hay ? 'Con el Rep1 que ya cargaste salen todos los avisos hasta ese día.' : 'Carga el Rep1 para que puedan salir los avisos de los próximos días.') + ' El Rep9 de saldos se baja cada día hábil.' + (estadoReporte('rep9') !== 'ok' ? ' Para enviar los de hoy falta cargar el Rep9.' : '');
+  const tit = hay ? 'Avisos cubiertos hasta el ' + dLarga(ult) : 'Próximos 14 días';
+  const sub = hay ? 'Con el Rep1 que ya cargaste salen solos los avisos hasta ese día.' : 'El Rep1 cargado ya no alcanza: carga uno nuevo para que salgan los avisos de estos días.';
   const proxTxt = prox ? '<div class="cb-prox">' + icoI('calendario') + '<span>' + (prox.fecha === hoy ? 'Hoy toca descargar' : 'Próxima descarga: <b>' + esc(dLarga(prox.fecha)) + '</b>') + ' · Rep1 con vencimientos del <b>' + dma(prox.ventana.desde) + '</b> al <b>' + dma(prox.ventana.hasta) + '</b>, y el Rep9 de ese día</span></div>' : '';
   return '<div class="panel cobertura"><div class="panel-cab"><div><h3>' + esc(tit) + ayudaBtn('cubre') + '</h3><p>' + esc(sub) + '</p></div><button class="btn chico" data-ir="calendario">Abrir el calendario</button></div>' +
     '<div class="cb-escala" role="group" aria-label="Los próximos 14 días">' + celdas + '</div>' +
-    '<div class="cb-pie">' + proxTxt + '<div class="cb-ley"><span class="lg"><b class="tagr1">Rep1</b>solo los días marcados</span><span class="lg"><b class="tagr9">Rep9</b>cada día hábil, con corte del día</span><span><i class="l-cub"></i>Cubierto</span><span><i class="l-sin"></i>Sin cubrir</span><span><i class="l-inh"></i>Inhábil</span><em>Toca un día para ver el detalle</em></div></div></div>' +
+    '<div class="cb-pie">' + proxTxt + '<div class="cb-ley"><span class="lg"><b class="tagr1">Rep1</b><b class="tagr9">Rep9</b>se descargan ese día</span><span><i class="l-cub"></i>Cubierto</span><span><i class="l-sin"></i>Sin cubrir</span><span><i class="l-inh"></i>Inhábil</span></div></div></div>' +
     (sel ? detalleDiaHTML(sel, r) : '');
 }
 
@@ -604,10 +624,10 @@ function pintarHoy() {
   const e = S.estado, t = e.tanda, tx = textoHeroe(), P = pasosHoy(), g = P.g;
   let acc = '';
   if (P.colaOk && g.listos.length && can('enviar')) acc = '<button class="btn principal grande" data-enviar-listos>' + icoI('enviar') + 'Enviar ' + pl(g.listos.length, 'aviso', 'avisos') + '</button><button class="btn grande" data-ir="avisos">Revisar la lista</button>';
-  else if (!P.reportesOk && can('cargar')) acc = '<button class="btn principal grande" data-bajar="#paso-det">' + icoI('reportes') + 'Cargar los reportes</button>';
-  else if (P.aten) acc = '<button class="btn oscuro grande" data-ir="avisos">Ver lo que necesita atención</button>';
+  else if (!P.reportesOk && can('cargar')) acc = '<button class="btn principal grande" data-bajar="#paso-det">' + icoI('reportes') + 'Cargar los reportes</button>' + (P.aten ? '<button class="btn grande" data-av-ir="atencion">Ver ' + pl(P.aten, 'pendiente', 'pendientes') + '</button>' : '');
+  else if (P.aten) acc = '<button class="btn oscuro grande" data-av-ir="atencion">Revisar ' + pl(P.aten, 'pendiente', 'pendientes') + '</button>';
   const d = pk(t.hoy);
-  const pasos = P.p.map(x => '<button class="paso ' + x.est + '" data-ir="' + (x.n === 1 ? 'reportes' : 'avisos') + '"><div class="p-top"><span class="p-num">' + (x.est === 'hecho' ? '✓' : x.n) + '</span><span class="p-t">' + x.t + '</span><span class="p-badge">' + (x.est === 'activo' ? 'Ahora' : x.est === 'hecho' ? 'Listo' : '') + '</span></div><span class="p-est">' + esc(x.txt) + '</span></button>').join('');
+  const pasos = P.p.map(x => { const cl = x.est === 'activo' && x.n !== P.ahora ? 'pend' : x.est; return '<button class="paso ' + cl + '" data-ir="' + (x.n === 1 ? 'reportes' : 'avisos') + '"><div class="p-top"><span class="p-num">' + (x.est === 'hecho' ? '✓' : x.est === 'vacio' ? '–' : x.est === 'aviso' ? '!' : x.n) + '</span><span class="p-t">' + x.t + '</span><span class="p-badge">' + esc(x.badge || '') + '</span></div><span class="p-est">' + esc(x.txt) + '</span></button>'; }).join('');
   const masMontos = kpisHoyHTML();
   const masCargas = P.ahora === 1 ? '' : '<div class="cargas" data-cargas style="margin-bottom:18px">' + tarjetaCarga('rep1') + tarjetaCarga('rep9') + '</div>';
   raiz.innerHTML =
@@ -615,7 +635,7 @@ function pintarHoy() {
     '<h1>' + esc(tx.h) + '</h1><p class="sub">' + esc(tx.s) + '</p>' +
     (acc ? '<div class="brief-acc">' + acc + '</div>' : '') +
     (tourVisto() ? '' : '<button class="link-tuto" id="ver-tutorial">' + icoI('ayuda') + 'Primera vez aquí: ver el tutorial (2 minutos)</button>') + '</div></div>' +
-    (P.ahora === 0 ? '<div class="pasos pasos-mini" role="list" aria-label="Tu día">' + P.p.map(x => '<span class="pm" role="listitem">' + ico('ok') + esc(x.n === 1 ? 'Reportes al día' : x.n === 2 ? 'Nada por revisar' : 'Nada por enviar') + '</span>').join('') + '</div>'
+    (P.ahora === 0 ? '<div class="pasos pasos-mini" role="list" aria-label="Tu día">' + P.p.map(x => '<span class="pm" role="listitem">' + ico('ok') + esc(x.n === 1 ? 'Reportes al día' : x.n === 2 ? 'Nada por revisar' : 'Hoy no sale ningún aviso') + '</span>').join('') + '</div>'
       : '<div class="pasos" role="list" aria-label="Tu día en tres pasos">' + pasos + '</div>' + detallePasoHTML(P, t)) +
     '<div id="cobertura-root" class="cobertura-root"></div>' +
     '<details class="plegable"><summary>' + ico('info') + '<h3>Más detalles</h3><span class="cuantos">Montos, reportes cargados y cartera</span><span class="mas">Ver ' + ico('abajo') + '</span></summary><div class="panel-cuerpo">' + masMontos + masCargas + carteraResumenHTML() + '</div></details>';
@@ -784,7 +804,7 @@ function filtroAyudaHTML(tp) {
 
 function tarjetaCarga(tp) {
   const e = S.estado, R = REP[tp], c = e.cortes[tp], st = estadoReporte(tp), it = S.carga[tp];
-  const chip = st === 'ok' ? '<span class="chip oscuro">' + ico('ok') + 'Al día</span>' : st === 'vencido' ? '<span class="chip rojo">Vencido</span>' : st === 'corto' ? '<span class="chip amarillo">Falta rango</span>' : '<span class="chip">Sin cargar</span>';
+  const chip = st === 'ok' ? '<span class="chip oscuro">' + ico('ok') + 'Al día</span>' : st === 'vencido' ? '<span class="chip amarillo">' + (tp === 'rep9' ? 'No es de hoy' : 'Ya no cubre hoy') + '</span>' : st === 'corto' ? '<span class="chip amarillo">Falta rango</span>' : '<span class="chip">Sin cargar</span>';
   const permitido = can('cargar');
   let cuerpo;
   if (it && (it.estado === 'leyendo' || it.estado === 'validando' || it.estado === 'guardando')) {
@@ -1071,6 +1091,12 @@ function textoViejos(c) {
   const f = c.frescura, p = [];
   if (!f.rep9.ok) p.push('Los saldos salen del Rep9 del ' + (f.rep9.corte && f.rep9.corte.fechaKey ? dCorta(f.rep9.corte.fechaKey) : 'último corte') + ', no del de hoy. Si algún cliente ya pagó o su saldo cambió, descarta su aviso o carga el Rep9 de hoy para actualizar los montos antes de enviar.');
   if (!f.rep1.ok) p.push(f.rep1.cubreHasta ? 'El Rep1 cargado llega hasta el ' + dCorta(f.rep1.cubreHasta) + ': puede faltar algún aviso de hoy.' : 'El Rep1 cargado ya no es reciente: puede faltar algún aviso de hoy.');
+  return p.join(' ');
+}
+function textoViejosCorto(c) {
+  const f = c.frescura, p = [];
+  if (!f.rep9.ok) p.push('Los saldos son del Rep9 del ' + (f.rep9.corte && f.rep9.corte.fechaKey ? dCorta(f.rep9.corte.fechaKey) : 'último corte') + ', no de hoy.');
+  if (!f.rep1.ok) p.push('El Rep1 cargado llega hasta el ' + (f.rep1.cubreHasta ? dCorta(f.rep1.cubreHasta) : 'último día cubierto') + ': puede faltar algún aviso.');
   return p.join(' ');
 }
 function motivos(i) { return i.bloqueos.concat(i.alertas.filter(a => a.nivel === 'warn')).map(x => textoMotivo(x.codigo, x.texto)); }
@@ -2197,8 +2223,8 @@ $('#lado-colapsa').addEventListener('click', () => ponerRail(!$('.app').classLis
 function pintarLadoDia() {
   const box = $('#lado-dia'); if (!box) return;
   if (!S.estado || !S.estado.inicializado) { box.hidden = true; return; }
-  const P = pasosHoy(), hechos = P.p.filter(x => x.est === 'hecho').length, total = P.p.length;
-  const todo = hechos === total, act = P.p.find(x => x.est === 'activo');
+  const P = pasosHoy(), hechos = P.p.filter(x => x.est === 'hecho' || x.est === 'vacio').length, total = P.p.length;
+  const todo = hechos === total, act = P.p.find(x => x.est === 'activo' || x.est === 'aviso');
   const circ = 2 * Math.PI * 18, largo = (hechos / total) * circ;
   document.documentElement.style.setProperty('--dia', Math.round(hechos / total * 100));
   box.hidden = false; box.classList.toggle('listo', todo);

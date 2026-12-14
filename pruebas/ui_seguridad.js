@@ -110,10 +110,24 @@ async function abrir(browser, m, ancho) {
   check('Centro de avisos: advertencia con la fecha del Rep9 y cómo actualizar', /Hoy salen con saldos de otro día/.test(tx) && /Rep9 del/.test(tx) && /descarta su aviso o carga el Rep9 de hoy/.test(tx), tx.slice(0, 300));
   check('Centro de avisos: ningún aviso quedó bloqueado por reportes viejos', !/El Rep9 ya no está al día|Falta el Rep9 de hoy/.test(tx));
   await f.page.screenshot({ path: OUT + '/seg6_reportes_viejos.png', fullPage: true });
+  await f.page.click('[data-nav="hoy"]'); await f.page.waitForTimeout(500);
+  const pasos6 = await f.page.textContent('#v-hoy .pasos');
+  check('Inicio con saldos de otro día: el paso 1 es "Opcional" (no un falso Listo) y el 3 dice cuántos salen', /Opcional/.test(pasos6) && !/Reportes de hoy\s*Listo/.test(pasos6) && /Sal(e|en) \d+ aviso/.test(pasos6), pasos6);
+  await f.page.screenshot({ path: OUT + '/seg6_inicio_viejos.png', fullPage: true });
   await f.page.click('[data-enviar-listos], .av-barra ~ * [data-enviar]', { timeout: 1500 }).catch(() => null);
   await f.page.evaluate(() => confirmarEnvio(grupos().listos.map(i => i.key))); await f.page.waitForSelector('.modal');
   check('Al enviar, el cuadro de confirmación repite la advertencia de los saldos', /saldos salen del Rep9 del|saldos salen del Rep9/.test(await f.page.textContent('.modal')));
   await f.page.keyboard.press('Escape'); await f.page.waitForTimeout(200);
+
+  // 6c. Todo vencido y nada que enviar (la pantalla que se ve un lunes sin descargar)
+  const m8c = build({ hoy: '2026-12-14', dias: '1,4', conteo: 'NATURALES' }); m8c.sheets.Config.grid.push(['MODO_PRUEBA', false, '']); m8c.run('invalidarConfig_()');
+  const f3c = await abrir(browser, m8c);
+  await f3c.page.waitForSelector('#v-hoy h1, #v-hoy .hero2', { timeout: 8000 }); await f3c.page.waitForTimeout(600);
+  await f3c.page.evaluate(() => cargarCola(true)); await f3c.page.waitForTimeout(500);
+  const h8c = await f3c.page.textContent('#v-hoy h1'), p8c = await f3c.page.textContent('#v-hoy .pasos');
+  check('Inicio sin reportes de hoy: el mensaje dice qué descargar y el paso 1 no dice Listo', /Hoy toca descargar|Falta el Rep9 de hoy|Falta subir|ya no cubre/.test(h8c) && !/Reportes de hoy\s*Listo/.test(p8c) && /Ahora/.test(p8c), h8c + ' | ' + p8c);
+  check('Inicio sin reportes de hoy: un solo botón principal', (await f3c.page.$$('#v-hoy .hero2 .btn.principal')).length === 1);
+  await f3c.page.screenshot({ path: OUT + '/seg6c_inicio_sin_reportes.png', fullPage: true });
 
   // 6b. Si se apaga la opción, vuelve el bloqueo con mensajes claros
   const m7 = build({ hoy: '2026-08-27', dias: '1,4', conteo: 'NATURALES' }); m7.sheets.Config.grid.push(['MODO_PRUEBA', false, ''], ['ENVIAR_CON_REPORTES_VIEJOS', false, '']); m7.run('invalidarConfig_()');

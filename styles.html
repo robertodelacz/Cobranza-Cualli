@@ -575,6 +575,14 @@ button.rec:hover { border-color: var(--g600); }
 .paso.hecho .p-num { background: var(--g800); color: #fff; }
 .paso.hecho .p-badge { color: var(--g800); }
 .paso.espera { background: var(--g50); }
+.paso.pend { border-color: var(--g300); background: var(--papel); }
+.paso.pend .p-num { background: var(--amarillo-tenue); color: var(--amarillo-tinta); box-shadow: inset 0 0 0 1.5px var(--amarillo); }
+.paso.pend .p-badge { color: var(--amarillo-tinta); }
+.paso.aviso { border-color: var(--g300); background: var(--papel); }
+.paso.aviso .p-num { background: var(--amarillo-tenue); color: var(--amarillo-tinta); box-shadow: inset 0 0 0 1.5px var(--amarillo); }
+.paso.aviso .p-badge { color: var(--g600); font-weight: 500; }
+.paso.vacio .p-num { background: var(--g100); color: var(--g600); }
+.paso.vacio .p-badge { color: var(--g600); font-weight: 500; }
 .paso.espera .p-t { color: var(--g500); }
 .paso:not(:last-child)::after { content: ''; position: absolute; top: 33px; right: -15px; width: 16px; height: 2px; background: var(--g300); }
 .paso-det { margin-top: 18px; }
