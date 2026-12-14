@@ -59,7 +59,7 @@ const m2 = build({ hoy: '2026-08-26', usuario: 'gerente@cualli.mx' });
 t('un ajuste exige motivo suficiente', () => assert.strictEqual(m.plain(m.run(`crearAjuste({linea:'101306', tipo:'PAGO_APLICADO', monto:10, motivo:'x'})`)).ok, false));
 t('ajuste a una línea que no está en el Rep9 se rechaza', () => assert.strictEqual(m.plain(m.run(`crearAjuste({linea:'999999', tipo:'PAGO_APLICADO', monto:10, motivo:'Línea inexistente de prueba'})`)).ok, false));
 // aprobar como otra persona: se reutiliza el mismo libro cambiando el usuario del mock
-m.ctx.Session = { getActiveUser: () => ({ getEmail: () => 'gerente@cualli.mx' }) }; m.run('_usuario = null');
+m.ctx.Session = { getActiveUser: () => ({ getEmail: () => 'gerente@cualli.mx' }), getEffectiveUser: () => ({ getEmail: () => 'gerente@cualli.mx' }) }; m.run('_usuario = null');
 t('el aprobador de la lista puede aprobar', () => { const r = m.plain(m.run(`aprobarAjuste(${JSON.stringify(a.id)})`)); assert.ok(r.ok, r.error); const i = m.plain(m.run('calcularCola_()')).items.find(x => x.linea === '101238'); assert.notStrictEqual(i.estado, 'BLOQUEADA'); assert.ok(i.desglose.ajustes > 70000); });
 // al cargar un Rep9 nuevo los ajustes dejan de aplicar
 const d = JSON.parse(fs.readFileSync('maestro.json')); const iso = v => (v && v.w) ? v.w.slice(0, 10) + 'T12:00:00' : v;
@@ -106,6 +106,6 @@ t('escalación: callada si los reportes de hoy ya están; avisa si falta el Rep1
   m.sheets.Cache_Rep1.grid[1][1] = "'2026-08-25 11:00:00"; m.run('escalarDescarga()'); assert.strictEqual(m.fetches.length, n + 1);
   assert.ok(JSON.parse(m.fetches.slice(-1)[0].o.payload).text.includes('Rep1'));
 });
-t('instalar triggers crea víspera, recordatorio y escalación (y no envío automático si está apagado)', () => { const r = m.plain(m.run('instalarTriggers()')); assert.strictEqual(r.triggers.length, 3); assert.ok(r.triggers.some(x => x.startsWith('avisoVisperaDescarga'))); });
+t('instalar triggers crea víspera, recordatorio, escalación y respaldo semanal (y no envío automático si está apagado)', () => { const r = m.plain(m.run('instalarTriggers()')); assert.strictEqual(r.triggers.length, 4); assert.ok(r.triggers.some(x => x.startsWith('avisoVisperaDescarga'))); assert.ok(r.triggers.some(x => x.startsWith('respaldoSemanal'))); });
 t('fin de semana: no hay recordatorio', () => { const n = m.fetches.length; m.ctx.__HOY__ = '2026-08-29'; m.run('recordatorioDescarga()'); assert.strictEqual(m.fetches.length, n); });
 console.log('\n' + ok + ' pruebas OK');

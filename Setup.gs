@@ -72,6 +72,8 @@ function inicializarV2() {
     reporte.push('Calendario_Inhabiles: ' + filas.length + ' fechas (2026 verificado; 2027-2028 por regla, hay que validarlos).');
   }
 
+  // 3. Las hojas de evidencia solo las edita la plataforma (la cuenta que la despliega)
+  protegerHojasCriticas_(ss, reporte);
   invalidarConfig_(); invalidarCalendario_();
   Logger.log(reporte.join('\n'));
   return { ok: true, reporte: reporte };

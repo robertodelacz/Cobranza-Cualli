@@ -47,7 +47,14 @@ const CONFIG_DEFAULTS = [
   ['UMBRAL_AJUSTE_APROBACION', 50000, 'Ajustes de saldo por este monto o más requieren aprobación de otra persona (solo si hay APROBADORES).'],
   ['APROBADORES', '', 'Correos (separados por coma) que pueden aprobar ajustes grandes. Vacío = sin aprobación.'],
   ['CHAT_MENCION', '', 'A quién mencionar en el Chat: all, o el ID de usuario (users/123...). Vacío = sin mención.'],
-  ['ASUNTO_RFC2047', true, 'TRUE conserva la codificación manual del asunto que ya funcionaba en la v1.']
+  ['ASUNTO_RFC2047', true, 'TRUE conserva la codificación manual del asunto que ya funcionaba en la v1.'],
+  ['HORA_CONTACTO_DESDE', 7, 'Hora (0-23) a partir de la cual se pueden enviar avisos. Las disposiciones de CONDUSEF para cobranza fijan contacto entre las 7:00 y las 22:00 (hora del deudor). Solo puede acortarse (entre 7 y 21); no se puede abrir más. Fuera de la ventana la plataforma no envía.'],
+  ['HORA_CONTACTO_HASTA', 22, 'Hora (8-22) en que se cierra el envío de avisos: a partir de ahí no sale ninguno hasta el día siguiente.'],
+  ['CONTACTO_ACLARACIONES', '', 'Texto que aparece al pie del aviso con el medio para aclaraciones o quejas (unidad especializada: correo, teléfono y domicilio). Vacío = no se agrega esa línea. Se recomienda llenarlo.'],
+  ['ALERTA_CUOTA_CORREOS', 150, 'Si después de un envío quedan menos de estos correos de la cuota diaria de Google, se avisa por Chat. 0 = sin alerta.'],
+  ['RESPALDO_SEMANAL', true, 'TRUE = cada semana se copian las hojas críticas (Bitácora, Descartes, Ajustes, Usuarios, catálogos) a un archivo de respaldo. Se instala con "Instalar triggers".'],
+  ['REVISAR_REBOTES', false, 'TRUE = cada día se revisan en la bandeja de la cuenta que envía los avisos de "no se pudo entregar" y se anotan en la Bitácora. Requiere el permiso de lectura de Gmail (ver README, sección Rebotes).'],
+  ['RESPALDO_SEMANAS', 8, 'Cuántas semanas de respaldo se conservan en el archivo de respaldo.']
 ];
 
 // Valores por omisión de parámetros que ya existían en la v1.
@@ -184,6 +191,7 @@ function ahoraMX_() { return Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HH
 // ─── Usuarios y permisos ───────────────────────────────────────────────────
 
 const PERMISOS = {
+  ver:      ['COORDINADORA', 'GERENTE', 'AUDITORIA', 'ADMIN'],
   cargar:   ['COORDINADORA', 'GERENTE', 'ADMIN'],
   enviar:   ['COORDINADORA', 'GERENTE', 'ADMIN'],
   ajustar:  ['COORDINADORA', 'GERENTE', 'ADMIN'],
@@ -196,10 +204,13 @@ const PERMISOS = {
 var _usuario = null;
 function usuarioActual_() {
   if (_usuario) return _usuario;
-  let email = '';
-  try { email = String(Session.getActiveUser().getEmail() || '').toLowerCase(); } catch (e) {}
-  let rol = 'ADMIN';
-  let abierto = true;     // sin hoja Usuarios con filas activas, todos son ADMIN
+  let email = '', dueno = '';
+  try { email = String(Session.getActiveUser().getEmail() || '').toLowerCase(); } catch (e) { logErr_('usuarioActual_/activo', e); }
+  try { dueno = String(Session.getEffectiveUser().getEmail() || '').toLowerCase(); } catch (e) { logErr_('usuarioActual_/dueño', e); }
+  // Sin hoja Usuarios con filas activas solo entra quien despliega la aplicación (el dueño);
+  // antes todos los del dominio eran ADMIN. Para dar acceso a más personas, se capturan en la hoja Usuarios.
+  let rol = (email && email === dueno) ? 'ADMIN' : 'SIN_ACCESO';
+  let abierto = true;
   try {
     const sh = spreadsheet_().getSheetByName(SHEETS.USUARIOS);
     if (sh && sh.getLastRow() >= 2) {
@@ -211,10 +222,43 @@ function usuarioActual_() {
         rol = mine ? String(mine[2] || 'AUDITORIA').trim().toUpperCase() : 'SIN_ACCESO';
       }
     }
-  } catch (e) {}
-  _usuario = { email: email || 'desconocido', rol: rol, abierto: abierto };
+  } catch (e) { logErr_('usuarioActual_/hoja Usuarios', e); }
+  _usuario = { email: email || 'desconocido', rol: rol, abierto: abierto, soloDueno: abierto };
   return _usuario;
 }
+
+/** Deja huella de un error que se decidió no propagar (se ve en Ejecuciones / Cloud Logging). */
+function logErr_(contexto, e) {
+  try { console.error('[' + contexto + '] ' + String(e && e.message ? e.message : e)); } catch (_) {}
+}
+
+/** Hora (0-23) en la zona de la plataforma. __HORA__ solo existe en las pruebas. */
+function horaActual_() {
+  if (typeof __HORA__ !== 'undefined' && __HORA__ !== '' && __HORA__ !== null) return Number(__HORA__);
+  return Number(Utilities.formatDate(new Date(), TZ, 'H'));
+}
+
+/**
+ * Ventana de contacto con el cliente (por omisión 7:00 a 22:00). En MODO_PRUEBA no aplica:
+ * los correos van a un buzón interno.
+ */
+function ventanaContacto_() {
+  // La ventana puede acortarse pero nunca salir de 7:00 a 22:00 (límite de las disposiciones de CONDUSEF).
+  const desde = Math.max(7, Math.min(21, Math.round(cfgNum_('HORA_CONTACTO_DESDE', 7))));
+  const hasta = Math.max(desde + 1, Math.min(22, Math.round(cfgNum_('HORA_CONTACTO_HASTA', 22))));
+  const h = horaActual_();
+  const prueba = cfgBool_('MODO_PRUEBA', false);
+  return { desde: desde, hasta: hasta, hora: h, abierta: prueba || (h >= desde && h < hasta), prueba: prueba };
+}
+
+/** Evita que Sheets interprete como fórmula un texto que empieza con = + - @ (inyección de fórmulas). */
+function textoSeguro_(v) {
+  if (typeof v !== 'string' || !v) return v;
+  if (/^[=@]/.test(v)) return "'" + v;
+  if (/^[+\-]/.test(v) && !/^[+\-]?[\d.,\s$%()]+$/.test(v)) return "'" + v;
+  return v;
+}
+function filasSeguras_(filas) { return filas.map(f => f.map(textoSeguro_)); }
 
 function puede_(permiso) {
   const u = usuarioActual_();

@@ -73,3 +73,9 @@ Un aviso que no se va a mandar (ya pagó, hay convenio, se avisa por otro medio�
 ## Pruebas
 
 `pruebas/ui_playwright.js` cubre bienvenida, portada, menú contraído, buscador, guía de estilo, validación de campos, filas de Datos faltantes y fichas. Si cambias una pieza de este sistema, ejecuta las pruebas.
+
+
+## Sin acceso y fuera de horario
+
+- **Cuenta sin acceso** (no está en la hoja Usuarios, o la hoja está vacía y no es el dueño): la plataforma abre solo en Inicio con un aviso claro ("Esta cuenta aún no tiene acceso"), sin menú de secciones y sin pedir datos al servidor. El servidor además rechaza cualquier lectura de esa cuenta.
+- **Fuera del horario de contacto** (antes de 7:00 o desde 22:00): Enviar avisos muestra un aviso amarillo con el horario y, al pulsar Enviar, una ventana que explica por qué no sale nada ahora y que los pendientes siguen en la lista. No se esconden ni se bloquean los botones de revisión o descarte.

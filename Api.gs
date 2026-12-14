@@ -40,7 +40,8 @@ function archivosDesactualizados_() {
     ['Email', () => typeof construirCorreo_ === 'function', 'construirCorreo_'],
     ['Sender', () => typeof previsualizar_ === 'function', 'previsualizar_'],
     ['Chat', () => typeof chatEnviar_ === 'function', 'chatEnviar_'],
-    ['Setup', () => typeof inicializarV2 === 'function', 'inicializarV2']
+    ['Setup', () => typeof inicializarV2 === 'function', 'inicializarV2'],
+    ['Seguridad', () => typeof protegerHojasCriticas_ === 'function', 'protegerHojasCriticas_']
   ];
   return centinelas.filter(c => { try { return !c[1](); } catch (e) { return true; } }).map(c => ({ archivo: c[0], funcion: c[2] }));
 }
@@ -67,7 +68,7 @@ function getEstadoInicial() {
     const ss = spreadsheet_();
     const sh1 = ss.getSheetByName(SHEETS.CACHE_REP1), sh9 = ss.getSheetByName(SHEETS.CACHE_REP9);
     let triggers = [];
-    try { triggers = triggersActivos_(); } catch (e) {}
+    try { triggers = triggersActivos_(); } catch (e) { logErr_('triggers', e); }
     const cortes = { rep1: sh1 ? leerCorteMeta_(sh1) : { cargado: false }, rep9: sh9 ? leerCorteMeta_(sh9) : { cargado: false } };
     const cubre = maxFechaRep1_(sh1);
     const fr = calcularFrescura_(cortes.rep1, cortes.rep9, hoyKey_(), longitudTanda_(), cubre);
@@ -167,13 +168,14 @@ function guardarReporte(tipo, rows, meta) {
 
 function getCola() {
   return envolver_(() => {
+    requerir_('ver');
     const c = calcularCola_();
-    if (c.ok) c.tanda = estadoTanda_();
+    if (c.ok) { c.tanda = estadoTanda_(); c.ventana = ventanaContacto_(); }
     return c;
   });
 }
 
-function previsualizarAviso(key) { return envolver_(() => previsualizar_(String(key))); }
+function previsualizarAviso(key) { return envolver_(() => { requerir_('ver'); return previsualizar_(String(key)); }); }
 
 /** opts: { confirmarRevision: boolean }. El front envía en bloques de ~12 llaves. */
 function enviarAvisos(keys, opts) {
@@ -205,6 +207,7 @@ function resumenEnChat(res, bloqueadas) {
 
 function getBitacora(f) {
   return envolver_(() => {
+    requerir_('ver');
     f = f || {};
     let regs = bitacoraRegistros_(Math.max(50, Math.min(2000, Number(f.limite) || 400)));
     if (f.status) regs = regs.filter(x => x.status === f.status);
@@ -218,6 +221,7 @@ function getBitacora(f) {
 
 function getAjustes() {
   return envolver_(() => {
+    requerir_('ver');
     const sh9 = spreadsheet_().getSheetByName(SHEETS.CACHE_REP9);
     const corte9 = sh9 ? leerCorteMeta_(sh9).corteId : '';
     const lista = leerAjustes_().reverse().slice(0, 300).map(a => Object.assign({ vigente: a.corte9 === corte9 && (a.estado === 'ACTIVO' || a.estado === 'PENDIENTE') }, a));
@@ -253,7 +257,7 @@ function crearAjuste(a) {
       if (!sh) return { ok: false, error: 'Falta la hoja Ajustes. Ejecuta inicializarV2().' };
       const id = 'AJ-' + Utilities.formatDate(new Date(), TZ, 'yyyyMMddHHmmss') + '-' + Math.floor(Math.random() * 900 + 100);
       const r = Math.max(sh.getLastRow(), 1) + 1;
-      sh.getRange(r, 1, 1, 12).setValues([[id, new Date(), u.email, linea, venc ? fechaDeKey_(venc) : '', tipo, monto, motivo, pendiente ? 'PENDIENTE' : 'ACTIVO', corte9, '', '']]);
+      sh.getRange(r, 1, 1, 12).setValues(filasSeguras_([[id, new Date(), u.email, linea, venc ? fechaDeKey_(venc) : '', tipo, monto, motivo, pendiente ? 'PENDIENTE' : 'ACTIVO', corte9, '', '']]));
       sh.getRange(r, 2).setNumberFormat('yyyy-mm-dd hh:mm'); sh.getRange(r, 5).setNumberFormat('dd/mm/yyyy'); sh.getRange(r, 7).setNumberFormat('$#,##0.00');
       return { ok: true, id: id, estado: pendiente ? 'PENDIENTE' : 'ACTIVO', monto: monto };
     });
@@ -280,18 +284,21 @@ function descartarAvisos(keys, motivo, detalle) {
       const sh = asegurarHojaDescartes_();
       const porKey = new Map(calc.items.map(i => [i.key, i]));
       const filas = [], omitidos = [], ahora = new Date();
+      const usados = new Set(leerDescartes_().map(d => d.id));   // el ID nunca se repite aunque dos descartes caigan en el mismo segundo
       lista.forEach((k, n) => {
         const i = porKey.get(k);
         if (!i) { omitidos.push({ key: k, motivo: 'Ya no está en la cola.' }); return; }
         if (i.estado === 'DESCARTADA') { omitidos.push({ key: k, motivo: 'Ya estaba descartado.' }); return; }
         const aviso = i.accion || i.proximoAviso;
         if (!aviso) { omitidos.push({ key: k, motivo: 'Ya no tiene avisos por salir.' }); return; }
-        const id = 'DS-' + Utilities.formatDate(ahora, TZ, 'yyyyMMddHHmmss') + '-' + (100 + n) + Math.floor(Math.random() * 9);
+        let id;
+        do { id = 'DS-' + Utilities.formatDate(ahora, TZ, 'yyyyMMddHHmmss') + '-' + (100 + n) + Math.floor(Math.random() * 90 + 10); } while (usados.has(id));
+        usados.add(id);
         filas.push([id, ahora, u.email, i.linea, fechaDeKey_(i.fechaNominal), aviso, i.cliente, i.total, cod, txt, 'ACTIVO', '', '']);
       });
       if (filas.length) {
         const r = Math.max(sh.getLastRow(), 1) + 1;
-        sh.getRange(r, 1, filas.length, DESCARTES_HEADERS.length).setValues(filas);
+        sh.getRange(r, 1, filas.length, DESCARTES_HEADERS.length).setValues(filasSeguras_(filas));
         sh.getRange(r, 2, filas.length, 1).setNumberFormat('yyyy-mm-dd hh:mm');
         sh.getRange(r, 5, filas.length, 1).setNumberFormat('dd/mm/yyyy');
         sh.getRange(r, 8, filas.length, 1).setNumberFormat('$#,##0.00');
@@ -320,6 +327,7 @@ function restaurarDescarte(id) {
 /** Historial de descartes (activos y restaurados), lo más reciente primero. */
 function getDescartes() {
   return envolver_(() => {
+    requerir_('ver');
     const todos = leerDescartes_().reverse().slice(0, 300);
     return { ok: true, descartes: todos, motivos: MOTIVOS_DESCARTE };
   });
@@ -338,7 +346,7 @@ function cambiarEstadoAjuste_(id, nuevo, nota) {
     sh.getRange(a.fila, 9).setValue('ACTIVO'); sh.getRange(a.fila, 11).setValue(u.email);
   } else {
     sh.getRange(a.fila, 9).setValue('ANULADO');
-    sh.getRange(a.fila, 12).setValue('Anulado por ' + u.email + ' (' + ahoraMX_() + '): ' + nota);
+    sh.getRange(a.fila, 12).setValue(textoSeguro_('Anulado por ' + u.email + ' (' + ahoraMX_() + '): ' + nota));
   }
 }
 
@@ -359,6 +367,7 @@ function anularAjuste(id, motivo) {
 
 function getCatalogos() {
   return envolver_(() => {
+    requerir_('ver');
     const a = auditarCatalogos_();
     return { ok: true, auditoria: a, puedeTasas: puede_('tasas'), puedeContactos: puede_('catalogo') };
   });
@@ -366,6 +375,7 @@ function getCatalogos() {
 
 function getFichaLinea(linea) {
   return envolver_(() => {
+    requerir_('ver');
     const l = normLinea_(linea);
     if (!l) return { ok: false, error: 'Indica la línea.' };
     const t = leerTasas_().get(l), c = leerContactos_().get(l);
@@ -379,7 +389,7 @@ function getFichaLinea(linea) {
 function registrarCambio_(hoja, linea, campo, antes, despues) {
   const sh = spreadsheet_().getSheetByName(SHEETS.CAMBIOS);
   if (!sh) return;
-  sh.getRange(Math.max(sh.getLastRow(), 1) + 1, 1, 1, 7).setValues([[new Date(), usuarioActual_().email, hoja, linea, campo, antes, despues]]);
+  sh.getRange(Math.max(sh.getLastRow(), 1) + 1, 1, 1, 7).setValues(filasSeguras_([[new Date(), usuarioActual_().email, hoja, linea, campo, antes, despues]]));
 }
 
 function guardarTasa(linea, nombre, tasa) {
@@ -397,7 +407,7 @@ function guardarTasa(linea, nombre, tasa) {
         registrarCambio_('Tasas', l, 'Tasa', previa.tasa, t);
       } else {
         const r = Math.max(sh.getLastRow(), 2) + 1;
-        sh.getRange(r, 1, 1, 3).setValues([[Number(l), String(nombre || ''), t]]);
+        sh.getRange(r, 1, 1, 3).setValues(filasSeguras_([[Number(l), String(nombre || ''), t]]));
         registrarCambio_('Tasas', l, 'Alta', '', t);
       }
       return { ok: true, tasa: t };
@@ -420,14 +430,14 @@ function guardarContacto(linea, cliente, correos, stp) {
       const previo = leerContactos_().get(l);
       if (previo) {
         sh.getRange(previo.fila, 5).setNumberFormat('@');
-        sh.getRange(previo.fila, 3, 1, 3).setValues([[cliente || previo.cliente, lista.join(', '), cuenta]]);
+        sh.getRange(previo.fila, 3, 1, 3).setValues(filasSeguras_([[cliente || previo.cliente, lista.join(', '), cuenta]]));
         registrarCambio_('Correos', l, 'Correos / STP', previo.correo + ' | ' + previo.stp, lista.join(', ') + ' | ' + cuenta);
       } else {
         const sh9 = spreadsheet_().getSheetByName(SHEETS.CACHE_REP9);
         const r9 = sh9 ? leerCache_(sh9, 30).find(r => normLinea_(r[0]) === l) : null;
         const r = Math.max(sh.getLastRow(), 2) + 1;
         sh.getRange(r, 5).setNumberFormat('@');
-        sh.getRange(r, 1, 1, 5).setValues([[r9 ? r9[2] : '', Number(l), cliente || (r9 ? r9[1] : ''), lista.join(', '), cuenta]]);
+        sh.getRange(r, 1, 1, 5).setValues(filasSeguras_([[r9 ? r9[2] : '', Number(l), cliente || (r9 ? r9[1] : ''), lista.join(', '), cuenta]]));
         registrarCambio_('Correos', l, 'Alta', '', lista.join(', ') + ' | ' + cuenta);
       }
       return { ok: true };
@@ -450,11 +460,16 @@ const VALIDADORES_CONFIG = {
   CONTEO_DIAS_AVISO: v => v === 'NATURALES' || v === 'HABILES',
   DIAS_TIPO_T_MENOS_5: v => /^\d+$/.test(v) && Number(v) >= 1 && Number(v) <= 15,
   DIAS_TIPO_T_MENOS_1: v => /^\d+$/.test(v) && Number(v) >= 1 && Number(v) <= 15,
-  TANDA_ANCHOR_FECHA: v => v === '' || /^\d{4}-\d{2}-\d{2}$/.test(v)
+  TANDA_ANCHOR_FECHA: v => v === '' || /^\d{4}-\d{2}-\d{2}$/.test(v),
+  HORA_CONTACTO_DESDE: v => /^\d+$/.test(v) && Number(v) >= 7 && Number(v) <= 21,
+  HORA_CONTACTO_HASTA: v => /^\d+$/.test(v) && Number(v) >= 8 && Number(v) <= 22,
+  ALERTA_CUOTA_CORREOS: v => /^\d+$/.test(v) && Number(v) <= 2000,
+  RESPALDO_SEMANAS: v => /^\d+$/.test(v) && Number(v) >= 1 && Number(v) <= 52
 };
 
 function getConfigUI() {
   return envolver_(() => {
+    requerir_('ver');
     const sh = spreadsheet_().getSheetByName(SHEETS.CONFIG);
     const filas = sh && sh.getLastRow() >= 3 ? sh.getRange(3, 1, sh.getLastRow() - 2, 3).getValues() : [];
     const params = filas.filter(r => String(r[0]).trim()).map(r => ({
@@ -491,7 +506,7 @@ function setConfig(clave, valor) {
       let nuevo = v;
       if (typeof actual === 'boolean' || /^(TRUE|FALSE)$/i.test(v)) nuevo = /^(TRUE|VERDADERO|SI|SÍ|1)$/i.test(v);
       else if (v !== '' && !isNaN(Number(v)) && typeof actual === 'number') nuevo = Number(v);
-      sh.getRange(3 + i, 2).setValue(nuevo);
+      sh.getRange(3 + i, 2).setValue(textoSeguro_(nuevo));
       registrarCambio_('Config', '', k, String(actual), String(nuevo));
       invalidarConfig_();
       return { ok: true, valor: nuevo };
@@ -508,7 +523,7 @@ function guardarInhabil(fecha, descripcion, estado) {
     return conCandado_(() => {
       const sh = spreadsheet_().getSheetByName(SHEETS.INHABILES);
       const r = Math.max(sh.getLastRow(), 1) + 1;
-      sh.getRange(r, 1, 1, 4).setValues([[fechaDeKey_(k), descripcion || (est === 'QUITAR' ? 'Se quita de inhábiles' : 'Inhábil adicional'), 'Captura en plataforma (' + usuarioActual_().email + ')', est]]);
+      sh.getRange(r, 1, 1, 4).setValues(filasSeguras_([[fechaDeKey_(k), descripcion || (est === 'QUITAR' ? 'Se quita de inhábiles' : 'Inhábil adicional'), 'Captura en plataforma (' + usuarioActual_().email + ')', est]]));
       sh.getRange(r, 1).setNumberFormat('dd/mm/yyyy');
       invalidarCalendario_();
       return { ok: true };
@@ -549,10 +564,10 @@ function setFechaSimulada(k) {
 
 // ─── CARTERA Y FICHA DE CLIENTE ────────────────────────────────────────────
 
-function getCartera() { return envolver_(() => armarCartera_()); }
-function getFichaCliente(linea) { return envolver_(() => armarFichaCliente_(linea)); }
-function calcularSaldoAFecha(linea, fecha) { return envolver_(() => calcularSaldoAFecha_(linea, String(fecha || ''))); }
-function getResumenInicio() { return envolver_(() => armarResumenInicio_()); }
+function getCartera() { return envolver_(() => { requerir_('ver'); return armarCartera_(); }); }
+function getFichaCliente(linea) { return envolver_(() => { requerir_('ver'); return armarFichaCliente_(linea); }); }
+function calcularSaldoAFecha(linea, fecha) { return envolver_(() => { requerir_('ver'); return calcularSaldoAFecha_(linea, String(fecha || '')); }); }
+function getResumenInicio() { return envolver_(() => { requerir_('ver'); return armarResumenInicio_(); }); }
 
 /** A quién le toca el aviso que sale el día k: fecha de vencimiento y fecha en que paga. */
 function avisosDelDia_(k, n, natural) {
@@ -566,6 +581,7 @@ function avisosDelDia_(k, n, natural) {
  */
 function getCalendarioMes(anio, mes) {
   return envolver_(() => {
+    requerir_('ver');
     const hoy = hoyKey_();
     const a = Number(anio) || Number(hoy.slice(0, 4)), m = Number(mes) || Number(hoy.slice(5, 7));
     if (m < 1 || m > 12 || a < 2000 || a > 2100) return { ok: false, error: 'Mes no válido.' };
@@ -615,6 +631,7 @@ function celdaCalendario_(k, ctx, primero, ultimo) {
  */
 function getCoberturaInicio(n) {
   return envolver_(() => {
+    requerir_('ver');
     const hoy = hoyKey_();
     const total = Math.min(Math.max(Number(n) || 14, 7), 31);
     const ctx = contextoCalendario_(hoy);
@@ -623,7 +640,7 @@ function getCoberturaInicio(n) {
     return { ok: true, hoy: hoy, natural: ctx.natural, a1: ctx.a1, a2: ctx.a2, coberturaHasta: ctx.ult, celdas: celdas };
   });
 }
-function getHojaTrabajo() { return envolver_(() => armarHojaTrabajo_()); }
-function getSaldosVencidos() { return envolver_(() => armarSaldosVencidos_()); }
-function getReporteCargado(tipo) { return envolver_(() => leerReporteCargado_(tipo)); }
-function getCortes() { return envolver_(() => ({ ok: true, cortes: leerCortes_(80), catalogos: { tasas: leerTasas_().size, correos: leerContactos_().size } })); }
+function getHojaTrabajo() { return envolver_(() => { requerir_('ver'); return armarHojaTrabajo_(); }); }
+function getSaldosVencidos() { return envolver_(() => { requerir_('ver'); return armarSaldosVencidos_(); }); }
+function getReporteCargado(tipo) { return envolver_(() => { requerir_('ver'); return leerReporteCargado_(tipo); }); }
+function getCortes() { return envolver_(() => { requerir_('ver'); return ({ ok: true, cortes: leerCortes_(80), catalogos: { tasas: leerTasas_().size, correos: leerContactos_().size } }); }); }

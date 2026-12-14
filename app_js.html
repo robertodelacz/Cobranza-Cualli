@@ -253,6 +253,7 @@ async function arrancar() {
   $('#yo-rol').textContent = ({ ADMIN: 'Administración', COORDINADORA: 'Coordinación', GERENTE: 'Gerencia', AUDITORIA: 'Consulta', SIN_ACCESO: 'Sin acceso' })[e.usuario.rol] || e.usuario.rol;
   $$('.nav-item').forEach(n => { const sm = $('small', n); if (sm) n.title = sm.textContent; });
   pintarBanners(); pintarCtx();
+  if (sinAcceso()) { irA('hoy'); return; }
   if (e.inicializado && e.cortes.rep1.cargado && e.cortes.rep9.cargado) await cargarCola(true);
   api('getResumenInicio').then(r => { S.resumen = r; if (S.vista === 'hoy') pintarHoy(); });
   cargarCobertura();
@@ -286,7 +287,15 @@ function pintarBanners() {
   $('#banners').innerHTML = b.join('');
 }
 
+const sinAcceso = () => !!(S.estado && S.estado.usuario && S.estado.usuario.rol === 'SIN_ACCESO');
+/* Quien no está en la hoja Usuarios solo ve este aviso: el servidor tampoco le entrega datos. */
+function pintarSinAcceso() {
+  const raiz = $('#v-hoy'); if (!raiz) return;
+  const nav = $('#nav'); if (nav) nav.classList.add('oculto');
+  raiz.innerHTML = '<div class="panel"><div class="vacio"><b>Esta cuenta aún no tiene acceso</b>La cuenta ' + esc(S.estado.usuario.email) + ' no está en la hoja Usuarios. Pide a la administración que la dé de alta con el rol que necesites y vuelve a abrir la plataforma.</div></div>';
+}
 function irA(v) {
+  if (sinAcceso()) v = 'hoy';
   S.vista = v; S.busqueda = ''; if (v !== 'ajustes') S.ajusteOk = null;
   cerrarLateral(); cerrarPop();
   $$('#nav button').forEach(b => b.setAttribute('aria-current', b.dataset.nav === v ? 'page' : 'false'));
@@ -589,6 +598,7 @@ function pintarCobertura() {
 
 function pintarHoy() {
   const raiz = $('#v-hoy'); if (!raiz || !S.estado) return;
+  if (sinAcceso()) return pintarSinAcceso();
   const e = S.estado, t = e.tanda, tx = textoHeroe(), P = pasosHoy(), g = P.g;
   let acc = '';
   if (P.colaOk && g.listos.length && can('enviar')) acc = '<button class="btn principal grande" data-enviar-listos>' + icoI('enviar') + 'Enviar ' + pl(g.listos.length, 'aviso', 'avisos') + '</button><button class="btn grande" data-ir="avisos">Revisar la lista</button>';
@@ -1055,6 +1065,7 @@ function pintarAvisos() {
 
   let h = '<div class="titulo-pag"><div><h2>Enviar avisos</h2><p class="para">Los correos de cobro que salen hoy: revisa, quita los que no quieras y envía.</p><p class="lead">Calculados con el Rep1 de ' + esc(cuandoTxt(c.frescura.rep1.corte.fechaHora)) + ' y el Rep9 de ' + esc(cuandoTxt(c.frescura.rep9.corte.fechaHora)) + '.' + (c.vigenciaHasta && c.vigenciaHasta >= c.hoy ? ' Estos reportes sirven para enviar hasta el ' + esc(dLarga(c.vigenciaHasta)) + '.' : '') + '</p></div>' +
     '<div class="acciones-pag"><button class="btn texto chico" data-hist-descartes>Historial de descartes</button><input class="buscar" type="search" placeholder="Buscar cliente o línea" value="' + esc(S.busqueda) + '" aria-label="Buscar"></div></div>';
+  if (fueraDeHorario()) h += '<div class="banner" style="margin-bottom:6px">' + ico('warn') + '<span>Ahora no se envían avisos: el horario de contacto con clientes es de ' + c.ventana.desde + ':00 a ' + c.ventana.hasta + ':00 horas. Los pendientes salen cuando abra la ventana.</span></div>';
   if (caducos) h += '<div class="banner" style="margin-bottom:6px">' + ico('warn') + '<span>Los reportes ya no están al día, por eso no se puede enviar nada.</span><button class="btn chico" data-ir="reportes">Cargar reportes</button></div>';
 
   h += '<div class="av-tabs" role="tablist" aria-label="Clasificación de los avisos">' + tabs.map(t =>
@@ -1359,7 +1370,14 @@ async function abrirCuota(key) {
 }
 
 /* ─── Envío ────────────────────────────────────────────────────────────── */
+const fueraDeHorario = () => !!(S.cola && S.cola.ventana && !S.cola.ventana.abierta);
 function confirmarEnvio(keys) {
+  if (fueraDeHorario()) {
+    const v = S.cola.ventana;
+    const velo0 = abrirModal({ titulo: 'Ahora no se pueden enviar avisos', cuerpo: '<p>Los avisos solo salen entre las <b>' + v.desde + ':00</b> y las <b>' + v.hasta + ':00</b> horas, que es el horario permitido para contactar a los clientes.</p><p style="margin-top:8px;color:var(--g600)">Vuelve a intentarlo dentro de ese horario; los avisos pendientes siguen en la lista.</p>', pie: '<button class="btn principal" data-cerrar>Entendido</button>' });
+    $('[data-cerrar]', velo0).addEventListener('click', cerrarModal);
+    return;
+  }
   const items = keys.map(k => S.cola.items.find(i => i.key === k)).filter(Boolean);
   if (!items.length) return;
   const rev = items.filter(i => i.estado === 'REVISAR');
@@ -1930,6 +1948,14 @@ const CONFIG_GRUPOS = [
     ['HORA_RECORDATORIO', 'Hora del recordatorio de la mañana (Rep9 de cada día y Rep1 cuando toca)', 'De 0 a 23.', 'num'],
     ['HORA_ESCALACION', 'Hora del aviso si siguen sin cargarse', 'De 0 a 23.', 'num'],
     ['CHAT_MENCION', 'A quién mencionar en el Chat', 'all, o el ID de usuario (users/123…). Vacío no menciona.', 'txt']], chat: true },
+  { t: 'Cumplimiento y seguridad', n: 'Horario de contacto con clientes, datos de aclaraciones, alertas y respaldos.', p: [
+    ['HORA_CONTACTO_DESDE', 'Hora desde la que se envían avisos', 'De 7 a 21. Solo se puede acortar: las disposiciones de CONDUSEF permiten contactar entre las 7:00 y las 22:00.', 'num'],
+    ['HORA_CONTACTO_HASTA', 'Hora en que se cierra el envío', 'De 8 a 22. A partir de esa hora no sale ningún aviso hasta el día siguiente.', 'num'],
+    ['CONTACTO_ACLARACIONES', 'Medio para aclaraciones o quejas (aparece en el aviso)', 'Correo, teléfono y domicilio de la unidad de atención. Vacío = el aviso no lleva esa línea. Se recomienda llenarlo.', 'txt'],
+    ['ALERTA_CUOTA_CORREOS', 'Avisar por Chat si quedan menos correos que…', 'Cuota diaria de Google; cada copia (CC/BCC) cuenta como un destinatario. 0 = sin alerta.', 'num'],
+    ['RESPALDO_SEMANAL', 'Respaldo semanal de las hojas críticas', 'Cada lunes se copian Bitácora, Descartes, Ajustes, Usuarios y catálogos a un archivo aparte. Para activarlo usa "Instalar o reinstalar".', 'bool'],
+    ['RESPALDO_SEMANAS', 'Semanas de respaldo que se conservan', 'De 1 a 52.', 'num'],
+    ['REVISAR_REBOTES', 'Vigilar avisos rebotados', 'Opcional. Revisa cada día los "no se pudo entregar" de la cuenta que envía. Requiere el permiso de lectura de Gmail (ver README).', 'bool']] },
   { t: 'Ajustes de saldo', n: '', p: [
     ['UMBRAL_AJUSTE_APROBACION', 'Monto desde el cual otro usuario debe aprobar', '', 'num'],
     ['APROBADORES', 'Quiénes pueden aprobar', 'Correos separados por coma. Vacío quiere decir que no se pide aprobación.', 'txt']] },

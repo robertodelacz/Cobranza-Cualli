@@ -218,7 +218,7 @@ function guardarCache_(tipo, rows, meta) {
   const last = sh.getLastRow();
   if (last > 4) sh.getRange(5, 1, last - 4, sh.getMaxColumns()).clearContent();
   sh.getRange(4, 1, 1, n).setValues([headers]);
-  sh.getRange(5, 1, grabar.length, n).setValues(grabar);
+  sh.getRange(5, 1, grabar.length, n).setValues(filasSeguras_(grabar));
   if (esRep1) sh.getRange(5, 1, grabar.length, 1).setNumberFormat('dd/MM/yyyy');
   else sh.getRange(5, 5, grabar.length, 2).setNumberFormat('dd/MM/yyyy');
 
@@ -403,7 +403,7 @@ function agregarBitacora_(filas) {
   const sh = spreadsheet_().getSheetByName(SHEETS.BITACORA);
   if (!sh) throw new Error('Hoja Bitacora_Envios no encontrada.');
   const r = Math.max(sh.getLastRow(), 2) + 1;
-  sh.getRange(r, 1, filas.length, BITACORA_COLS).setValues(filas);
+  sh.getRange(r, 1, filas.length, BITACORA_COLS).setValues(filasSeguras_(filas));
   sh.getRange(r, 1, filas.length, 1).setNumberFormat('yyyy-mm-dd hh:mm:ss');
   sh.getRange(r, 2, filas.length, 1).setNumberFormat('dd/mm/yyyy');
   sh.getRange(r, 7, filas.length, 1).setNumberFormat('$#,##0.00');

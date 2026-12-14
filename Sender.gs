@@ -11,6 +11,9 @@
  *    (el estado sale de la bitácora, así que nada se envía dos veces).
  *  - En MODO_PRUEBA todo llega a un buzón de prueba, se marca ENVIADO_PRUEBA
  *    y NO consume el aviso real.
+ *  - Cada correo enviado se anota en la Bitácora AL MOMENTO (no en bloques): si la
+ *    ejecución se corta, no quedan correos sin registrar y no se duplican al reintentar.
+ *  - Solo se envía dentro de la ventana de contacto (por omisión 7:00 a 22:00).
  */
 
 const PRESUPUESTO_MS = 240000;
@@ -60,6 +63,8 @@ function ejecutarEnvios_(keys, opts) {
   opts = opts || {};
   const origen = opts.origen || 'MANUAL';
   const esReenvio = origen === 'REENVIO';
+  const vent = ventanaContacto_();
+  if (!vent.abierta) return { ok: false, codigo: 'FUERA_DE_HORARIO', ventana: vent, error: textoFueraDeHorario_(vent) };
   const lock = LockService.getScriptLock();
   if (!lock.tryLock(25000)) return { ok: false, error: 'Hay otro envío en curso. Espera a que termine e intenta de nuevo.' };
 
@@ -67,7 +72,10 @@ function ejecutarEnvios_(keys, opts) {
   const bitacora = [];
   const resultados = [];
   const pendientes = [];
-  let enviados = 0, errores = 0, omitidos = 0;
+  const sinRegistrar = [];      // filas de correos ya enviados que no se pudieron anotar (se reintenta al final)
+  let enviados = 0, errores = 0, omitidos = 0, cuotaRestante = null;
+  // Un correo enviado se anota en la Bitácora de inmediato; si la hoja falla, se reintenta al terminar.
+  const anotarYa = fila => { try { agregarBitacora_([fila]); } catch (e) { logErr_('bitácora', e); sinRegistrar.push(fila); } };
 
   try {
     const calc = calcularCola_();
@@ -77,11 +85,12 @@ function ejecutarEnvios_(keys, opts) {
     const usuario = usuarioActual_().email;
     const ahora = new Date();
     let cuotaDisponible = Infinity;
-    try { cuotaDisponible = MailApp.getRemainingDailyQuota(); } catch (e) {}
+    try { cuotaDisponible = MailApp.getRemainingDailyQuota(); } catch (e) { logErr_('cuota diaria', e); }
 
     for (let n = 0; n < keys.length; n++) {
       const key = keys[n];
       if (Date.now() - inicio > PRESUPUESTO_MS) { pendientes.push.apply(pendientes, keys.slice(n)); break; }
+      if (!ventanaContacto_().abierta) { pendientes.push.apply(pendientes, keys.slice(n)); resultados.push({ key: key, ok: false, estado: 'PENDIENTE', error: 'Se cerró la ventana de contacto; el resto sale mañana.' }); break; }
       const item = mapa.get(key);
       const omitir = (motivo) => {
         omitidos++;
@@ -117,7 +126,7 @@ function ejecutarEnvios_(keys, opts) {
         enviados++;
         const status = destino.prueba ? 'ENVIADO_PRUEBA' : 'ENVIADO';
         const msg = (esReenvio ? 'Reenvío: ' + (opts.motivo || '') : 'OK') + (destino.prueba ? ' (modo prueba → ' + destino.to[0] + ')' : '');
-        bitacora.push(filaBitacora_(item, ahora, usuario, calc, status, msg, origen, tipo, destino.to, destino.prueba ? destino.to[0] : item.destinatarios.join(', ')));
+        anotarYa(filaBitacora_(item, ahora, usuario, calc, status, msg, origen, tipo, destino.to, destino.prueba ? destino.to[0] : item.destinatarios.join(', ')));
         resultados.push({ key: key, ok: true, estado: status, cliente: item.cliente });
         Utilities.sleep(150);
       } catch (err) {
@@ -128,10 +137,25 @@ function ejecutarEnvios_(keys, opts) {
       if (bitacora.length >= 10) { agregarBitacora_(bitacora.splice(0, bitacora.length)); }
     }
   } finally {
-    try { if (bitacora.length) agregarBitacora_(bitacora); } finally { lock.releaseLock(); }
+    try {
+      if (bitacora.length) agregarBitacora_(bitacora.splice(0, bitacora.length));
+      if (sinRegistrar.length) agregarBitacora_(sinRegistrar.splice(0, sinRegistrar.length));
+    } catch (e) {
+      logErr_('bitácora (cierre)', e);
+      chatEnviar_('⚠️ *Bitácora incompleta:* se enviaron correos que no se pudieron anotar en la hoja Bitacora_Envios (' + String(e && e.message ? e.message : e) + '). Revisa la hoja antes de volver a enviar para no duplicar avisos.', false);
+    } finally { lock.releaseLock(); }
+  }
+  try { cuotaRestante = MailApp.getRemainingDailyQuota(); } catch (e) { logErr_('cuota restante', e); }
+  const umbral = Math.round(cfgNum_('ALERTA_CUOTA_CORREOS', 150));
+  if (enviados && umbral > 0 && cuotaRestante !== null && cuotaRestante < umbral) {
+    chatEnviar_('⚠️ *Cuota diaria de correos de Google:* quedan *' + cuotaRestante + '* destinatarios por hoy (cada copia CC/BCC cuenta como uno).', false);
   }
   return { ok: true, enviados: enviados, errores: errores, omitidos: omitidos, pendientes: pendientes, resultados: resultados,
-           duracionSeg: Math.round((Date.now() - inicio) / 1000) };
+           cuotaRestante: cuotaRestante, duracionSeg: Math.round((Date.now() - inicio) / 1000) };
+}
+
+function textoFueraDeHorario_(v) {
+  return 'Fuera del horario de contacto con clientes (' + v.desde + ':00 a ' + v.hasta + ':00 hora de México). Los avisos se envían dentro de ese horario; ahora son las ' + v.hora + ':00.';
 }
 
 function filaBitacora_(item, ahora, usuario, calc, status, mensaje, origen, tipo, destinatarios, correosTexto) {
@@ -146,6 +170,14 @@ function filaBitacora_(item, ahora, usuario, calc, status, mensaje, origen, tipo
 // ─── ENVÍO AUTOMÁTICO (trigger) ────────────────────────────────────────────
 
 function envioAutomaticoDiario() {
+  try { envioAutomaticoDiario_(); } catch (e) {
+    logErr_('envío automático', e);
+    chatEnviar_('⚠️ *Envío automático con falla:* ' + String(e && e.message ? e.message : e) + '. Revisa la plataforma y la hoja Bitacora_Envios antes de reenviar.', false);
+    throw e;
+  }
+}
+
+function envioAutomaticoDiario_() {
   if (!cfgBool_('ENVIO_AUTOMATICO', false)) return;
   const hoy = hoyKey_();
   // con días naturales los avisos también salen en sábado, domingo e inhábiles (con los reportes del último día hábil)
@@ -156,5 +188,6 @@ function envioAutomaticoDiario() {
   const bloqueadas = calc.items.filter(i => i.estado === 'BLOQUEADA' || i.estado === 'REVISAR');
   if (!listas.length && !bloqueadas.length) return;
   const res = listas.length ? ejecutarEnvios_(listas, { origen: 'AUTO' }) : { ok: true, enviados: 0, errores: 0, omitidos: 0, pendientes: [] };
+  if (!res.ok) { chatEnviar_('⚠️ *Envío automático no realizado:* ' + res.error, false); return; }
   chatResumenEnvio_(res, bloqueadas, 'automático');
 }

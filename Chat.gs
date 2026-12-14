@@ -79,8 +79,9 @@ function notificarEquipo_(asunto, lineas, conMencion) {
   const to = cfgStr_('NOTIFICAR_A', '');
   if (to) {
     try {
-      const html = '<div style="font-family:Arial,sans-serif;font-size:14px;line-height:1.5"><h3 style="margin:0 0 8px">' + asunto + '</h3>' +
-        cuerpo.map(l => '<p style="margin:4px 0">' + l.replace(/\*([^*]+)\*/g, '<b>$1</b>').replace(/(https?:\/\/\S+)/g, '<a href="$1">$1</a>') + '</p>').join('') + '</div>';
+      // se escapa primero y después se aplican negritas y enlaces: nada de lo que venga en el texto se interpreta como HTML
+      const html = '<div style="font-family:Arial,sans-serif;font-size:14px;line-height:1.5"><h3 style="margin:0 0 8px">' + escaparHtml_(asunto) + '</h3>' +
+        cuerpo.map(l => '<p style="margin:4px 0">' + escaparHtml_(l).replace(/\*([^*]+)\*/g, '<b>$1</b>').replace(/(https?:\/\/[^\s<>"']+)/g, '<a href="$1">$1</a>') + '</p>').join('') + '</div>';
       MailApp.sendEmail(to, '[Cobranza] ' + asunto, asunto + '\n\n' + cuerpo.join('\n').replace(/\*/g, ''), { htmlBody: html, name: 'Cobranza Preventiva' });
       res.correo = { ok: true };
     } catch (e) { res.correo = { ok: false, error: String(e.message || e) }; }
@@ -233,7 +234,7 @@ function chatResumenEnvio_(res, pendientesRevision, origen) {
  * hora indicada.
  */
 function instalarTriggers() {
-  const manejadores = ['avisoVisperaDescarga', 'recordatorioDescarga', 'escalarDescarga', 'envioAutomaticoDiario', 'cronEnvioDiario'];
+  const manejadores = ['avisoVisperaDescarga', 'recordatorioDescarga', 'escalarDescarga', 'envioAutomaticoDiario', 'cronEnvioDiario', 'respaldoSemanal', 'revisarRebotes'];
   ScriptApp.getProjectTriggers().forEach(t => { if (manejadores.indexOf(t.getHandlerFunction()) >= 0) ScriptApp.deleteTrigger(t); });
   const creados = [];
   const crear = (fn, hora) => { ScriptApp.newTrigger(fn).timeBased().everyDays(1).atHour(hora).nearMinute(5).inTimezone(TZ).create(); creados.push(fn + ' ~' + hora + ':05'); };
@@ -241,6 +242,11 @@ function instalarTriggers() {
   crear('recordatorioDescarga', Math.round(cfgNum_('HORA_RECORDATORIO', 8)));
   crear('escalarDescarga', Math.round(cfgNum_('HORA_ESCALACION', 9)));
   if (cfgBool_('ENVIO_AUTOMATICO', false)) crear('envioAutomaticoDiario', Math.round(cfgNum_('HORA_ENVIO_AUTOMATICO', 10)));
+  if (cfgBool_('RESPALDO_SEMANAL', true)) {
+    ScriptApp.newTrigger('respaldoSemanal').timeBased().onWeekDay(ScriptApp.WeekDay.MONDAY).atHour(6).nearMinute(30).inTimezone(TZ).create();
+    creados.push('respaldoSemanal ~lunes 6:30');
+  }
+  if (cfgBool_('REVISAR_REBOTES', false)) crear('revisarRebotes', 17);
   return { ok: true, triggers: creados };
 }
 

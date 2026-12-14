@@ -7,7 +7,7 @@ function build(opts) {
   const data = JSON.parse(fs.readFileSync(__dirname + '/maestro.json', 'utf8'));
   let tz = opts.sheetTz || 'America/Phoenix';          // inferencia: hoja en UTC-7
   const sheets = {};
-  const mails = [], fetches = [], triggers = [], props = {};
+  const mails = [], fetches = [], triggers = [], props = {}, destinos = {};
 
   const toCell = v => v;
   function Sheet(name, grid) { this.name = name; this.grid = grid || []; }
@@ -39,6 +39,19 @@ function build(opts) {
     };
     return new Proxy(rng, { get(t, p) { if (p in t) return t[p]; return () => new Proxy(rng, this); } });
   };
+  Sheet.prototype.getName = function () { return this.name; };
+  Sheet.prototype.setName = function (n) { this.name = n; return this; };
+  Sheet.prototype.getProtections = function () { return this.protecciones || []; };
+  Sheet.prototype.protect = function () {
+    const p = { desc: '', editores: [{ getEmail: () => 'robertodelacruz@cualli.mx' }, { getEmail: () => 'otro@cualli.mx' }], dominio: true };
+    p.setDescription = d => { p.desc = d; return p; }; p.getDescription = () => p.desc;
+    p.addEditor = u => { if (!p.editores.some(e => e.getEmail() === u.getEmail())) p.editores.push(u); return p; };
+    p.getEditors = () => p.editores.slice();
+    p.removeEditors = us => { p.editores = p.editores.filter(e => !us.some(u => u.getEmail() === e.getEmail())); return p; };
+    p.canDomainEdit = () => p.dominio; p.setDomainEdit = v => { p.dominio = v; return p; };
+    (this.protecciones = this.protecciones || []).push(p); return p;
+  };
+  Sheet.prototype.copyTo = function (dest) { const c = new Sheet(this.name, JSON.parse(JSON.stringify(this.grid))); dest.__sheets.push(c); return c; };
   Sheet.prototype.insertSheet = null;
   Sheet.prototype.setRowHeight = Sheet.prototype.setColumnWidth = Sheet.prototype.setFrozenRows = function () {};
   Object.keys(data).forEach(n => sheets[n] = new Sheet(n, data[n]));
@@ -52,21 +65,28 @@ function build(opts) {
     setSpreadsheetTimeZone: z => { tz = z; }
   };
   const ctx = makeContext({
-    SpreadsheetApp: { openById: () => ss },
+    SpreadsheetApp: {
+      openById: id => id === (opts.idOriginal || 'ORIGINAL') || !destinos[id] ? ss : destinos[id],
+      ProtectionType: { SHEET: 'SHEET', RANGE: 'RANGE' },
+      create: nombre => { const id = 'DEST' + Object.keys(destinos).length; const sheetsD = [new Sheet('Hoja 1', [])]; const d = { id, nombre, __sheets: sheetsD,
+        getId: () => id, getSheets: () => sheetsD.slice(), getSheetByName: n => sheetsD.find(x => x.name === n) || null,
+        deleteSheet: sh => { sheetsD.splice(sheetsD.indexOf(sh), 1); } }; destinos[id] = d; return d; }
+    },
     PropertiesService: { getScriptProperties: () => ({ getProperty: k => props[k] || null, setProperty: (k, v) => { props[k] = v; }, deleteProperty: k => { delete props[k]; } }) },
     LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock: () => {} }) },
     MailApp: { sendEmail: (to, subj, plain, adv) => { if (opts.failTo && to.indexOf(opts.failTo) >= 0) throw new Error('Servicio no disponible'); mails.push({ to, subj, plain, adv }); }, getRemainingDailyQuota: () => opts.cuota === undefined ? 1500 : opts.cuota },
-    Session: { getActiveUser: () => ({ getEmail: () => opts.usuario || 'robertodelacruz@cualli.mx' }) },
+    Session: { getActiveUser: () => ({ getEmail: () => opts.usuario || 'robertodelacruz@cualli.mx' }), getEffectiveUser: () => ({ getEmail: () => opts.dueno || 'robertodelacruz@cualli.mx' }) },
     UrlFetchApp: { fetch: (u, o) => { fetches.push({ u, o }); return { getResponseCode: () => 200 }; } },
     ScriptApp: { getProjectTriggers: () => triggers, deleteTrigger: t => { triggers.splice(triggers.indexOf(t), 1); },
-      newTrigger: fn => { const t = { fn, getHandlerFunction: () => fn }; const b = { timeBased: () => b, everyDays: () => b, atHour: () => b, nearMinute: () => b, inTimezone: () => b, create: () => { triggers.push(t); return t; } }; return b; },
-      getService: () => ({ getUrl: () => 'https://script.google.com/macros/s/XXXX/exec' }) },
+      newTrigger: fn => { const t = { fn, getHandlerFunction: () => fn }; const b = { timeBased: () => b, everyDays: () => b, onWeekDay: () => b, atHour: () => b, nearMinute: () => b, inTimezone: () => b, create: () => { triggers.push(t); return t; } }; return b; },
+      getService: () => ({ getUrl: () => 'https://script.google.com/macros/s/XXXX/exec' }), WeekDay: { MONDAY: 'MONDAY' } },
     Logger: { log: () => {} },
     HtmlService: {},
-    __HOY__: opts.hoy || ''
+    __HOY__: opts.hoy || '',
+    __HORA__: opts.hora === undefined ? 12 : opts.hora
   });
-  loadGs(ctx, ['Config.gs', 'Calendario.gs', 'Tandas.gs', 'Datos.gs', 'Motor.gs', 'Email.gs', 'Sender.gs', 'Chat.gs', 'Setup.gs', 'Cartera.gs', 'Api.gs']);
+  loadGs(ctx, ['Config.gs', 'Calendario.gs', 'Tandas.gs', 'Datos.gs', 'Motor.gs', 'Email.gs', 'Sender.gs', 'Chat.gs', 'Setup.gs', 'Seguridad.gs', 'Cartera.gs', 'Api.gs']);
   const run = s => require('vm').runInContext(s, ctx);
-  return { ctx, run, sheets, mails, fetches, triggers, props, ss, setTz: z => { tz = z; }, plain: o => JSON.parse(JSON.stringify(o)) };
+  return { ctx, run, sheets, mails, fetches, triggers, props, ss, destinos, setTz: z => { tz = z; }, plain: o => JSON.parse(JSON.stringify(o)) };
 }
 module.exports = { build };

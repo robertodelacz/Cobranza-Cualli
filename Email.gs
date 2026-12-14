@@ -50,6 +50,11 @@ function construirHTML_(item, fechaLarga, moneda, esVispera, montoAnterior) {
   const stp = escaparHtml_(String(item.cuentaSTP || '—'));
   const firma = escaparHtml_(cfgStr_('FIRMA_NOMBRE', 'Karelia Monroy'));
   const conVencido = item.plantilla === 'B';
+  // Medio para aclaraciones o quejas (CONTACTO_ACLARACIONES en Config). Sin texto, no se agrega la línea.
+  const contacto = cfgStr_('CONTACTO_ACLARACIONES', '').trim();
+  const aclaraciones = contacto
+    ? '<tr><td style="padding:0 36px 15px 36px;"><p style="font-family: Arial, sans-serif; margin:0; font-size:12px; color:' + COLOR.GRAY_INST + '; line-height:1.6; text-align: justify;"><strong style="color:' + COLOR.GRAY_DARK + ';">Aclaraciones o quejas:</strong> ' + escaparHtml_(contacto) + '</p></td></tr>\n'
+    : '';
 
   const intro = esVispera
     ? 'Le enviamos un segundo recordatorio: el próximo <strong style="color:' + COLOR.GRAY_DARK + ';">' + escaparHtml_(fechaLarga) + '</strong> le corresponde realizar el pago de su línea de crédito No. <strong style="color:' + COLOR.GRAY_DARK + ';">' + linea + '</strong>, por el importe que se detalla a continuación:'
@@ -97,6 +102,7 @@ notaVencido + notaActualizado +
 '<tr><td style="padding:0 36px 22px 36px;"><p style="font-family: Arial, sans-serif; margin:0; font-size:14px; color:' + COLOR.GRAY_INST + '; line-height:1.55; padding-top:14px; border-top:2px solid ' + COLOR.YELLOW + '; text-align: justify;">Es importante realizar su pago en tiempo y forma para mantener su cuenta al corriente y evitar la generación de intereses moratorios y/o comisiones. Considere que la hora límite de recepción de pagos a fin de mes es a las <strong style="color:#000000;">5:00 pm</strong>; los depósitos realizados después de esta hora se aplicarán con fecha del día hábil siguiente.</p></td></tr>\n' +
 // Cierre y firma
 '<tr><td style="padding:0 36px 15px 36px;"><p style="font-family: Arial, sans-serif; margin:0; font-size:13px; color:' + COLOR.GRAY_INST + '; line-height:1.6; text-align: justify;">Agradecemos su confirmación de depósito por este medio. Cualquier duda o aclaración estamos a sus órdenes.</p></td></tr>\n' +
+aclaraciones +
 '<tr><td style="padding:0 36px 30px 36px;"><p style="font-family: Arial, sans-serif; margin:0 0 6px 0; font-size:13px; color:' + COLOR.GRAY_INST + ';">Atentamente,</p><p style="font-family: Arial, sans-serif; margin:0; font-size:14px; font-weight:bold; color:' + COLOR.GRAY_DARK + ';">' + firma + '</p></td></tr>\n' +
 // Pie
 '<tr><td style="padding:25px 36px; background-color:#F8F9FA; border-top:1px solid #E9ECEF;">\n' +
@@ -124,8 +130,10 @@ function construirTextoPlano_(item, fechaLarga, moneda, esVispera, montoAnterior
   lineas.push('Cantidad a pagar: ' + formatearMoney_(item.total, moneda) + ' ' + moneda);
   lineas.push('', 'Cuenta de depósito:', '  Banco: ' + BANCO_FIJO, '  Beneficiario: ' + BENEFICIARIO_FIJO, '  CLABE: ' + (item.cuentaSTP || '—'), '',
     'Es importante realizar su pago en tiempo y forma para evitar la generación de intereses moratorios y/o comisiones. La hora límite de recepción de pagos a fin de mes es las 5:00 pm; los depósitos posteriores se aplican con fecha del día hábil siguiente.', '',
-    'Agradecemos su confirmación de depósito por este medio. Cualquier duda o aclaración estamos a sus órdenes.', '',
-    'Atentamente,', cfgStr_('FIRMA_NOMBRE', 'Karelia Monroy'), '--', 'Financiera Cualli SAPI de CV SOFOM ENR', 'cualli.mx', '',
+    'Agradecemos su confirmación de depósito por este medio. Cualquier duda o aclaración estamos a sus órdenes.', '');
+  const contacto = cfgStr_('CONTACTO_ACLARACIONES', '').trim();
+  if (contacto) lineas.push('Aclaraciones o quejas: ' + contacto, '');
+  lineas.push('Atentamente,', cfgStr_('FIRMA_NOMBRE', 'Karelia Monroy'), '--', 'Financiera Cualli SAPI de CV SOFOM ENR', 'cualli.mx', '',
     'Este mensaje se generó automáticamente con fines informativos. Si usted ya realizó el pago correspondiente, le pedimos hacer caso omiso de este recordatorio.', '',
     'AVISO LEGAL: ' + AVISO_LEGAL);
   return lineas.join('\n');

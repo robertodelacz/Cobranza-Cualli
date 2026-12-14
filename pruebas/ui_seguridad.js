@@ -1,0 +1,71 @@
+// Seguridad y cumplimiento en Chromium real: usuario sin acceso y envío fuera del horario de contacto.
+const path = require('path'), fs = require('fs');
+const ROOT = path.resolve(__dirname, '..');
+const NM = process.env.NODE_MODULES_EXTRA || '/opt/npm-tools/node_modules';
+const { chromium } = require(NM + '/playwright');
+const { build } = require('./mock');
+const inc = n => fs.readFileSync(ROOT + '/' + n + '.html', 'utf8');
+const html = inc('index').replace(/<\?!= include\('(\w+)'\); \?>/g, (_, n) => inc(n));
+const OUT = process.env.SHOTS || '/tmp/claude-0/shots'; fs.mkdirSync(OUT, { recursive: true });
+const log = []; const check = (n, ok, x) => { log.push((ok ? 'ok   - ' : 'FALLA - ') + n + (x ? '  ' + x : '')); if (!ok) process.exitCode = 1; };
+
+async function abrir(browser, m, ancho) {
+  const page = await (await browser.newContext({ viewport: { width: ancho || 1440, height: 900 } })).newPage();
+  const errs = []; page.on('pageerror', e => errs.push(e.message));
+  await page.route('**/xlsx.full.min.js', r => r.abort()); await page.route('https://fonts.googleapis.com/**', r => r.abort()); await page.route('https://fonts.gstatic.com/**', r => r.abort());
+  const llamadas = [];
+  await page.exposeFunction('__gs', (fn, args) => { llamadas.push(fn); try { return JSON.stringify(m.plain(m.run(fn + '(' + args.map(a => JSON.stringify(a === undefined ? null : a)).join(',') + ')'))); } catch (e) { return JSON.stringify({ ok: false, error: String(e.message) }); } });
+  const mock = `<script>(function(){const mk=(ok,ko)=>new Proxy({},{get:(_,p)=>{if(p==='withSuccessHandler')return f=>mk(f,ko);if(p==='withFailureHandler')return f=>mk(ok,f);return (...a)=>{window.__gs(p,a).then(r=>ok&&ok(JSON.parse(r)))}}});window.google={script:{run:mk(null,null)}};})();</script>`;
+  await page.setContent(html.replace('<body>', '<body>' + mock), { waitUntil: 'load' });
+  return { page, errs, llamadas };
+}
+
+(async () => {
+  const browser = await chromium.launch({ executablePath: '/opt/pw-browsers/chromium', args: ['--no-sandbox'] });
+
+  // 1. Cuenta que no está en la hoja Usuarios
+  const m1 = build({ hoy: '2026-08-26', usuario: 'otro@cualli.mx' });
+  const a = await abrir(browser, m1);
+  await a.page.waitForSelector('#v-hoy .vacio', { timeout: 8000 }); await a.page.waitForTimeout(500);
+  const txt = await a.page.textContent('#v-hoy');
+  check('sin acceso: se explica qué hacer', /no tiene acceso/.test(txt) && /otro@cualli\.mx/.test(txt) && /hoja Usuarios/.test(txt));
+  check('sin acceso: el menú de secciones no se muestra', await a.page.evaluate(() => document.getElementById('nav').classList.contains('oculto')));
+  await a.page.evaluate(() => irA('cartera')); await a.page.waitForTimeout(400);
+  check('sin acceso: no se puede navegar a otras secciones', /no tiene acceso/.test(await a.page.textContent('#v-hoy')) && !(await a.page.evaluate(() => !document.getElementById('v-hoy').classList.contains('oculto') ? false : true)));
+  check('sin acceso: la interfaz no pidió datos al servidor', a.llamadas.every(f => f === 'getEstadoInicial'), a.llamadas.join(','));
+  await a.page.screenshot({ path: OUT + '/seg1_sin_acceso.png' });
+  check('sin acceso: sin errores de JavaScript', a.errs.length === 0, a.errs.join(' | '));
+
+  // 2. Fuera del horario de contacto (23:00)
+  const m2 = build({ hoy: '2026-08-26', hora: 23 }); m2.sheets.Config.grid.push(['MODO_PRUEBA', false, '']); m2.run('invalidarConfig_()');
+  const b = await abrir(browser, m2);
+  await b.page.waitForSelector('#v-hoy h1, #v-hoy .hero2', { timeout: 8000 }); await b.page.waitForTimeout(700);
+  await b.page.evaluate(() => cargarCola(true)); await b.page.waitForTimeout(500); await b.page.click('[data-nav="avisos"]'); await b.page.waitForSelector('#v-avisos .av-tabs'); await b.page.waitForTimeout(400);
+  check('fuera de horario: la pantalla de avisos lo dice con el horario', /horario de contacto con clientes es de 7:00 a 22:00/.test(await b.page.textContent('#v-avisos')));
+  await b.page.screenshot({ path: OUT + '/seg2_fuera_horario.png' });
+  const btn = await b.page.$('[data-enviar-sel]');
+  check('hay botón de envío para probar', !!btn);
+  if (btn) { await btn.click(); await b.page.waitForSelector('.modal', { timeout: 3000 }); }
+  const modal = await b.page.textContent('.modal');
+  check('fuera de horario: el botón Enviar muestra el motivo y no envía', /Ahora no se pueden enviar avisos/.test(modal) && /7:00/.test(modal) && /22:00/.test(modal) && m2.mails.length === 0);
+  await b.page.screenshot({ path: OUT + '/seg3_modal_horario.png' });
+  check('fuera de horario: sin errores de JavaScript', b.errs.length === 0, b.errs.join(' | '));
+
+  // 3. Dentro del horario todo sigue igual
+  const m3 = build({ hoy: '2026-08-26', hora: 12 }); m3.sheets.Config.grid.push(['MODO_PRUEBA', false, '']); m3.run('invalidarConfig_()');
+  const c = await abrir(browser, m3);
+  await c.page.waitForSelector('#v-hoy h1, #v-hoy .hero2', { timeout: 8000 }); await c.page.waitForTimeout(700);
+  await c.page.evaluate(() => cargarCola(true)); await c.page.waitForTimeout(500); await c.page.click('[data-nav="avisos"]'); await c.page.waitForSelector('#v-avisos .av-tabs'); await c.page.waitForTimeout(400);
+  check('en horario: no aparece el aviso de horario', !/horario de contacto con clientes/.test(await c.page.textContent('#v-avisos')));
+  const b3 = await c.page.$('[data-enviar-sel]'); if (b3) { await b3.click(); await c.page.waitForSelector('.modal'); }
+  check('en horario: el botón abre la confirmación normal', /Enviar \d+ avisos?|Enviar este aviso/.test(await c.page.textContent('.modal')));
+  // Configuración muestra el grupo nuevo
+  await c.page.keyboard.press('Escape'); await c.page.evaluate(() => irA('config')); await c.page.waitForTimeout(600);
+  const cfg = await c.page.textContent('#v-config');
+  check('Configuración trae "Cumplimiento y seguridad" con horario, aclaraciones y respaldo', /Cumplimiento y seguridad/.test(cfg) && /Hora desde la que se envían avisos/.test(cfg) && /aclaraciones o quejas/i.test(cfg) && /Respaldo semanal/.test(cfg));
+  await c.page.screenshot({ path: OUT + '/seg4_config.png', fullPage: true });
+  check('en horario: sin errores de JavaScript', c.errs.length === 0, c.errs.join(' | '));
+
+  await browser.close();
+  console.log(log.join('\n')); console.log('\n' + log.filter(l => l.startsWith('ok')).length + ' ok, ' + log.filter(l => l.startsWith('FALLA')).length + ' FALLA');
+})().catch(e => { console.log(log.join('\n')); console.error(e); process.exit(1); });
