@@ -62,7 +62,7 @@ const shot = async (page, n, full) => {
   check('Hoy: tres pasos con el primero activo', (await page.$$('#v-hoy .pasos .paso')).length === 3 && (await page.$$('#v-hoy .pasos .paso.activo')).length === 1);
   check('Hoy: hay dos tarjetas de carga, una por reporte', (await page.$$('#v-hoy .carga-card')).length === 2 && !!(await page.$('[data-archivo="rep1"]')) && !!(await page.$('[data-archivo="rep9"]')));
   check('Hoy: no hay casillas para palomear en la carga', (await page.$$('#v-hoy input[type=checkbox]')).length === 0);
-  check('Menú: cada sección trae su descripción corta', (await page.$$('.nav-item .nav-txt small')).length === 11);
+  check('Menú: cada sección trae su descripción corta', (await page.$$('.nav-item .nav-txt small')).length === 12);
   check('Inicio: la barra de cobertura marca días cubiertos y al tocar un día da el detalle', await (async () => { await page.waitForSelector('#cobertura-root .cb-dia'); const n = (await page.$$('#cobertura-root .cb-dia')).length; const cub = (await page.$$('#cobertura-root .cb-dia.cub')).length; await page.click('#cobertura-root .cb-dia >> nth=3'); await page.waitForSelector('#cobertura-root .cal-det', { timeout: 4000 }); const ok = (await page.textContent('#cobertura-root .cal-det')).includes('Qué se descarga'); await page.click('#cobertura-root .cb-dia >> nth=3'); const cerr = !(await page.$('#cobertura-root .cal-det')); const tit = await page.textContent('#cobertura-root .cobertura h3'); return n === 14 && (cub > 0 ? /cubiertos hasta/.test(tit) : /Próximos 14 días/.test(tit)) && ok && cerr; })());
   check('Menú: tres grupos (Cada día, Consultar, Ajustes)', (await page.$$('.nav-grupo')).length === 3);
   check('Ayuda: botón "?" abre una explicación y se cierra con Esc', await (async () => { await page.evaluate(() => window.scrollTo(0, 0)); await page.waitForTimeout(350); await page.click('#v-hoy button.ayuda >> nth=0'); const a = !!(await page.waitForSelector('.pop', { timeout: 1500 }).catch(() => null)); await page.keyboard.press('Escape'); return a && !(await page.$('.pop')); })());
@@ -149,6 +149,25 @@ const shot = async (page, n, full) => {
   await page.click('.modal [data-cerrar]');
   await page.waitForTimeout(300);
   await shot(page, '13_avisos_despues', true);
+
+  // ── Próximos vencimientos
+  await page.click('[data-nav="venc"]');
+  await page.waitForSelector('#v-venc details.vc-dia');
+  const vc = await page.evaluate(() => { const its = vcItems(); return { n: its.length, dias: new Set(its.map(i => i.fechaPago)).size, grupos: document.querySelectorAll('#v-venc details.vc-dia').length, abiertos: document.querySelectorAll('#v-venc details.vc-dia[open]').length, filas: document.querySelectorAll('#v-venc .vc-fila').length }; });
+  check('Vencimientos: un bloque por día de pago y solo el primero abierto', vc.n > 0 && vc.grupos === vc.dias && vc.abiertos === 1 && vc.filas === vc.n, JSON.stringify(vc));
+  await shot(page, '13b_vencimientos', true);
+  await page.click('#v-venc [data-vc-abrir="1"]');
+  check('Vencimientos: "Abrir todos los días" los abre todos', (await page.$$('#v-venc details.vc-dia[open]')).length === vc.grupos);
+  await page.click('#v-venc .vc-fila >> nth=0');
+  await page.waitForSelector('#v-venc .vc-det');
+  const vd = await page.evaluate(() => { const i = vcItems()[0], tx = document.querySelector('#v-venc .vc-det').textContent.replace(/,/g, ''); return { tot: tx.includes(n2(i.desglose.total).replace(/,/g, '')), cuota: tx.includes('Cuota que vence') && tx.includes('Atraso que se suma'), suma: Math.abs((i.desglose.cuota + i.desglose.capVencido + i.desglose.intVencidos + i.desglose.moratoriosAcum + i.desglose.moratoriosProy + (i.desglose.ajustes || 0)) - i.desglose.total) < 0.02 }; });
+  check('Vencimientos: al abrir un cliente se ve el desglose y suma el total a pagar', vd.tot && vd.cuota && vd.suma, JSON.stringify(vd));
+  await shot(page, '13c_vencimientos_desglose', true);
+  await page.click('#v-venc .vc-fila >> nth=0');
+  check('Vencimientos: se vuelve a cerrar el desglose', await page.evaluate(() => document.querySelector('#v-venc .vc-cuerpo').hidden));
+  await page.click('#v-venc [data-vcf="atraso"]');
+  check('Vencimientos: el filtro "con atraso" solo deja cuotas con atraso', await page.evaluate(() => [...document.querySelectorAll('#v-venc .vc-fila')].length === vcItems().filter(i => vcAtraso(i) > 0.005).length));
+  await page.click('#v-venc [data-vcf="todos"]');
 
   // ── Hoja de trabajo
   await page.click('[data-nav="hoja"]');

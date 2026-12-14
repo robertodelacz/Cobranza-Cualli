@@ -235,10 +235,10 @@ function cerrarLateral() { $('#lateral-root').innerHTML = ''; }
 document.addEventListener('keydown', e => { if (e.key === 'Escape') { if ($('#modal-root').firstChild) cerrarModal(); else cerrarLateral(); } });
 
 /* ─── Arranque y navegación ────────────────────────────────────────────── */
-const VISTAS = ['hoy', 'reportes', 'avisos', 'calendario', 'hoja', 'cartera', 'historial', 'ajustes', 'datos', 'accesos', 'config', 'estilo'];
+const VISTAS = ['hoy', 'reportes', 'avisos', 'calendario', 'venc', 'hoja', 'cartera', 'historial', 'ajustes', 'datos', 'accesos', 'config', 'estilo'];
 const NOMBRE_VISTA = { hoy: 'Inicio', estilo: 'Guía de estilo' };
 const RENDER = {
-  hoy: () => pintarHoy(), reportes: () => cargarReportes(), avisos: () => pintarAvisos(), calendario: () => cargarCalendario(), hoja: () => cargarHoja(),
+  hoy: () => pintarHoy(), reportes: () => cargarReportes(), avisos: () => pintarAvisos(), calendario: () => cargarCalendario(), venc: () => cargarVenc(), hoja: () => cargarHoja(),
   cartera: () => cargarCartera(), historial: () => cargarHistorial(), ajustes: () => cargarAjustes(), datos: () => cargarDatos(), accesos: () => cargarAccesos(), config: () => cargarConfig(), estilo: () => pintarEstilo()
 };
 
@@ -351,6 +351,7 @@ async function cargarCola(silencioso) {
   contadores();
   if (S.vista === 'avisos') pintarAvisos();
   if (S.vista === 'hoy') pintarHoy();
+  if (S.vista === 'venc') pintarVenc();
 }
 
 /* ═══════════════════════ HOY ═══════════════════════════════════════════════ */
@@ -649,7 +650,7 @@ function pintarHoy() {
 }
 
 /* ─── Ayuda y glosario (el mapa del menú sustituye a la antigua guía de Inicio) ─── */
-const GUIA = {"reportes": {"n": "Cargar reportes", "p": "Aquí subes los dos reportes del día. Se revisan solos y se guardan."}, "avisos": {"n": "Centro de avisos", "p": "Todos los avisos de cobro en un solo lugar: lo que sale hoy, lo que necesita atención, lo que viene y lo ya atendido."}, "calendario": {"n": "Calendario", "p": "Qué días se descarga cada reporte y qué avisos salen cada día."}, "hoja": {"n": "Hoja de trabajo", "p": "La hoja de cálculo de siempre, dentro de la plataforma: ve cómo sale el saldo a pagar de cada cuota."}, "cartera": {"n": "Cartera de clientes", "p": "Todas las líneas con su saldo, lo vencido y su próxima cuota."}, "historial": {"n": "Historial de envíos", "p": "Registro de cada correo enviado, con quién lo mandó. Aquí también se reenvía."}, "ajustes": {"n": "Pagos y ajustes", "p": "Si un cliente pagó o dispuso después de bajar el Rep9, regístralo aquí y el monto del aviso se corrige."}, "datos": {"n": "Datos faltantes", "p": "Clientes a los que les falta correo, cuenta STP o tasa para poder avisarles bien."}, "accesos": {"n": "Accesos", "p": "Quién puede entrar a la plataforma y qué puede hacer cada persona."}, "config": {"n": "Configuración", "p": "Cada cuántos días se descarga, a quién se copia, Chat, modo prueba y días inhábiles."}};
+const GUIA = {"reportes": {"n": "Cargar reportes", "p": "Aquí subes los dos reportes del día. Se revisan solos y se guardan."}, "avisos": {"n": "Centro de avisos", "p": "Todos los avisos de cobro en un solo lugar: lo que sale hoy, lo que necesita atención, lo que viene y lo ya atendido."}, "venc": {"n": "Próximos vencimientos", "p": "Qué cuotas vencen en los próximos días y cuánto debe pagar cada cliente, con el desglose de cada monto."}, "calendario": {"n": "Calendario", "p": "Qué días se descarga cada reporte y qué avisos salen cada día."}, "hoja": {"n": "Hoja de trabajo", "p": "La hoja de cálculo de siempre, dentro de la plataforma: ve cómo sale el saldo a pagar de cada cuota."}, "cartera": {"n": "Cartera de clientes", "p": "Todas las líneas con su saldo, lo vencido y su próxima cuota."}, "historial": {"n": "Historial de envíos", "p": "Registro de cada correo enviado, con quién lo mandó. Aquí también se reenvía."}, "ajustes": {"n": "Pagos y ajustes", "p": "Si un cliente pagó o dispuso después de bajar el Rep9, regístralo aquí y el monto del aviso se corrige."}, "datos": {"n": "Datos faltantes", "p": "Clientes a los que les falta correo, cuenta STP o tasa para poder avisarles bien."}, "accesos": {"n": "Accesos", "p": "Quién puede entrar a la plataforma y qué puede hacer cada persona."}, "config": {"n": "Configuración", "p": "Cada cuántos días se descarga, a quién se copia, Chat, modo prueba y días inhábiles."}};
 
 function abrirAyuda() {
   const gl = glosario();
@@ -1765,6 +1766,105 @@ function pintarCartera() {
   const buscar = $('.buscar', raiz); buscar.addEventListener('input', () => { S.busqueda = buscar.value; S.mostrarCartera = 80; const p = buscar.selectionStart; pintarCartera(); const n = $('.buscar', $('#v-cartera')); n.focus(); n.setSelectionRange(p, p); });
   $$('tr[data-linea]', raiz).forEach(f => f.addEventListener('click', () => abrirCliente(f.dataset.linea)));
   const mas = $('[data-mas]', raiz); if (mas) mas.addEventListener('click', () => { S.mostrarCartera += 120; pintarCartera(); });
+}
+
+/* ═══════════════════════ PRÓXIMOS VENCIMIENTOS ═════════════════════════════
+   Cuotas del Rep1 cargado que vencen de hoy en adelante, agrupadas por el día en
+   que se pagan, con el monto a pagar de cada cliente. Cada día y cada cliente se
+   abren para ver el desglose. Usa la misma cola de avisos: no hay otro cálculo. */
+function vcAtraso(i) { const d = i.desglose; return d.capVencido + d.intVencidos + d.moratoriosAcum + d.moratoriosProy; }
+function vcItems() {
+  const c = S.cola; if (!c || !c.ok) return [];
+  return c.items.filter(i => i.fechaPago >= c.hoy).sort((a, b) => a.fechaPago < b.fechaPago ? -1 : a.fechaPago > b.fechaPago ? 1 : (a.cliente < b.cliente ? -1 : 1));
+}
+function vcCab(lead) {
+  return '<div class="titulo-pag"><div><h2>Próximos vencimientos</h2><p class="para">Qué cuotas vencen y cuánto debe pagar cada cliente, día por día.</p>' + (lead ? '<p class="lead">' + lead + '</p>' : '') + '</div></div>';
+}
+async function cargarVenc() {
+  const raiz = $('#v-venc');
+  if (!S.cola) { raiz.innerHTML = vcCab() + '<div class="cargando"><span class="giro"></span>Calculando los vencimientos…</div>'; await cargarCola(true); }
+  pintarVenc();
+}
+function vcDetalle(i) {
+  const d = i.desglose, t = i.traza, m = i.moneda;
+  const l = (n, v, o) => '<div class="vc-l' + (o && o.cero ? ' cero' : '') + (o && o.sub ? ' sub' : '') + '"><span>' + n + '</span><b class="num">' + dinero(v, m) + '</b></div>';
+  const venc = t.aplicaVencido === false || !t.rep9
+    ? '<p class="vc-nota">' + (!t.rep9 ? 'La línea no aparece en el Rep9: no se pudo sumar saldo vencido.' : 'El saldo vencido ya va en la primera cuota de esta línea.') + '</p>' : '';
+  return '<div class="vc-det"><div class="vc-cols"><div><h4>Cuota que vence</h4>' +
+    l('Capital', d.capital) + l('Interés', d.intereses) + l('Otros', d.otros) + l('IVA', d.iva) + l('Cuota', d.cuota, { sub: true }) + '</div>' +
+    '<div><h4>Atraso que se suma</h4>' +
+    l('Capital vencido', d.capVencido, { cero: !d.capVencido }) + l('Intereses vencidos con IVA', d.intVencidos, { cero: !d.intVencidos }) +
+    l('Moratorios acumulados', d.moratoriosAcum, { cero: !d.moratoriosAcum }) + l('Moratorios del periodo' + (d.moratoriosProy > 0 && i.diasProy ? ' (' + pl(i.diasProy, 'día', 'días') + ')' : ''), d.moratoriosProy, { cero: !d.moratoriosProy }) +
+    (d.ajustes ? l('Ajustes registrados', d.ajustes) : '') + l('Atraso', vcAtraso(i) + (d.ajustes || 0), { sub: true }) + venc + '</div></div>' +
+    '<div class="vc-tot"><span>Total a pagar</span><b class="num">' + dinero(d.total, m) + ' <small>' + m + '</small></b></div>' +
+    '<div class="vc-acc"><button class="btn chico" data-vc-cuota="' + esc(i.key) + '">Ver el cálculo completo</button><button class="btn chico" data-vc-cli="' + esc(i.linea) + '">Ver cliente</button></div></div>';
+}
+function pintarVenc() {
+  const raiz = $('#v-venc'); if (!raiz) return;
+  const c = S.cola;
+  if (!c || !c.ok) {
+    raiz.innerHTML = vcCab() + '<div class="panel"><div class="vacio"><b>Todavía no hay vencimientos que mostrar</b>' + esc((c && c.error) || 'Carga el Rep1 y el Rep9 para verlos.') + '<div style="margin-top:16px"><button class="btn principal" data-ir="reportes">Cargar los reportes</button></div></div></div>';
+    enlazarGeneral(raiz); return;
+  }
+  const hoy = c.hoy, todos = vcItems(), q = S.busqueda.trim();
+  const F = { todos: ['Todos', () => true], atraso: ['Con atraso incluido', i => vcAtraso(i) > 0.005], obs: ['Con observaciones', i => i.estado === 'REVISAR' || i.estado === 'BLOQUEADA' || i.sinRep9 || i.sinTasa] };
+  if (!F[S.vcFiltro]) S.vcFiltro = 'todos';
+  const base = todos.filter(coincide), lista = base.filter(F[S.vcFiltro][1]);
+  const ult = c.items.reduce((m, i) => i.fechaNominal > m ? i.fechaNominal : m, '');
+  const lead = 'Según el Rep1 cargado (vencimientos hasta el ' + (ult ? dLarga(ult) : '—') + ') y el Rep9 con corte ' + esc(cuandoTxt(S.estado.cortes.rep9.fechaHora)) + '.';
+  const f9 = c.frescura && c.frescura.rep9;
+  const aviso = f9 && !f9.ok && f9.corte && f9.corte.fechaKey
+    ? '<div class="banner" style="margin-bottom:14px">' + ico('warn') + '<span>Los saldos son del Rep9 del <b>' + dLarga(f9.corte.fechaKey) + '</b>. Si algún cliente ya pagó, su monto de aquí puede bajar: carga el Rep9 de hoy para actualizarlo.</span></div>' : '';
+  const dias = [], mapa = {};
+  lista.forEach(i => { if (!mapa[i.fechaPago]) { mapa[i.fechaPago] = []; dias.push(i.fechaPago); } mapa[i.fechaPago].push(i); });
+  if (!S.vcAbiertos) S.vcAbiertos = new Set(todos.length ? [todos[0].fechaPago] : []);
+  const tot = montoPrincipal(lista, i => i.desglose.total), cuo = montoPrincipal(lista, i => i.desglose.cuota), atr = montoPrincipal(lista, i => vcAtraso(i) + (i.desglose.ajustes || 0));
+  const nAtr = lista.filter(i => vcAtraso(i) > 0.005).length;
+  const kp = '<div class="kpis">' +
+    '<div class="kpi dest"><div class="t">Total a pagar</div><div class="v">' + tot.v + '</div><div class="m">' + pl(lista.length, 'cuota', 'cuotas') + ' en ' + pl(dias.length, 'día', 'días') + (tot.extra ? ', ' + esc(tot.extra) : '') + '</div></div>' +
+    '<div class="kpi"><div class="t">De las cuotas</div><div class="v">' + cuo.v + '</div><div class="m">Capital, interés, otros e IVA' + (cuo.extra ? ', ' + esc(cuo.extra) : '') + '</div></div>' +
+    '<div class="kpi"><div class="t">De atraso</div><div class="v ' + (nAtr ? 'rojo' : '') + '">' + atr.v + '</div><div class="m">' + (nAtr ? pl(nAtr, 'cliente', 'clientes') + ' con atraso' : 'Nadie con atraso') + (atr.extra ? ', ' + esc(atr.extra) : '') + '</div></div></div>';
+  const herr = '<div class="herramientas"><div class="pildoras">' + Object.keys(F).map(k => '<button aria-pressed="' + (S.vcFiltro === k) + '" data-vcf="' + k + '">' + F[k][0] + '<b>' + base.filter(F[k][1]).length + '</b></button>').join('') + '</div>' +
+    '<input class="buscar" type="search" placeholder="Buscar cliente o línea" value="' + esc(S.busqueda) + '" aria-label="Buscar cliente o línea">' +
+    '<div class="vc-todo"><button class="btn chico" data-vc-abrir="1">Abrir todos los días</button><button class="btn chico" data-vc-abrir="0">Cerrar todos</button></div></div>';
+  let cuerpo;
+  if (!todos.length) cuerpo = '<div class="panel"><div class="vacio"><b>No hay vencimientos próximos</b>Con el Rep1 cargado no queda ninguna cuota por vencer de hoy en adelante. Carga el siguiente Rep1 cuando toque.<div style="margin-top:16px"><button class="btn" data-ir="calendario">Ver cuándo se descarga</button></div></div></div>';
+  else if (!lista.length) cuerpo = '<div class="panel"><div class="vacio"><b>Sin resultados</b>Cambia el filtro o la búsqueda.</div></div>';
+  else cuerpo = dias.map(k => {
+    const its = mapa[k], dd = Math.round((pk(k) - pk(hoy)) / 864e5);
+    const cuando = dd === 0 ? 'Hoy' : dd === 1 ? 'Mañana' : 'En ' + dd + ' días';
+    const nom = its.filter(i => i.fechaNominal !== k).map(i => i.fechaNominal).filter((v, n, a) => a.indexOf(v) === n);
+    const sub = cuando + (nom.length ? ' · incluye vencimientos del ' + nom.map(dCorta).join(' y ') + ', que se pagan este día' : '');
+    const d = pk(k);
+    const filas = its.map(i => {
+      const ab = S.vcFilas && S.vcFilas.has(i.key), ch = CHIP_ESTADO[i.estado] || ['', i.estado], at = vcAtraso(i) + (i.desglose.ajustes || 0);
+      return '<div class="vc-item"><button class="vc-fila" data-vc-fila="' + esc(i.key) + '" aria-expanded="' + (ab ? 'true' : 'false') + '"><span class="vc-q"><b title="' + esc(i.cliente) + '">' + esc(i.cliente) + '</b><small>Línea ' + esc(i.linea) + ' <span class="chip ' + ch[0] + '">' + ch[1] + '</span>' + (i.sinRep9 || i.sinTasa ? ' <span class="vc-ojo" title="' + esc(i.sinRep9 ? 'No aparece en el Rep9' : 'Falta la tasa del cliente') + '">' + ico('warn') + '</span>' : '') + '</small></span>' +
+        '<span class="vc-m oculta-m num">' + dinero(i.desglose.cuota, i.moneda) + '</span><span class="vc-m oculta-m num' + (at > 0.005 ? ' atr' : ' nada') + '">' + (at > 0.005 ? dinero(at, i.moneda) : '—') + '</span><span class="vc-m tot num">' + dinero(i.desglose.total, i.moneda) + '</span><span class="av-chev vc-ch">' + ico('abajo') + '</span></button>' +
+        '<div class="vc-cuerpo" ' + (ab ? '' : 'hidden') + '>' + (ab ? vcDetalle(i) : '') + '</div></div>';
+    }).join('');
+    return '<details class="av-grupo vc-dia" data-vcd="' + k + '" ' + (S.vcAbiertos.has(k) ? 'open' : '') + '><summary><span class="av-chev">' + ico('abajo') + '</span>' +
+      '<span class="vc-hoja"><i>' + DOW[d.getUTCDay()] + '</i><b>' + d.getUTCDate() + '</b></span><div class="av-tit"><h3>' + esc(dLarga(k)) + '</h3><small>' + esc(sub) + '</small></div>' +
+      '<span class="av-n">' + pl(its.length, 'cuota', 'cuotas') + '</span><span class="av-monto num">' + esc(montosTxt(its, i => i.desglose.total)) + '</span></summary>' +
+      '<div class="vc-enc"><span>Cliente</span><span class="oculta-m">Cuota</span><span class="oculta-m">Atraso</span><span>Total a pagar</span><span></span></div>' + filas + '</details>';
+  }).join('');
+  raiz.innerHTML = vcCab(lead) + aviso + kp + herr + cuerpo;
+  enlazarGeneral(raiz);
+  $$('[data-vcf]', raiz).forEach(b => b.addEventListener('click', () => { S.vcFiltro = b.dataset.vcf; pintarVenc(); }));
+  const buscar = $('.buscar', raiz); buscar.addEventListener('input', () => { S.busqueda = buscar.value; const p = buscar.selectionStart; pintarVenc(); const n = $('.buscar', $('#v-venc')); n.focus(); n.setSelectionRange(p, p); });
+  $$('details[data-vcd]', raiz).forEach(d => d.addEventListener('toggle', () => { d.open ? S.vcAbiertos.add(d.dataset.vcd) : S.vcAbiertos.delete(d.dataset.vcd); }));
+  $$('[data-vc-abrir]', raiz).forEach(b => b.addEventListener('click', () => { const ab = b.dataset.vcAbrir === '1'; $$('details[data-vcd]', raiz).forEach(d => { d.open = ab; }); }));
+  const porKey = k => c.items.find(x => x.key === k);
+  $$('[data-vc-fila]', raiz).forEach(b => b.addEventListener('click', () => {
+    if (!S.vcFilas) S.vcFilas = new Set();
+    const k = b.dataset.vcFila, cu = b.nextElementSibling, abrir = b.getAttribute('aria-expanded') !== 'true';
+    b.setAttribute('aria-expanded', abrir ? 'true' : 'false'); abrir ? S.vcFilas.add(k) : S.vcFilas.delete(k);
+    if (abrir) { const it = porKey(k); cu.innerHTML = it ? vcDetalle(it) : ''; cu.hidden = false; enlazarVcDet(cu); } else { cu.hidden = true; cu.innerHTML = ''; }
+  }));
+  $$('.vc-cuerpo:not([hidden])', raiz).forEach(enlazarVcDet);
+}
+function enlazarVcDet(el) {
+  $$('[data-vc-cuota]', el).forEach(b => b.addEventListener('click', () => abrirCuota(b.dataset.vcCuota)));
+  $$('[data-vc-cli]', el).forEach(b => b.addEventListener('click', () => abrirCliente(b.dataset.vcCli)));
 }
 
 /* ─── Ficha del cliente ────────────────────────────────────────────────── */
