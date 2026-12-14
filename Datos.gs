@@ -170,6 +170,81 @@ function registrarCorte_(tipo, corteId, ahora, usuario, archivo, filas, minK, ma
   sh.getRange(r, 3).setNumberFormat('@');
 }
 
+
+// ─── HISTÓRICO (cada carga deja su foto; nunca se borra) ───────────────────
+// Los cachés solo guardan el último reporte. Estas dos hojas acumulan lo que traía cada
+// carga: Hist_Rep9 = saldos de cada línea por corte; Hist_Rep1 = cuotas que traía cada archivo.
+
+const HIST_REP9_HEADERS = ['Corte', 'Fecha del corte', 'Línea', 'Cliente', 'Moneda', 'Cap. vigente', 'Cap. vencido', 'Int. vencido', 'IVA int. vencido',
+  'Moratorios', 'IVA moratorios', 'Mor. contabilizados', 'IVA mor. contab.', 'Saldo vencido', 'Saldo total', 'Pagos no aplicados'];
+const HIST_REP1_HEADERS = ['Corte', 'Fecha de carga', 'Fecha vencimiento', 'Línea', 'Cliente', 'Moneda', 'Capital', 'Interés', 'Otros', 'IVA', 'Importe'];
+
+function asegurarHistorico_(esRep1) {
+  const ss = spreadsheet_(), nombre = esRep1 ? SHEETS.HIST_REP1 : SHEETS.HIST_REP9, headers = esRep1 ? HIST_REP1_HEADERS : HIST_REP9_HEADERS;
+  let sh = ss.getSheetByName(nombre);
+  if (!sh) {
+    sh = ss.insertSheet(nombre);
+    sh.getRange(1, 1, 1, headers.length).setValues([headers]);
+    formatoEncabezado_(sh, 1, headers.length);
+    sh.setFrozenRows(1);
+  }
+  return sh;
+}
+
+/** Filas del histórico a partir de filas ya guardadas en el caché (mismo formato de hoja). */
+function filasHistorico_(esRep1, corteId, fecha, filas) {
+  if (esRep1) return filas.map(r => [corteId, fecha, r[REP1.FECHA_VENC], r[REP1.LINEA], r[REP1.NOMBRE], r[REP1.MONEDA], r[REP1.CAPITAL], r[REP1.INTERES], r[REP1.OTROS], r[REP1.IVA], r[REP1.IMPORTE]]);
+  return filas.filter(r => normLinea_(r[REP9.LINEA])).map(r => [corteId, fecha, normLinea_(r[REP9.LINEA]), r[REP9.NOMBRE], r[REP9.MONEDA], r[REP9.CAP_VIGENTE], r[REP9.CAP_VENCIDO], r[REP9.INT_VENCIDO], r[REP9.IVA_INT_VENCIDO],
+    r[REP9.MORATORIOS], r[REP9.IVA_MORATORIOS], r[REP9.MOR_CONT], r[REP9.IVA_MOR_CONT], r[REP9.SALDO_VENCIDO], r[REP9.SALDO_TOTAL], r[REP9.PAGOS_NO_APLICADOS]]);
+}
+
+/** Agrega la foto de una carga al histórico. Si falla, la carga NO se frena: solo queda el aviso en el log. */
+function guardarHistorico_(esRep1, corteId, fecha, filas) {
+  try {
+    if (!filas.length) return 0;
+    const sh = asegurarHistorico_(esRep1), out = filasSeguras_(filasHistorico_(esRep1, corteId, fecha, filas));
+    if (!out.length) return 0;
+    const r = Math.max(sh.getLastRow(), 1) + 1, rng = sh.getRange(r, 1, out.length, out[0].length);
+    rng.setValues(out);
+    sh.getRange(r, 2, out.length, 1).setNumberFormat('@').setValues(out.map(() => [fecha]));
+    if (esRep1) sh.getRange(r, 3, out.length, 1).setNumberFormat('dd/MM/yyyy');
+    return out.length;
+  } catch (e) { logErr_('histórico', e); return 0; }
+}
+
+/** Una sola vez: si el histórico está vacío, parte de lo que ya hay cargado en el caché. */
+function sembrarHistorico_(reporte) {
+  [true, false].forEach(esRep1 => {
+    try {
+      const sh = asegurarHistorico_(esRep1);
+      if (sh.getLastRow() > 1) return;
+      const cache = spreadsheet_().getSheetByName(esRep1 ? SHEETS.CACHE_REP1 : SHEETS.CACHE_REP9);
+      if (!cache || cache.getLastRow() < 5) return;
+      const meta = leerCorteMeta_(cache); if (!meta.cargado) return;
+      const n = guardarHistorico_(esRep1, meta.corteId, meta.fechaKey, leerCache_(cache, esRep1 ? REP1_HEADERS.length : REP9_HEADERS.length));
+      if (reporte) reporte.push('📚 ' + sh.getName() + ': se inició con el ' + (esRep1 ? 'Rep1' : 'Rep9') + ' ya cargado (' + n + ' filas)');
+    } catch (e) { logErr_('sembrar histórico', e); }
+  });
+}
+
+/** Historial de saldos de una línea: una foto por día (la última del día), de la más vieja a la más nueva. */
+function historialSaldosLinea_(linea, maxDias) {
+  const sh = spreadsheet_().getSheetByName(SHEETS.HIST_REP9);
+  if (!sh || sh.getLastRow() < 2) return [];
+  const datos = sh.getRange(2, 1, sh.getLastRow() - 1, HIST_REP9_HEADERS.length).getValues();
+  const porDia = new Map();
+  datos.forEach(r => {
+    if (normLinea_(r[2]) !== linea) return;
+    let f = r[1]; if (Object.prototype.toString.call(f) === '[object Date]') f = Utilities.formatDate(f, ssTz_(), 'yyyy-MM-dd');
+    f = String(f || '').replace(/^'/, '').slice(0, 10); if (!f) return;
+    porDia.set(f, { fecha: f, corte: String(r[0]), moneda: String(r[4] || ''), capVencido: round2_(num_(r[6])),
+      moratorios: round2_(num_(r[9]) + num_(r[10]) + num_(r[11]) + num_(r[12])), saldoVencido: round2_(num_(r[13])), saldoTotal: round2_(num_(r[14])), pagosNoAplicados: round2_(num_(r[15])) });
+  });
+  const lista = Array.from(porDia.values()).sort((a, b) => a.fecha < b.fecha ? -1 : 1);
+  lista.forEach((x, i) => { x.cambio = i ? round2_(x.saldoTotal - lista[i - 1].saldoTotal) : null; });
+  return lista.slice(-(maxDias || 40));
+}
+
 /**
  * Guarda el reporte validado en su caché (reemplaza el anterior) y deja
  * constancia en la hoja Cortes. Devuelve el resumen del corte.
@@ -229,6 +304,7 @@ function guardarCache_(tipo, rows, meta) {
   [1, 3, 5, 7, 9].forEach(c => sh.getRange(2, c).setFontWeight('bold'));
 
   registrarCorte_(esRep1 ? 'Rep1' : 'Rep9', corteId, ahora, usuario, (meta && meta.archivo) || '', salida.length, minK, maxK, rango, round2_(control));
+  guardarHistorico_(esRep1, corteId, ahora.slice(0, 10), salida);
   const cons = conservadas.map(r => fechaKeyDeHoja_(r[REP1.FECHA_VENC])).filter(Boolean).sort();
   return { ok: true, tipo: tipo, corteId: corteId, filas: salida.length, fechaHora: ahora, usuario: usuario,
            fechaMin: minK, fechaMax: maxK, controlTotal: round2_(control),

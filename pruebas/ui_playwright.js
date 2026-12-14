@@ -219,6 +219,7 @@ const shot = async (page, n, full) => {
   await page.click('[data-calcular]');
   await page.waitForSelector('#fc-resultado .cinta');
   await shot(page, '20_ficha_saldo_a_fecha');
+  check('Ficha: trae el bloque "Historial de saldos"', /Historial de saldos/.test(await page.textContent('.lateral')));
   check('Ficha: calcula el saldo a una fecha', (await page.textContent('#fc-resultado')).includes('debería pagar'));
   await page.keyboard.press('Escape');
 

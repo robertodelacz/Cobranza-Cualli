@@ -98,7 +98,7 @@ function armarFichaCliente_(lineaIn) {
     moneda: x ? (String(x[REP9.MONEDA] || 'MXN').trim().toUpperCase() || 'MXN') : (cuotas[0] ? cuotas[0].moneda : 'MXN'),
     saldos: x ? saldosDeRep9_(x) : null, corte9: r9 ? r9.corte : null,
     cuotas: cuotas.map(i => ({ key: i.key, fechaNominal: i.fechaNominal, fechaPago: i.fechaPago, diasHabiles: i.diasHabiles, estado: i.estado, accion: i.accion, total: i.total, moneda: i.moneda, previo: i.previo, vispera: i.vispera })),
-    avisos: avisos, ajustes: ajustes,
+    avisos: avisos, ajustes: ajustes, historial: (function () { try { return historialSaldosLinea_(linea, 40); } catch (e) { logErr_('historial saldos', e); return []; } })(),
     contacto: { correo: contacto ? contacto.correo : '', stp: contacto ? contacto.stp : '' },
     tasa: tasa ? tasa.tasa : null
   };

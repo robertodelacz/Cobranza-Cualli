@@ -1868,6 +1868,14 @@ function enlazarVcDet(el) {
 }
 
 /* ─── Ficha del cliente ────────────────────────────────────────────────── */
+function histSaldosHTML(f) {
+  const h = f.historial || [], m = f.moneda;
+  if (!h.length) return '<p class="explica">Todavía no hay historial de esta línea. Empieza a guardarse con cada Rep9 que cargues.</p>';
+  const filas = h.slice().reverse().map(x => '<tr><td>' + esc(dCorta(x.fecha)) + '</td><td class="der num">' + dinero(x.saldoTotal, m) + '</td><td class="der num" style="' + (x.saldoVencido > 0.005 ? 'color:var(--ladrillo)' : 'color:var(--g500)') + '">' + (x.saldoVencido > 0.005 ? dinero(x.saldoVencido, m) : '—') + '</td>' +
+    '<td class="der num" style="color:' + (x.cambio == null ? 'var(--g400)' : x.cambio < -0.005 ? 'var(--g900)' : x.cambio > 0.005 ? 'var(--ladrillo)' : 'var(--g400)') + '">' + (x.cambio == null ? '—' : Math.abs(x.cambio) < 0.005 ? 'Sin cambio' : (x.cambio < 0 ? 'Bajó ' : 'Subió ') + dinero(Math.abs(x.cambio), m)) + '</td></tr>').join('');
+  return '<p class="explica" style="margin:-4px 0 10px">Una foto por día, según cada Rep9 cargado. ' + h.length + (h.length === 1 ? ' día guardado.' : ' días guardados.') + '</p><div class="tabla-wrap"><table class="tabla"><thead><tr><th>Corte</th><th class="der">Saldo total</th><th class="der">Vencido</th><th class="der">Cambio</th></tr></thead><tbody>' + filas + '</tbody></table></div>';
+}
+
 async function abrirCliente(linea, foco) {
   const velo = abrirLateral('Línea ' + linea, 'Cargando…');
   const f = await api('getFichaCliente', linea);
@@ -1892,6 +1900,7 @@ async function abrirCliente(linea, foco) {
     '<div class="campo"><label for="fc-stp">Cuenta STP <em>(18 dígitos)</em></label><input id="fc-stp" data-v="stp" inputmode="numeric" maxlength="22" value="' + esc(f.contacto.stp) + '" placeholder="18 dígitos" autocomplete="off" ' + (can('catalogo') ? '' : 'disabled') + '></div></div>' +
     '<div class="campo" style="margin-top:14px"><label for="fc-correos">Correos del cliente <em>(varios, separados por coma)</em></label><input id="fc-correos" data-v="correos" value="' + esc(f.contacto.correo) + '" placeholder="uno@empresa.com, dos@empresa.com" autocomplete="off" spellcheck="false" ' + (can('catalogo') ? '' : 'disabled') + '></div>' +
     (can('catalogo') || can('tasas') ? '<div class="acciones" style="margin-top:16px"><button class="btn principal" data-enviar-form data-guardar-datos>Guardar datos</button></div>' : '') + '</div></div>' +
+    '<div class="bloque"><h3>Historial de saldos</h3>' + histSaldosHTML(f) + '</div>' +
     '<div class="bloque"><h3>Avisos enviados</h3>' + (f.avisos.length ? '<ul class="linea-tiempo">' + f.avisos.map(a => '<li><span class="num">' + dm(fechaDe(a.timestamp)) + ' ' + horaDe(a.timestamp) + '</span><span>' + (tipoTxt[a.tipo] || esc(a.tipo)) + ', ' + dinero(a.total, a.moneda) + '<br><small>Pago ' + (a.pagoEfectivo ? dCorta(a.pagoEfectivo) : dCorta(a.fechaVenc)) + '</small></span><span class="chip ' + (a.status === 'ENVIADO' ? 'oscuro' : a.status === 'ERROR' ? 'rojo' : 'suave') + '">' + (estTxt[a.status] || esc(a.status)) + '</span></li>').join('') + '</ul>' : '<p style="color:var(--g500)">Todavía no se le ha enviado ningún aviso.</p>') + '</div>' +
     (f.ajustes.length ? '<div class="bloque"><h3>Ajustes de saldo</h3><ul class="linea-tiempo">' + f.ajustes.map(a => '<li><span class="num">' + esc(a.fecha.slice(0, 10)) + '</span><span>' + dinero(a.monto, m) + '<br><small>' + esc(a.motivo) + '</small></span><span class="chip ' + (a.vigente ? 'amarillo' : '') + '">' + (a.estado === 'PENDIENTE' ? 'Espera aprobación' : a.estado === 'ANULADO' ? 'Anulado' : a.vigente ? 'Aplicando' : 'Caducó') + '</span></li>').join('') + '</ul></div>' : '');
   $$('[data-cuota-ver]', cuerpo).forEach(b => b.addEventListener('click', () => abrirCuota(b.dataset.cuotaVer)));

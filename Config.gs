@@ -19,6 +19,8 @@ const SHEETS = {
   CACHE_REP9: 'Cache_Rep9',
   BITACORA: 'Bitacora_Envios',
   CORTES: 'Cortes',
+  HIST_REP9: 'Hist_Rep9',
+  HIST_REP1: 'Hist_Rep1',
   AJUSTES: 'Ajustes',
   INHABILES: 'Calendario_Inhabiles',
   USUARIOS: 'Usuarios',
