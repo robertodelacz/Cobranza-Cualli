@@ -80,7 +80,7 @@ function getEstadoInicial() {
       tanda: estadoTanda_(cortes),
       cortes: cortes,
       chatConfigurado: !!webhookChat_(), triggers: triggers,
-      modoPrueba: cfgBool_('MODO_PRUEBA', false), fechaSimulada: fechaSimulada_(),
+      modoPrueba: cfgBool_('MODO_PRUEBA', false), fechaSimulada: fechaSimulada_(), permiteReportesViejos: permitirViejos_(),
       inicializado: !!(sh1 && sh9 && ss.getSheetByName(SHEETS.CORTES)),
       archivosDesactualizados: archivosDesactualizados_()
     };
@@ -497,6 +497,7 @@ const VALIDADORES_CONFIG = {
   HORA_RECORDATORIO: v => /^\d+$/.test(v) && Number(v) <= 23,
   HORA_ESCALACION: v => /^\d+$/.test(v) && Number(v) <= 23,
   HORA_ENVIO_AUTOMATICO: v => /^\d+$/.test(v) && Number(v) <= 23,
+  TOPE_EDAD_REP9_DIAS_HABILES: v => /^\d+$/.test(v) && Number(v) >= 1 && Number(v) <= 10,
   MAX_EDAD_REP9_DIAS_HABILES: v => /^\d+$/.test(v) && Number(v) <= 10,
   MAX_EDAD_REP1_DIAS_HABILES: v => v === '' || (/^\d+$/.test(v) && Number(v) <= 10),
   CONTEO_DIAS_AVISO: v => v === 'NATURALES' || v === 'HABILES',

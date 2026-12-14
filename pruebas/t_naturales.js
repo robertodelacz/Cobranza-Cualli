@@ -170,9 +170,44 @@ t('motor: acción y fecha programada de cada cuota coinciden con la regla (19 fe
     h.sheets.Cache_Rep1.grid[1][1] = "'2026-08-20 09:00:00"; h.sheets.Cache_Rep9.grid[1][1] = "'2026-08-21 09:00:00";
     h.run("cfg_().ENVIO_AUTOMATICO = true; cfg_().MODO_PRUEBA = true;"); h.mails.length = 0; h.run('envioAutomaticoDiario()'); assert.strictEqual(h.mails.length, 0);
   });
-  t('el lunes el Rep9 del viernes ya no sirve: los avisos quedan bloqueados hasta cargar el del día', () => {
+  t('el lunes con el Rep9 del viernes: salen LISTOS con una advertencia (REP9_VIEJO), no se bloquean', () => {
     w.ctx.__HOY__ = '2026-08-24'; const c = J(w.run('calcularCola_()')); assert.strictEqual(c.frescura.rep9.ok, false);
-    assert.ok(c.items.filter(i => i.accion).every(i => i.estado === 'BLOQUEADA'));
+    const hoy = c.items.filter(i => i.accion);
+    assert.ok(hoy.length > 0);
+    assert.ok(hoy.every(i => !i.bloqueos.some(b => /VENCIDO/.test(b.codigo)) && i.alertas.some(a => a.codigo === 'REP9_VIEJO')));
+    assert.ok(hoy.filter(i => i.estado === 'LISTA').length > 0);
+  });
+  t('con ENVIAR_CON_REPORTES_VIEJOS = FALSE el lunes se bloquean hasta cargar el Rep9 del día (regla anterior)', () => {
+    w.ctx.__HOY__ = '2026-08-24'; w.run("cfg_().ENVIAR_CON_REPORTES_VIEJOS = false;");
+    const c = J(w.run('calcularCola_()'));
+    assert.ok(c.items.filter(i => i.accion).every(i => i.estado === 'BLOQUEADA' && i.bloqueos.some(b => b.codigo === 'REP9_VENCIDO')));
+    w.run("cfg_().ENVIAR_CON_REPORTES_VIEJOS = true;");
+  });
+  t('pasado el tope (Rep9 de hace más de 3 días hábiles) se bloquea aunque se permitan reportes viejos', () => {
+    w.ctx.__HOY__ = '2026-08-24'; w.run("cfg_().TOPE_EDAD_REP9_DIAS_HABILES = 1;"); w.sheets.Cache_Rep9.grid[1][1] = "'2026-08-19 09:00:00";
+    const c = J(w.run('calcularCola_()'));
+    const h = c.items.filter(i => i.accion); assert.ok(h.length > 0);
+    assert.ok(h.every(i => i.estado === 'BLOQUEADA' && i.bloqueos.some(b => b.codigo === 'REP9_VENCIDO' && /tope/.test(b.texto))));
+    w.sheets.Cache_Rep9.grid[1][1] = "'2026-08-21 09:00:00"; w.run("cfg_().TOPE_EDAD_REP9_DIAS_HABILES = 3;");
+  });
+  t('9:00 con envío automático y Rep9 viejo: Chat avisa cuántos saldrán, con qué fecha y cómo corregir', () => {
+    w.ctx.__HOY__ = '2026-08-24';
+    w.run("guardarWebhookChat('https://chat.googleapis.com/v1/spaces/AAA/messages?key=k&token=t'); cfg_().NOTIFICAR_A = 'mesa@cualli.mx'; cfg_().ENVIO_AUTOMATICO = true; cfg_().HORA_ENVIO_AUTOMATICO = 10;");
+    const antes = w.fetches.length; w.run('escalarDescarga()');
+    const textos = w.fetches.slice(antes).map(f => JSON.parse(f.o.payload).text);
+    const p = textos.find(x => /Hoy saldrán avisos/.test(x));
+    assert.ok(p, textos.join('\n--\n'));
+    assert.ok(/10:00/.test(p) && /Rep9 del/.test(p) && /descarta/.test(p), p);
+    w.run("cfg_().ENVIO_AUTOMATICO = false;");
+    const n0 = w.fetches.length; w.run('escalarDescarga()');
+    assert.ok(!w.fetches.slice(n0).some(f => /Hoy saldrán avisos/.test(JSON.parse(f.o.payload).text)));
+  });
+  t('el envío manual con Rep9 viejo sale y deja anotado de qué fecha eran los saldos', () => {
+    w.ctx.__HOY__ = '2026-08-24'; w.run("cfg_().MODO_PRUEBA = true;");
+    const c = J(w.run('calcularCola_()')); const k = c.items.filter(i => i.estado === 'LISTA').slice(0, 1).map(i => i.key);
+    const r = J(w.run('ejecutarEnvios_(' + JSON.stringify(k) + ", { origen: 'MANUAL' })")); assert.strictEqual(r.enviados, 1, JSON.stringify(r));
+    const bit = w.sheets.Bitacora_Envios.grid; const fila = bit[bit.length - 1];
+    assert.ok(fila.some(x => /saldos del Rep9 del 2026-08-21/.test(String(x))), JSON.stringify(fila));
   });
 }
 

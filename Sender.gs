@@ -125,7 +125,8 @@ function ejecutarEnvios_(keys, opts) {
         cuotaDisponible -= necesarios;
         enviados++;
         const status = destino.prueba ? 'ENVIADO_PRUEBA' : 'ENVIADO';
-        const msg = (esReenvio ? 'Reenvío: ' + (opts.motivo || '') : 'OK') + (destino.prueba ? ' (modo prueba → ' + destino.to[0] + ')' : '');
+        const msg = (esReenvio ? 'Reenvío: ' + (opts.motivo || '') : 'OK') + (destino.prueba ? ' (modo prueba → ' + destino.to[0] + ')' : '')
+          + (!calc.frescura.rep9.ok && calc.frescura.rep9.corte && calc.frescura.rep9.corte.fechaKey ? ' · saldos del Rep9 del ' + calc.frescura.rep9.corte.fechaKey : '');
         anotarYa(filaBitacora_(item, ahora, usuario, calc, status, msg, origen, tipo, destino.to, destino.prueba ? destino.to[0] : item.destinatarios.join(', ')));
         resultados.push({ key: key, ok: true, estado: status, cliente: item.cliente });
         Utilities.sleep(150);
@@ -189,5 +190,6 @@ function envioAutomaticoDiario_() {
   if (!listas.length && !bloqueadas.length) return;
   const res = listas.length ? ejecutarEnvios_(listas, { origen: 'AUTO' }) : { ok: true, enviados: 0, errores: 0, omitidos: 0, pendientes: [] };
   if (!res.ok) { chatEnviar_('⚠️ *Envío automático no realizado:* ' + res.error, false); return; }
+  if (res.enviados && calc.frescura && !calc.frescura.rep9.ok && calc.frescura.rep9.corte) res.conSaldosViejos = calc.frescura.rep9.corte.fechaKey;
   chatResumenEnvio_(res, bloqueadas, 'automático');
 }

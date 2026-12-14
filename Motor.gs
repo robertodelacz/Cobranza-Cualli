@@ -13,7 +13,7 @@
  *  Estados de una cuota:
  *    LISTA          toca avisar y no falta nada.
  *    REVISAR        toca avisar, pero hay una alerta que conviene mirar antes.
- *    BLOQUEADA      toca avisar, pero falta un dato o el corte está vencido.
+ *    BLOQUEADA      toca avisar, pero falta un dato (o el Rep9 pasó el tope de antigüedad, o se configuró bloquear con reportes viejos).
  *    PROGRAMADA     aún no entra a la ventana del aviso 1.
  *    ESPERA_VISPERA ya tuvo aviso 1; falta el aviso 2.
  *    COMPLETA       ya recibió lo que le correspondía.
@@ -103,6 +103,9 @@ function calcularCola_() {
   const frescura = calcularFrescura_(c1, c9, hoy, L, maxFechaRep1_(sh1));
   const max1 = frescura.rep1.max, max9 = frescura.rep9.max;
   const vigenciaHasta = vigenciaReportes_(frescura);
+  const permitirViejos = cfgBool_('ENVIAR_CON_REPORTES_VIEJOS', true);
+  const topeRep9 = Math.max(1, Math.round(cfgNum_('TOPE_EDAD_REP9_DIAS_HABILES', 3)));
+  const rep9PasaTope = !frescura.rep9.ok && !(frescura.rep9.edad <= topeRep9);
 
   const factor = cfgNum_('FACTOR_TASA_MORATORIA', 2);
   const baseEfectiva = cfgStr_('BASE_MORATORIOS', 'NOMINAL').toUpperCase() === 'EFECTIVA';
@@ -230,10 +233,20 @@ function calcularCola_() {
     const destinatarios = contacto ? parsearDestinatarios_(contacto.correo) : [];
     if (!contacto || !destinatarios.length) bloqueos.push({ codigo: 'SIN_CORREO', texto: 'No hay un correo válido en el catálogo.' });
     if (!contacto || !contacto.stp) bloqueos.push({ codigo: 'SIN_STP', texto: 'No hay cuenta STP en el catálogo.' });
-    if (!frescura.rep1.ok) bloqueos.push({ codigo: 'REP1_VENCIDO', texto: frescura.rep1.hasta !== undefined
+    // Reportes que ya no están al día: por omisión solo se advierte (el aviso sale con los saldos del último Rep9);
+    // se bloquea si así se configuró o si el Rep9 pasó el tope de antigüedad.
+    const txtRep1 = frescura.rep1.hasta !== undefined
       ? 'El Rep1 cargado llega hasta el ' + (frescura.rep1.cubreHasta || 'fecha desconocida') + ' y ya no cubre los avisos de hoy.'
-      : 'El Rep1 es de ' + (c1.fechaKey || 'fecha desconocida') + ' (máximo ' + max1 + ' día(s) hábil(es) de antigüedad).' });
-    if (!frescura.rep9.ok) bloqueos.push({ codigo: 'REP9_VENCIDO', texto: 'El Rep9 es de ' + (c9.fechaKey || 'fecha desconocida') + ' (máximo ' + max9 + ' día(s) hábil(es) de antigüedad).' });
+      : 'El Rep1 es de ' + (c1.fechaKey || 'fecha desconocida') + ' (máximo ' + max1 + ' día(s) hábil(es) de antigüedad).';
+    const txtRep9 = 'El Rep9 es de ' + (c9.fechaKey || 'fecha desconocida') + ' (máximo ' + max9 + ' día(s) hábil(es) de antigüedad).';
+    if (!frescura.rep1.ok) {
+      if (permitirViejos) alertas.push({ codigo: 'REP1_VIEJO', nivel: 'info', texto: txtRep1 });
+      else bloqueos.push({ codigo: 'REP1_VENCIDO', texto: txtRep1 });
+    }
+    if (!frescura.rep9.ok) {
+      if (permitirViejos && !rep9PasaTope) alertas.push({ codigo: 'REP9_VIEJO', nivel: 'info', texto: 'El saldo viene del Rep9 del ' + (c9.fechaKey || 'fecha desconocida') + ': si el cliente pagó después, el monto puede estar de más.' });
+      else bloqueos.push({ codigo: 'REP9_VENCIDO', texto: rep9PasaTope ? 'El Rep9 es de ' + (c9.fechaKey || 'fecha desconocida') + ': pasó el tope de ' + topeRep9 + ' día(s) hábil(es) y no se puede enviar con un saldo tan viejo.' : txtRep9 });
+    }
     if (x9 && moneda9 && moneda9 !== moneda1) bloqueos.push({ codigo: 'MONEDA_DISTINTA', texto: 'El Rep1 trae ' + moneda1 + ' y el Rep9 ' + moneda9 + '.' });
     if (ajustePendiente) bloqueos.push({ codigo: 'AJUSTE_PENDIENTE', texto: 'Hay un ajuste de saldo esperando aprobación.' });
 
@@ -280,6 +293,7 @@ function calcularCola_() {
     };
   });
 
+  frescura.permitirViejos = permitirViejos; frescura.topeRep9 = topeRep9;
   return { ok: true, hoy: hoy, esHabil: esHabil_(hoy), fechaSimulada: fechaSimulada_(), frescura: frescura, vigenciaHasta: vigenciaHasta,
            dias: dias, longitud: L, items: items, stats: estadisticas_(items), advertencias: advertencias.slice(0, 50) };
 }

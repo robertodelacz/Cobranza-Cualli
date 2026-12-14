@@ -33,6 +33,8 @@ const CONFIG_DEFAULTS = [
   ['TANDA_DIAS_HABILES', 1, 'Solo si DIAS_DESCARGA está vacío: cada cuántos días hábiles se descarga un Rep1 nuevo (1 = todos los días hábiles).'],
   ['TANDA_ANCHOR_FECHA', '', 'Fecha aaaa-mm-dd de un día hábil en que se descargó el Rep1. Solo aplica si el Rep1 se descarga cada más de un día hábil.'],
   ['BASE_MORATORIOS', 'NOMINAL', 'Hasta qué fecha se proyectan los moratorios: NOMINAL (fecha del Rep1) o EFECTIVA (día hábil de pago).'],
+  ['ENVIAR_CON_REPORTES_VIEJOS', true, 'TRUE = si el Rep9 o el Rep1 ya no están al día, los avisos de hoy salen igual (con una advertencia) y tú decides si descartar o cargar el Rep9 de hoy. FALSE = no sale ningún aviso hasta cargar los reportes.'],
+  ['TOPE_EDAD_REP9_DIAS_HABILES', 3, 'Con ENVIAR_CON_REPORTES_VIEJOS = TRUE: antigüedad máxima del Rep9 (días hábiles) para enviar con saldos viejos. Pasado el tope, los avisos se bloquean.'],
   ['MAX_EDAD_REP9_DIAS_HABILES', 0, 'Antigüedad máxima del Rep9 para poder enviar, en días hábiles (0 = debe ser de hoy).'],
   ['MAX_EDAD_REP1_DIAS_HABILES', '', 'Antigüedad máxima del Rep1 en días hábiles. Con DIAS_DESCARGA vacío = días entre descargas - 1; con días elegidos, vacío = sin tope (el Rep1 vale hasta donde llegue lo cargado).'],
   ['ENVIO_AUTOMATICO', false, 'TRUE = un trigger envía solo las cuotas LISTAS a HORA_ENVIO_AUTOMATICO, todos los días (con CONTEO_DIAS_AVISO = NATURALES también sábado, domingo e inhábiles). FALSE = solo se envía desde la plataforma.'],
@@ -262,6 +264,9 @@ function horaActual_() {
  * Ventana de contacto con el cliente (por omisión 7:00 a 22:00). En MODO_PRUEBA no aplica:
  * los correos van a un buzón interno.
  */
+/** ¿Los avisos salen aunque el Rep9/Rep1 no sean de hoy (con advertencia)? */
+function permitirViejos_() { return cfgBool_('ENVIAR_CON_REPORTES_VIEJOS', true); }
+
 function ventanaContacto_() {
   // La ventana puede acortarse pero nunca salir de 7:00 a 22:00 (límite de las disposiciones de CONDUSEF).
   const desde = Math.max(7, Math.min(21, Math.round(cfgNum_('HORA_CONTACTO_DESDE', 7))));

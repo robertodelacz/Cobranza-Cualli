@@ -94,7 +94,7 @@ const shot = async (page, n, full) => {
   await page.waitForTimeout(500);
   await shot(page, '04_hoy_listo', true);
   const h1b = await page.textContent('#v-hoy h1');
-  check('Hoy: anuncia avisos listos', /listos? para enviar/i.test(h1b), h1b);
+  check('Hoy: anuncia cuántos avisos salen hoy', /Hoy sal(e|en) \d+ aviso/i.test(h1b), h1b);
   check('Hoy: los dos reportes aparecen al día en la barra superior', (await page.$$eval('#ctx-reportes .ctx-rep', e => e.length)) === 1 && /Rep1/.test(await page.textContent('#ctx-reportes')) && /Rep9/.test(await page.textContent('#ctx-reportes')) && !/sin cargar|vencido|incompleto/.test(await page.textContent('#ctx-reportes')), await page.textContent('#ctx-reportes'));
   check('Hoy: tarjetas de KPI', (await page.$$('#v-hoy .kpi')).length === 4);
   check('Hoy: resumen de cartera visible', !!(await page.$('#v-hoy .cc-datos')));

@@ -96,15 +96,33 @@ async function abrir(browser, m, ancho) {
   await e5.page.waitForSelector('#v-hoy h1, #v-hoy .hero2', { timeout: 8000 }); await e5.page.waitForTimeout(600);
   check('Coordinación no ve el menú Accesos', await e5.page.evaluate(() => document.getElementById('nav-accesos').classList.contains('oculto')));
 
-  // 6. Mensajes claros cuando los reportes no están al día
+  // 6. Reportes que no son de hoy: los avisos salen en "Salen hoy" con advertencia
   const m6 = build({ hoy: '2026-08-27', dias: '1,4', conteo: 'NATURALES' }); m6.sheets.Config.grid.push(['MODO_PRUEBA', false, '']); m6.run('invalidarConfig_()');
   const f = await abrir(browser, m6);
   await f.page.waitForSelector('#v-hoy h1, #v-hoy .hero2', { timeout: 8000 }); await f.page.waitForTimeout(600);
   await f.page.evaluate(() => cargarCola(true)); await f.page.waitForTimeout(500);
-  await f.page.click('[data-nav="avisos"]'); await f.page.waitForSelector('#v-avisos .av-tabs'); await f.page.click('[data-avtab="atencion"]'); await f.page.waitForTimeout(300);
+  const hero = await f.page.textContent('#v-hoy h1');
+  check('Inicio: con el Rep9 de ayer dice cuántos avisos salen hoy (no pide frenar)', /Hoy sal(e|en) \d+ aviso/.test(hero), hero);
+  await f.page.click('[data-nav="avisos"]'); await f.page.waitForSelector('#v-avisos .av-tabs');
   const tx = await f.page.textContent('#v-avisos');
-  check('reportes viejos: dice qué falta y de qué fecha es lo cargado', /Falta el Rep9 de hoy \(el cargado es del/.test(tx) && /Falta un Rep1 nuevo/.test(tx) && /falta cargar el Rep9 de hoy/.test(tx), tx.slice(0, 200));
+  check('Centro de avisos: la pestaña se llama "Salen hoy" y trae los avisos', /Salen hoy/.test(tx) && !/Listos para enviar/.test(tx) && (await f.page.$$('#v-avisos details.av-grupo')).length >= 1);
+  check('Centro de avisos: advertencia con la fecha del Rep9 y cómo actualizar', /Hoy salen con saldos de otro día/.test(tx) && /Rep9 del/.test(tx) && /descarta su aviso o carga el Rep9 de hoy/.test(tx), tx.slice(0, 300));
+  check('Centro de avisos: ningún aviso quedó bloqueado por reportes viejos', !/El Rep9 ya no está al día|Falta el Rep9 de hoy/.test(tx));
   await f.page.screenshot({ path: OUT + '/seg6_reportes_viejos.png', fullPage: true });
+  await f.page.click('[data-enviar-listos], .av-barra ~ * [data-enviar]', { timeout: 1500 }).catch(() => null);
+  await f.page.evaluate(() => confirmarEnvio(grupos().listos.map(i => i.key))); await f.page.waitForSelector('.modal');
+  check('Al enviar, el cuadro de confirmación repite la advertencia de los saldos', /saldos salen del Rep9 del|saldos salen del Rep9/.test(await f.page.textContent('.modal')));
+  await f.page.keyboard.press('Escape'); await f.page.waitForTimeout(200);
+
+  // 6b. Si se apaga la opción, vuelve el bloqueo con mensajes claros
+  const m7 = build({ hoy: '2026-08-27', dias: '1,4', conteo: 'NATURALES' }); m7.sheets.Config.grid.push(['MODO_PRUEBA', false, ''], ['ENVIAR_CON_REPORTES_VIEJOS', false, '']); m7.run('invalidarConfig_()');
+  const f2 = await abrir(browser, m7);
+  await f2.page.waitForSelector('#v-hoy h1, #v-hoy .hero2', { timeout: 8000 }); await f2.page.waitForTimeout(600);
+  await f2.page.evaluate(() => cargarCola(true)); await f2.page.waitForTimeout(500);
+  await f2.page.click('[data-nav="avisos"]'); await f2.page.waitForSelector('#v-avisos .av-tabs'); await f2.page.click('[data-avtab="atencion"]'); await f2.page.waitForTimeout(300);
+  const tx2 = await f2.page.textContent('#v-avisos');
+  check('Con la opción apagada: bloquea y dice qué falta y de qué fecha es lo cargado', /Falta el Rep9 de hoy \(el cargado es del/.test(tx2) && /Falta un Rep1 nuevo/.test(tx2) && /falta cargar el Rep9 de hoy/.test(tx2), tx2.slice(0, 200));
+  check('Sin errores de JavaScript (reportes viejos)', f.errs.length === 0 && f2.errs.length === 0, f.errs.concat(f2.errs).join(' | '));
 
   await browser.close();
   console.log(log.join('\n')); console.log('\n' + log.filter(l => l.startsWith('ok')).length + ' ok, ' + log.filter(l => l.startsWith('FALLA')).length + ' FALLA');

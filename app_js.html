@@ -367,14 +367,14 @@ function heroeBase() {
   const e = S.estado, t = e.tanda, v = t.ventana;
   const r1 = estadoReporte('rep1') === 'corto' ? 'ok' : estadoReporte('rep1'), r9 = estadoReporte('rep9');
   if (!t.esHabil && !t.dias.natural) return { h: 'Hoy es ' + t.motivoInhabil.toLowerCase() + '. No sale ningún aviso.', s: 'La próxima descarga de reportes es el ' + dLarga(t.d0) + '.' };
-  if (!t.esHabil && !(r1 === 'ok' && r9 === 'ok')) return { h: 'Hoy es ' + t.motivoInhabil.toLowerCase() + ' y los reportes cargados no alcanzan para los avisos de hoy.', s: 'Sin reportes al día no sale ningún aviso. Cárgalos ahora si quieres que salgan hoy, o el ' + dLarga(t.d0) + ' en la descarga normal.' };
+  if (!t.esHabil && !(r1 === 'ok' && r9 === 'ok') && !viejosOk()) return { h: 'Hoy es ' + t.motivoInhabil.toLowerCase() + ' y los reportes cargados no alcanzan para los avisos de hoy.', s: 'Sin reportes al día no sale ningún aviso. Cárgalos ahora si quieres que salgan hoy, o el ' + dLarga(t.d0) + ' en la descarga normal.' };
   const rango = 'vencimientos del ' + dma(v.nominalDesde) + ' al ' + dma(v.nominalHasta);
-  if (r1 === 'ok' && r9 === 'ok' && S.cola && S.cola.ok) {
+  if ((r1 === 'ok' && r9 === 'ok' || (viejosOk() && grupos().listos.length > 0)) && S.cola && S.cola.ok) {
     const g = grupos(), n = g.listos.length, aten = g.revisar.length + g.bloqueadas.length;
     if (n > 0) {
       const a1 = g.listos.filter(i => i.accion === 'PREVENTIVO').length, a2 = n - a1;
       const partes = [a1 ? pl(a1, 'primer aviso', 'primeros avisos') : '', a2 ? pl(a2, 'segundo aviso', 'segundos avisos') : ''].filter(Boolean).join(' y ');
-      return { h: n === 1 ? 'Hay 1 aviso listo para enviar.' : 'Hay ' + n + ' avisos listos para enviar.', s: partes + ', por ' + montosTxt(g.listos) + '.' + (aten ? ' Otros ' + aten + ' necesitan tu revisión antes.' : '') };
+      return { h: n === 1 ? 'Hoy sale 1 aviso.' : 'Hoy salen ' + n + ' avisos.', s: partes + ', por ' + montosTxt(g.listos) + '.' + (aten ? ' Otros ' + aten + ' necesitan tu revisión antes.' : '') + (reportesViejos() ? ' ' + textoViejos(S.cola) : '') };
     }
     if (aten > 0) return { h: aten === 1 ? 'Hay 1 aviso que necesita tu atención.' : 'Hay ' + aten + ' avisos que necesitan tu atención.', s: 'Completa lo que falta y podrás enviarlos.' };
     const prox = S.cola.items.map(i => i.programadaPara).filter(Boolean).sort()[0];
@@ -490,9 +490,9 @@ function glosario() {
     paso1: ['Paso 1: cargar reportes', 'Sube los dos archivos de Excel (Rep1 y Rep9). La plataforma los revisa sola y te avisa si algo no cuadra.'],
     paso2: ['Paso 2: revisar pendientes', 'Algunos avisos pueden tener una observación (por ejemplo, un cliente sin tasa registrada). Aquí ves cuáles son y qué falta.'],
     paso3: ['Paso 3: enviar avisos', 'Los avisos listos salen por correo al cliente. Puedes quitar los que no quieras mandar ahora. En fin de semana salen solos si el envío automático está encendido.'],
-    listos: ['Listos para enviar', 'Tienen todos sus datos y los reportes están al día. Ya van marcados: quita la marca de los que no quieras mandar.'],
+    listos: ['Salen hoy', 'Son los avisos que le tocan a cada cliente hoy y tienen todos sus datos. Ya van marcados: quita la marca de los que no quieras mandar. Si el Rep9 no es de hoy, verás una advertencia: descarta a quien ya pagó o carga el Rep9 de hoy para actualizar los saldos.'],
     revisar: ['Revisa antes de enviar', 'Se pueden enviar, pero tienen una observación, por ejemplo que falta la tasa y los moratorios quedarían en $0. Completa el dato o envíalos tal como están.'],
-    bloqueados: ['No se pueden enviar todavía', 'Les falta algo indispensable, como el correo o la cuenta STP, o los reportes ya no están al día. Al completarlo pasan a Listos.']
+    bloqueados: ['No se pueden enviar todavía', 'Les falta algo indispensable, como el correo o la cuenta STP, o el Rep9 es demasiado viejo. Al completarlo pasan a Salen hoy.']
   };
 }
 const ayudaBtn = k => '<button type="button" class="ayuda" data-ayuda="' + k + '" aria-label="¿Qué es esto?">?</button>';
@@ -529,16 +529,16 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') { cerrarPop(
 function pasosHoy() {
   const g = grupos(), r1 = estadoReporte('rep1'), r9 = estadoReporte('rep9');
   const reportesOk = r1 === 'ok' && r9 === 'ok';
-  const puedeEnviar = ['ok', 'corto'].indexOf(r1) >= 0 && r9 === 'ok';
+  const puedeEnviar = (['ok', 'corto'].indexOf(r1) >= 0 && r9 === 'ok') || viejosOk();
   const colaOk = !!(S.cola && S.cola.ok && puedeEnviar), aten = g.revisar.length + g.bloqueadas.length;
   const faltan = [r1 !== 'ok' ? (r1 === 'corto' ? 'más rango en el Rep1' : 'el Rep1') : '', r9 !== 'ok' ? 'el Rep9' : ''].filter(Boolean);
   const p = [
-    { n: 1, t: 'Cargar reportes', k: 'paso1', est: reportesOk ? 'hecho' : 'activo', txt: reportesOk ? 'Rep1 y Rep9 al día.' : 'Falta cargar ' + faltan.join(' y ') + '.' },
+    { n: 1, t: 'Cargar reportes', k: 'paso1', est: reportesOk || viejosOk() ? 'hecho' : 'activo', txt: reportesOk ? 'Rep1 y Rep9 al día.' : viejosOk() ? 'Los saldos son del Rep9 del ' + dCorta(S.cola.frescura.rep9.corte.fechaKey) + '. Carga el de hoy si quieres actualizarlos.' : 'Falta cargar ' + faltan.join(' y ') + '.' },
     { n: 2, t: 'Revisar pendientes', k: 'paso2', est: !colaOk ? 'espera' : aten ? 'activo' : 'hecho', txt: !colaOk ? 'Se habilita cuando los reportes estén al día.' : aten ? pl(aten, 'aviso necesita', 'avisos necesitan') + ' tu revisión.' : 'Nada pendiente por revisar.' },
     { n: 3, t: 'Enviar avisos', k: 'paso3', est: !colaOk ? 'espera' : g.listos.length ? 'activo' : 'hecho', txt: !colaOk ? 'Se habilita cuando los reportes estén al día.' : g.listos.length ? pl(g.listos.length, 'aviso listo', 'avisos listos') + ' por ' + montosTxt(g.listos) + '.' : 'No hay avisos por enviar hoy.' }
   ];
   const ahora = p.find(x => x.est === 'activo');
-  return { p: p, ahora: ahora ? ahora.n : 0, g: g, colaOk: colaOk, aten: aten, reportesOk: reportesOk };
+  return { p: p, ahora: ahora ? ahora.n : 0, g: g, colaOk: colaOk, aten: aten, reportesOk: reportesOk || viejosOk() };
 }
 
 function detallePasoHTML(P, t) {
@@ -713,7 +713,7 @@ function pasosTour() {
     { vista: 'hoy', sel: '.pasos', t: 'Tu día en tres pasos', p: 'Cada día es igual: 1) cargas los reportes, 2) revisas lo que tenga observaciones y 3) envías. Inicio siempre te marca cuál paso sigue con la etiqueta "Ahora".' },
     { vista: 'hoy', sel: '#cobertura-root', t: 'Hasta dónde llegan tus avisos', p: 'La barra amarilla muestra los días que ya están cubiertos por el Rep1 que cargaste. Cuando se acerca el final, toca descargar uno nuevo. Toca cualquier día para ver qué se descarga y qué avisos salen.' },
     { vista: 'hoy', sel: '[data-nav="reportes"]', t: 'Cargar reportes', p: 'El Rep1 trae las cuotas que vencen en unas fechas (la plataforma te dice cuáles poner en el filtro). El Rep9 trae los saldos de hoy de toda la cartera. Los arrastras aquí y se revisan solos.' },
-    { vista: 'hoy', sel: '[data-nav="avisos"]', t: 'Centro de avisos', p: 'Aquí están todos los avisos en un solo lugar: los que salen hoy ("Listos para enviar"), los que necesitan atención, los que vienen en los próximos días, los ya atendidos y los descartados. Desde aquí revisas, descartas y envías.' },
+    { vista: 'hoy', sel: '[data-nav="avisos"]', t: 'Centro de avisos', p: 'Aquí están todos los avisos en un solo lugar: los que salen hoy ("Salen hoy"), los que necesitan atención, los que vienen en los próximos días, los ya atendidos y los descartados. Desde aquí revisas, descartas y envías.' },
     { vista: 'hoy', sel: '[data-nav="calendario"]', t: 'Calendario', p: 'Te dice qué días bajar cada reporte y qué avisos salen cada día. En fin de semana no descargas nada: los avisos salen solos con los reportes del último día hábil.' },
     { vista: 'hoy', sel: '#ctx-reportes', t: 'Estado de tus reportes', p: 'Estas dos etiquetas avisan si el Rep1 y el Rep9 están al día. Si una se pone amarilla, toca cargarla.' },
     { vista: 'hoy', sel: '#btn-ayuda2', t: 'Siempre tienes ayuda', p: 'Toca los botones con "?" para ver qué significa cada cosa. Desde aquí puedes repetir este tutorial cuando quieras.' }
@@ -1052,11 +1052,25 @@ const MOTIVO = {
 function textoMotivo(cod, orig) {
   const f = S.cola && S.cola.frescura;
   const k9 = f && f.rep9 && f.rep9.corte && f.rep9.corte.fechaKey, k1 = f && f.rep1 && f.rep1.corte && f.rep1.corte.fechaKey;
+  if (cod === 'REP9_VENCIDO' && f && f.permitirViejos) return orig;
   if (cod === 'REP9_VENCIDO' && k9) return 'Falta el Rep9 de hoy (el cargado es del ' + dCorta(k9) + ').';
   if (cod === 'REP1_VENCIDO' && k1) return f.rep1.cubreHasta
     ? 'Falta un Rep1 nuevo (el cargado trae vencimientos solo hasta el ' + dCorta(f.rep1.cubreHasta) + ').'
     : 'Falta un Rep1 nuevo (el cargado es del ' + dCorta(k1) + ').';
   return MOTIVO[cod] || orig;
+}
+/* ¿Salen avisos aunque los reportes no sean de hoy? (con advertencia, salvo que el Rep9 pase el tope) */
+function viejosOk() {
+  const f = S.cola && S.cola.ok && S.cola.frescura;
+  return !!(f && f.permitirViejos && (f.rep9.ok || !(f.rep9.edad > f.topeRep9)));
+}
+function reportesViejos() { const f = S.cola && S.cola.ok && S.cola.frescura; return !!(f && (!f.rep9.ok || !f.rep1.ok)); }
+/* Advertencia que acompaña a los avisos de hoy cuando los saldos no son de hoy */
+function textoViejos(c) {
+  const f = c.frescura, p = [];
+  if (!f.rep9.ok) p.push('Los saldos salen del Rep9 del ' + (f.rep9.corte && f.rep9.corte.fechaKey ? dCorta(f.rep9.corte.fechaKey) : 'último corte') + ', no del de hoy. Si algún cliente ya pagó o su saldo cambió, descarta su aviso o carga el Rep9 de hoy para actualizar los montos antes de enviar.');
+  if (!f.rep1.ok) p.push(f.rep1.cubreHasta ? 'El Rep1 cargado llega hasta el ' + dCorta(f.rep1.cubreHasta) + ': puede faltar algún aviso de hoy.' : 'El Rep1 cargado ya no es reciente: puede faltar algún aviso de hoy.');
+  return p.join(' ');
 }
 function motivos(i) { return i.bloqueos.concat(i.alertas.filter(a => a.nivel === 'warn')).map(x => textoMotivo(x.codigo, x.texto)); }
 function codigos(i) { return i.bloqueos.concat(i.alertas.filter(a => a.nivel === 'warn')).map(x => x.codigo); }
@@ -1130,7 +1144,7 @@ function pintarAvisos() {
   S.avTab = tab;
 
   const tabs = [
-    ['listos', 'Listos para enviar', cuenta.listos ? montosTxt(listos) : 'Nada por enviar', ''],
+    ['listos', 'Salen hoy', cuenta.listos ? montosTxt(listos) : 'Nada por enviar', ''],
     ['atencion', 'Necesitan atención', atencion ? (bloq.length ? pl(bloq.length, 'no se puede enviar', 'no se pueden enviar') + (revisar.length ? ' · ' + revisar.length + ' por revisar' : '') : pl(revisar.length, 'por revisar', 'por revisar')) : 'Todo en orden', atencion ? 'alerta' : ''],
     ['luego', 'Más adelante', cuenta.luego ? 'Aún no les toca' : 'Ninguno', ''],
     ['atendidos', 'Ya atendidos', cuenta.atendidos ? 'Enviados o vencidos' : 'Ninguno', ''],
@@ -1140,7 +1154,8 @@ function pintarAvisos() {
   let h = '<div class="titulo-pag"><div><h2>Centro de avisos</h2><p class="para">Todos los avisos de cobro en un solo lugar: lo que sale hoy, lo que necesita atención, lo que viene y lo ya atendido.</p><p class="lead">Calculados con el Rep1 de ' + esc(cuandoTxt(c.frescura.rep1.corte.fechaHora)) + ' y el Rep9 de ' + esc(cuandoTxt(c.frescura.rep9.corte.fechaHora)) + '.' + (c.vigenciaHasta && c.vigenciaHasta >= c.hoy ? ' Estos reportes sirven para enviar hasta el ' + esc(dLarga(c.vigenciaHasta)) + '.' : '') + '</p></div>' +
     '<div class="acciones-pag"><button class="btn texto chico" data-hist-descartes>Historial de descartes</button><input class="buscar" type="search" placeholder="Buscar cliente o línea" value="' + esc(S.busqueda) + '" aria-label="Buscar"></div></div>';
   if (fueraDeHorario()) h += '<div class="banner" style="margin-bottom:6px">' + ico('warn') + '<span>Ahora no se envían avisos: el horario de contacto con clientes es de ' + c.ventana.desde + ':00 a ' + c.ventana.hasta + ':00 horas. Los pendientes salen cuando abra la ventana.</span></div>';
-  if (caducos) h += '<div class="banner" style="margin-bottom:6px">' + ico('warn') + '<span>' + esc(textoCaducos(c)) + '</span><button class="btn chico" data-ir="reportes">Cargar reportes</button></div>';
+  if (caducos && viejosOk()) h += '<div class="banner" style="margin-bottom:6px">' + ico('warn') + '<span><b>Hoy salen con saldos de otro día.</b> ' + esc(textoViejos(c)) + '</span><button class="btn chico" data-ir="reportes">Actualizar con el Rep9 de hoy</button></div>';
+  else if (caducos) h += '<div class="banner" style="margin-bottom:6px">' + ico('warn') + '<span>' + esc(c.frescura.permitirViejos ? 'No se puede enviar nada todavía: el Rep9 cargado es demasiado viejo (más de ' + pl(c.frescura.topeRep9, 'día hábil', 'días hábiles') + '). Carga el de hoy.' : textoCaducos(c)) + '</span><button class="btn chico" data-ir="reportes">Cargar reportes</button></div>';
 
   h += '<div class="av-tabs" role="tablist" aria-label="Clasificación de los avisos">' + tabs.map(t =>
     '<button class="av-tab ' + t[3] + '" role="tab" aria-selected="' + (tab === t[0]) + '" data-avtab="' + t[0] + '"><b class="num">' + (cuenta[t[0]] === undefined ? g.descartadas.length : cuenta[t[0]]) + '</b><span class="tx"><strong>' + t[1] + '</strong><small>' + esc(t[2]) + '</small></span></button>').join('') + '</div>';
@@ -1149,7 +1164,7 @@ function pintarAvisos() {
   const filaSimple = (i, col2, extra) => '<tr class="clic" data-key="' + esc(i.key) + '"><td>' + quienHTML(i) + '</td><td><div class="cuando">' + col2 + '</div></td><td class="der monto num">' + dinero(i.total, i.moneda) + '</td><td class="der">' + (extra || '') + FLECHA + '</td></tr>';
 
   if (tab === 'listos') {
-    if (!listos.length) h += vacio('No hay avisos listos por ahora', g.listos.length ? 'Prueba con otro nombre o número de línea.' : (cuenta.atencion ? 'Revisa los que necesitan atención.' : 'Cuando haya cuotas por avisar aparecerán aquí.'));
+    if (!listos.length) h += vacio('Hoy no sale ningún aviso', g.listos.length ? 'Prueba con otro nombre o número de línea.' : (cuenta.atencion ? 'Revisa los que necesitan atención.' : 'Cuando haya cuotas por avisar aparecerán aquí.'));
     else {
       const porFecha = agruparPor(listos, i => i.fechaPago);
       h += '<div class="av-barra"><span>' + pl(selec.length, 'aviso marcado', 'avisos marcados') + ' de ' + g.listos.length + '. Ya están marcados: quita los que no quieras enviar ahora.</span><span class="espacio"></span>' +
@@ -1461,6 +1476,7 @@ function confirmarEnvio(keys) {
     titulo: items.length === 1 ? 'Enviar este aviso' : 'Enviar ' + items.length + ' avisos',
     cuerpo: '<p>' + partes + ', por <b class="num">' + esc(montosTxt(items)) + '</b>.</p>' +
       '<p style="margin-top:8px;color:var(--g600)">' + (S.estado.modoPrueba ? 'Estás en modo prueba: los correos llegan a un buzón interno, no a los clientes.' : 'Los correos saldrán a los clientes y a la copia fija configurada.') + '</p>' +
+      (reportesViejos() && viejosOk() ? '<div class="banner" style="margin:14px 0 0">' + ico('warn') + '<span>' + esc(textoViejos(S.cola)) + '</span></div>' : '') +
       (rev.length ? '<div class="banner" style="margin:14px 0 0">' + ico('warn') + '<span>' + (rev.length === 1 ? 'Este aviso tiene una observación: ' : rev.length + ' avisos tienen observaciones: ') + esc(motivos(rev[0]).join(' ')) + (rev.length > 1 ? ' Y otras similares.' : '') + ' Se enviarán así.</span></div>' : '') +
       '<ul class="resumen-lista">' + items.slice(0, 8).map(i => '<li><span>' + esc(i.cliente) + '</span><span class="num">' + dinero(i.total, i.moneda) + '</span></li>').join('') + (items.length > 8 ? '<li><span>y ' + (items.length - 8) + ' más</span><span></span></li>' : '') + '</ul>',
     pie: '<button class="btn" data-cerrar>Cancelar</button><button class="btn principal grande" data-ir-envio>' + icoI('enviar') + 'Enviar ' + (items.length === 1 ? 'aviso' : items.length + ' avisos') + '</button>'
@@ -2001,6 +2017,8 @@ const CONFIG_GRUPOS = [
     ['DIAS_TIPO_T_MENOS_5', 'Primer aviso: días antes del vencimiento', 'Se cuentan como indique la opción de arriba.', 'num'],
     ['DIAS_TIPO_T_MENOS_1', 'Segundo aviso: días antes del vencimiento', 'Se cuentan como indique la opción de arriba.', 'num'],
     ['SEPARACION_MINIMA_DIAS', 'Separación mínima entre avisos, en días hábiles', 'Solo aplica con días hábiles. Con días naturales el segundo aviso siempre sale el día antes del vencimiento (solo se omite si el primero salió ese mismo día).', 'num'],
+    ['ENVIAR_CON_REPORTES_VIEJOS', 'Enviar aunque los reportes no sean de hoy', 'Encendido: los avisos de hoy salen igual y la plataforma te advierte de qué fecha son los saldos. Apagado: no sale ningún aviso hasta cargar los reportes de hoy.', 'bool'],
+    ['TOPE_EDAD_REP9_DIAS_HABILES', 'Tope de antigüedad del Rep9', 'Días hábiles. Con el Rep9 más viejo que esto los avisos se bloquean aunque esté encendida la opción de arriba.', 'num'],
     ['MAX_EDAD_REP9_DIAS_HABILES', 'Antigüedad máxima del Rep9', 'En días hábiles. Con 0 debe ser del día; es lo que usa el calendario de descargas.', 'num'],
     ['MAX_EDAD_REP1_DIAS_HABILES', 'Antigüedad máxima del Rep1', 'Opcional. Con días de descarga elegidos, vacío = sin tope (vale hasta donde llegue lo cargado). Sin días elegidos, vacío usa los días entre descargas menos uno.', 'num']] },
   { t: 'Cálculo de moratorios', n: '', p: [
@@ -2045,6 +2063,8 @@ const AYUDA_CFG = {
   HORA_RECORDATORIO: 'Hora (0 a 23) del recordatorio de la mañana: te dice si hoy toca cargar el Rep9 (todos los días hábiles) y el Rep1 (los días de descarga). Por ejemplo 8 = 8:00 a. m. Debe ir antes de la escalación y del envío automático. Si la cambias, reinstala los recordatorios.',
   HORA_ESCALACION: 'Hora (0 a 23) del segundo aviso si a esa hora siguen sin cargarse los reportes. Por ejemplo 9 = 9:00 a. m. Va después del recordatorio de la mañana y antes del envío automático. Si la cambias, reinstala los recordatorios.',
   CHAT_MENCION: 'A quién se menciona en los mensajes del Chat. Escribe all para avisar a todo el espacio, o el ID de una persona con el formato users/123456789. Vacío = el mensaje llega sin mencionar a nadie.',
+  ENVIAR_CON_REPORTES_VIEJOS: 'Encendido (lo recomendado): si el Rep9 no es de hoy, los avisos que le tocan al cliente salen igual con los saldos del último Rep9, y en el Centro de avisos ves una advertencia con la fecha. Tú decides: descartar el aviso de quien ya pagó, o cargar el Rep9 de hoy para actualizar los montos. Apagado: no sale nada hasta cargar los reportes de hoy.',
+  TOPE_EDAD_REP9_DIAS_HABILES: 'Protección: si el Rep9 tiene más días hábiles que este número, los avisos se bloquean aunque se permita enviar con reportes viejos. Con 3, un Rep9 del viernes todavía sirve el lunes y el martes, pero uno de la semana pasada no.',
   MAX_EDAD_REP9_DIAS_HABILES: 'Cuántos días hábiles puede tener el Rep9 y seguir valiendo. Con 0 el Rep9 debe ser del mismo día (lo recomendado, porque trae los saldos de hoy). Con un número mayor, la plataforma aceptaría un Rep9 viejo y dejarían de llegar los recordatorios diarios.',
   MAX_EDAD_REP1_DIAS_HABILES: 'Tope opcional de antigüedad del Rep1, en días hábiles. Déjalo vacío si ya elegiste los días de descarga: el Rep1 vale hasta donde lleguen los vencimientos que cargaste.',
   DIAS_TIPO_T_MENOS_5: 'Cuántos días antes del vencimiento sale el primer aviso. Con 5 y días naturales, a quien vence el 17 se le avisa el 12.',

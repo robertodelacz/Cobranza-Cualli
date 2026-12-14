@@ -187,7 +187,7 @@ function recordatorioDescarga() {
     notificarEquipo_('Hoy toca descargar los reportes de cobranza', lineas, true);
   } else if (s.atraso) {
     const v = t.ventana;
-    const lineas = ['Los reportes ' + s.vencidos.join(' y ') + ' ya no están al día, así que hoy no sale ningún aviso. Cárgalos hoy para retomar:'].concat(lineasRango_(v, t.hoy), lineasCobertura_(t.hoy, v));
+    const lineas = ['Los reportes ' + s.vencidos.join(' y ') + (permitirViejos_() ? ' ya no están al día: los avisos de hoy saldrían con saldos viejos. Cárgalos hoy para actualizarlos:' : ' ya no están al día, así que hoy no sale ningún aviso. Cárgalos hoy para retomar:')].concat(lineasRango_(v, t.hoy), lineasCobertura_(t.hoy, v));
     const nota = notaInhabiles_(v); if (nota) lineas.push('• ' + nota);
     notificarEquipo_('Atraso: faltó la descarga de reportes', lineas, true);
   } else if (cfgNum_('MAX_EDAD_REP9_DIAS_HABILES', 0) === 0) {
@@ -195,15 +195,35 @@ function recordatorioDescarga() {
   }
 }
 
+/**
+ * Antes del envío automático: si van a salir avisos con un Rep9 (o Rep1) que no es el de hoy, el equipo se entera
+ * con tiempo para descartar a quien ya pagó o cargar el Rep9 de hoy.
+ */
+function advertirEnvioConSaldosViejos_(s) {
+  if (!cfgBool_('ENVIO_AUTOMATICO', false) || !permitirViejos_()) return;
+  if (s.fr.rep9.ok && s.fr.rep1.ok) return;
+  const calc = calcularCola_();
+  if (!calc.ok) return;
+  const salen = calc.items.filter(i => i.estado === 'LISTA' && i.accion);
+  if (!salen.length) return;
+  const hora = Math.round(cfgNum_('HORA_ENVIO_AUTOMATICO', 10));
+  const k9 = calc.frescura.rep9.corte && calc.frescura.rep9.corte.fechaKey;
+  const lineas = ['• A las *' + hora + ':00* saldrán *' + salen.length + '* avisos' + (!calc.frescura.rep9.ok && k9 ? ' con los saldos del Rep9 del *' + fechaChat_(k9) + '*' : '') + '.'];
+  if (!calc.frescura.rep9.ok) lineas.push('• Si algún cliente ya pagó o su saldo cambió, carga el Rep9 de hoy (se actualizan solos) o descarta ese aviso en el Centro de avisos.');
+  if (!calc.frescura.rep1.ok) lineas.push('• El Rep1 cargado ya no cubre todos los vencimientos de hoy: puede faltar algún aviso.');
+  notificarEquipo_('Hoy saldrán avisos con saldos que no son de hoy', lineas, true);
+}
+
 /** Segundo aviso: si ya pasó la hora límite y los reportes no están cargados. */
 function escalarDescarga() {
   const s = situacionDescarga_(), t = s.t;
   if (!t.esHabil) return;
+  try { advertirEnvioConSaldosViejos_(s); } catch (e) { logErr_('aviso previo al envío automático', e); }
   if (s.semana) {
     if (!s.faltan.length) return;
     const v = t.ventana;
     const detalle = s.faltan.map(x => x === 'Rep1' ? 'Rep1 (vencimientos del ' + fechaDMA_(v.nominalDesde) + ' al ' + fechaDMA_(v.nominalHasta) + ')' : 'Rep9 con corte de hoy');
-    notificarEquipo_('Faltan reportes: hoy no sale ningún aviso hasta cargarlos', detalle.map(x => '• ' + x), true);
+    notificarEquipo_(permitirViejos_() ? 'Faltan reportes: los avisos de hoy saldrían con saldos viejos' : 'Faltan reportes: hoy no sale ningún aviso hasta cargarlos', detalle.map(x => '• ' + x), true);
     return;
   }
   if (s.faltan.length) {
@@ -212,7 +232,7 @@ function escalarDescarga() {
     notificarEquipo_('Falta cargar reportes y hoy hay avisos por enviar', detalle.map(x => '• ' + x), true);
   } else if (s.atraso) {
     const v = t.ventana;
-    notificarEquipo_('Siguen sin cargarse los reportes: hoy no sale ningún aviso', ['• ' + s.vencidos.join(' y ') + ' vencido(s). Rep1 del ' + fechaDMA_(v.nominalDesde) + ' al ' + fechaDMA_(v.nominalHasta) + '; Rep9 con corte de hoy.'], true);
+    notificarEquipo_(permitirViejos_() ? 'Siguen sin cargarse los reportes: los avisos de hoy saldrán con saldos viejos' : 'Siguen sin cargarse los reportes: hoy no sale ningún aviso', ['• ' + s.vencidos.join(' y ') + ' vencido(s). Rep1 del ' + fechaDMA_(v.nominalDesde) + ' al ' + fechaDMA_(v.nominalHasta) + '; Rep9 con corte de hoy.'], true);
   }
 }
 
@@ -221,6 +241,7 @@ function chatResumenEnvio_(res, pendientesRevision, origen) {
   const lineas = ['*Avisos de cobranza (' + (origen || 'manual') + ')*',
     '• Enviados: *' + (res.enviados || 0) + '*' + (res.errores ? '  • Con error: *' + res.errores + '*' : '') + (res.omitidos ? '  • Omitidos: ' + res.omitidos : '')];
   if (res.pendientes && res.pendientes.length) lineas.push('• Quedaron *' + res.pendientes.length + '* por enviar (tiempo o cuota diaria agotados).');
+  if (res.conSaldosViejos) lineas.push('• Salieron con los saldos del Rep9 del *' + fechaChat_(res.conSaldosViejos) + '* (no era el de hoy).');
   if (pendientesRevision && pendientesRevision.length) lineas.push('• Esperan revisión o tienen bloqueo: *' + pendientesRevision.length + '*. Revísalas en la plataforma.');
   if (cfgBool_('MODO_PRUEBA', false)) lineas.push('_Modo prueba: los correos fueron a un buzón interno._');
   return chatEnviar_(lineas.join('\n'), false);
