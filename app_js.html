@@ -254,6 +254,7 @@ async function arrancar() {
   $$('.nav-item').forEach(n => { const sm = $('small', n); if (sm) n.title = sm.textContent; });
   pintarBanners(); pintarCtx();
   { const na = $('#nav-accesos'); if (na) na.classList.toggle('oculto', !can('accesos')); }
+  { const nc = $('#nav-config'); if (nc) nc.classList.toggle('oculto', !can('config')); }
   if (sinAcceso()) { irA('hoy'); return; }
   if (e.inicializado && e.cortes.rep1.cargado && e.cortes.rep9.cargado) await cargarCola(true);
   api('getResumenInicio').then(r => { S.resumen = r; if (S.vista === 'hoy') pintarHoy(); });
@@ -2008,52 +2009,72 @@ async function guardarFilaDatos(btn, tipo) {
 }
 
 /* ═══════════════════════ CONFIGURACIÓN ═════════════════════════════════════ */
-const CONFIG_GRUPOS = [
-  { t: 'Calendario de avisos', n: 'Cuándo se descargan los reportes y cuándo sale cada aviso.', p: [
-    ['DIAS_DESCARGA', 'Días de la semana en que descargas el Rep1', 'El Rep9 siempre se baja cada día hábil con corte de hoy. El Rep1 vale hasta donde llegue lo que cargues, así que puedes bajar más rango (incluso el mes). Estos días definen el rango recomendado y cuándo te recordamos. Si no eliges ninguno, se usa la regla de "cada cuántos días" de abajo.', 'dias'],
-    ['TANDA_DIAS_HABILES', 'Sin días elegidos: cada cuántos días hábiles se descarga', 'Solo se usa si no hay días de la semana elegidos. Con 1 se descarga todos los días hábiles.', 'num'],
-    ['TANDA_ANCHOR_FECHA', 'Sin días elegidos: fecha de arranque del ciclo', 'Solo cuando se descarga cada más de un día hábil. Formato aaaa-mm-dd.', 'txt'],
-    ['CONTEO_DIAS_AVISO', 'Cómo se cuentan los días de los avisos', 'NATURALES = días de calendario antes del vencimiento; el aviso sale ese día exacto aunque sea sábado o domingo (requiere el envío automático encendido) y dice que paga el siguiente día hábil. HABILES = días hábiles antes del pago.', 'sel:NATURALES,HABILES'],
-    ['DIAS_TIPO_T_MENOS_5', 'Primer aviso: días antes del vencimiento', 'Se cuentan como indique la opción de arriba.', 'num'],
-    ['DIAS_TIPO_T_MENOS_1', 'Segundo aviso: días antes del vencimiento', 'Se cuentan como indique la opción de arriba.', 'num'],
-    ['SEPARACION_MINIMA_DIAS', 'Separación mínima entre avisos, en días hábiles', 'Solo aplica con días hábiles. Con días naturales el segundo aviso siempre sale el día antes del vencimiento (solo se omite si el primero salió ese mismo día).', 'num'],
-    ['ENVIAR_CON_REPORTES_VIEJOS', 'Enviar aunque los reportes no sean de hoy', 'Encendido: los avisos de hoy salen igual y la plataforma te advierte de qué fecha son los saldos. Apagado: no sale ningún aviso hasta cargar los reportes de hoy.', 'bool'],
-    ['TOPE_EDAD_REP9_DIAS_HABILES', 'Tope de antigüedad del Rep9', 'Días hábiles. Con el Rep9 más viejo que esto los avisos se bloquean aunque esté encendida la opción de arriba.', 'num'],
-    ['MAX_EDAD_REP9_DIAS_HABILES', 'Antigüedad máxima del Rep9', 'En días hábiles. Con 0 debe ser del día; es lo que usa el calendario de descargas.', 'num'],
-    ['MAX_EDAD_REP1_DIAS_HABILES', 'Antigüedad máxima del Rep1', 'Opcional. Con días de descarga elegidos, vacío = sin tope (vale hasta donde llegue lo cargado). Sin días elegidos, vacío usa los días entre descargas menos uno.', 'num']] },
-  { t: 'Cálculo de moratorios', n: '', p: [
-    ['FACTOR_TASA_MORATORIA', 'Veces la tasa del contrato', 'La tasa moratoria es la del contrato multiplicada por este número.', 'num'],
-    ['BASE_MORATORIOS', 'Hasta qué fecha se proyectan', 'NOMINAL usa la fecha de vencimiento del Rep1; EFECTIVA usa el día hábil de pago.', 'sel:NOMINAL,EFECTIVA']] },
-  { t: 'Correo', n: '', p: [
-    ['REMITENTE_NOMBRE', 'Nombre que ve el cliente como remitente', '', 'txt'],
-    ['FIRMA_NOMBRE', 'Nombre que firma el correo', '', 'txt'],
-    ['ENVIO_SIN_RESPUESTA', 'Enviar como "no responder"', 'Los avisos salen de la dirección de no responder de Google Workspace y el cliente no puede contestarlos. Si lo apagas, salen de la cuenta que envía.', 'bool'],
-    ['REPLY_TO', 'Correo al que responde el cliente', 'Solo aplica con "no responder" apagado. Vacío usa el de notificaciones.', 'txt'],
-    ['NOTIFICAR_A', 'Correo de notificaciones', 'Aquí llegan también los recordatorios de descarga, además del Chat.', 'txt'],
-    ['CC_FIJO', 'Copia fija en todos los avisos', 'Varios correos separados por coma.', 'txt'],
-    ['BCC_FIJO', 'Copia oculta fija', '', 'txt'],
-    ['ASUNTO_RFC2047', 'Codificar el asunto como en la v1', 'Déjalo activo salvo que el asunto se vea mal en algún cliente de correo.', 'bool']] },
-  { t: 'Envío automático y Chat', n: 'Un espacio de Chat recibe el recordatorio de descarga, el aviso de reportes faltantes y el resumen de cada envío.', p: [
-    ['ENVIO_AUTOMATICO', 'Enviar solo los avisos listos', 'Si está apagado, los avisos se mandan únicamente desde esta pantalla. Para que salgan solos en sábado y domingo debe estar encendido.', 'bool'],
-    ['HORA_ENVIO_AUTOMATICO', 'Hora del envío automático', 'De 0 a 23.', 'num'],
-    ['HORA_VISPERA_DESCARGA', 'Hora del aviso de la víspera ("mañana toca descargar el Rep1")', 'De 0 a 23. Se manda el día hábil anterior a que el Rep1 deje de cubrir los avisos.', 'num'],
-    ['HORA_RECORDATORIO', 'Hora del recordatorio de la mañana (Rep9 de cada día y Rep1 cuando toca)', 'De 0 a 23.', 'num'],
-    ['HORA_ESCALACION', 'Hora del aviso si siguen sin cargarse', 'De 0 a 23.', 'num'],
-    ['CHAT_MENCION', 'A quién mencionar en el Chat', 'all, o el ID de usuario (users/123…). Vacío no menciona.', 'txt']], chat: true },
-  { t: 'Cumplimiento y seguridad', n: 'Horario de contacto con clientes, datos de aclaraciones, alertas y respaldos.', p: [
-    ['HORA_CONTACTO_DESDE', 'Hora desde la que se envían avisos', 'De 7 a 21. Solo se puede acortar: las disposiciones de CONDUSEF permiten contactar entre las 7:00 y las 22:00.', 'num'],
-    ['HORA_CONTACTO_HASTA', 'Hora en que se cierra el envío', 'De 8 a 22. A partir de esa hora no sale ningún aviso hasta el día siguiente.', 'num'],
-    ['CONTACTO_ACLARACIONES', 'Medio para aclaraciones o quejas (aparece en el aviso)', 'Correo, teléfono y domicilio de la unidad de atención. Vacío = el aviso no lleva esa línea. Se recomienda llenarlo.', 'txt'],
-    ['ALERTA_CUOTA_CORREOS', 'Avisar por Chat si quedan menos correos que…', 'Cuota diaria de Google; cada copia (CC/BCC) cuenta como un destinatario. 0 = sin alerta.', 'num'],
-    ['RESPALDO_SEMANAL', 'Respaldo semanal de las hojas críticas', 'Cada lunes se copian Bitácora, Descartes, Ajustes, Usuarios y catálogos a un archivo aparte. Para activarlo usa "Instalar o reinstalar".', 'bool'],
-    ['RESPALDO_SEMANAS', 'Semanas de respaldo que se conservan', 'De 1 a 52.', 'num'],
-    ['REVISAR_REBOTES', 'Vigilar avisos rebotados', 'Opcional. Revisa cada día los "no se pudo entregar" de la cuenta que envía. Requiere el permiso de lectura de Gmail (ver README).', 'bool']] },
-  { t: 'Ajustes de saldo', n: '', p: [
-    ['UMBRAL_AJUSTE_APROBACION', 'Monto desde el cual otro usuario debe aprobar', '', 'num'],
-    ['APROBADORES', 'Quiénes pueden aprobar', 'Correos separados por coma. Vacío quiere decir que no se pide aprobación.', 'txt']] },
-  { t: 'Modo prueba', n: 'Para ensayar sin molestar a los clientes: los correos llegan a un buzón interno y no cuentan como avisos reales.', p: [
-    ['MODO_PRUEBA', 'Activar modo prueba', '', 'bool'],
-    ['MODO_PRUEBA_DESTINO', 'Buzón que recibe los correos de prueba', 'Vacío usa la cuenta de quien envía.', 'txt']], prueba: true }
+/* Configuración por pestañas. Cada ajuste lleva su nivel:
+   h = se puede cambiar con tranquilidad · c = con cuidado (cambia lo que reciben los clientes, los montos o los horarios) · t = técnico: no moverlo sin avisar.
+   Los técnicos van siempre dentro de un bloque plegado al final de su pestaña. */
+const CFG_NIVEL = {
+  h: ['Se puede cambiar', 'Es seguro moverlo: no afecta montos ni lo que ven los clientes.'],
+  c: ['Con cuidado', 'Cambia lo que reciben los clientes, los montos o los horarios. Muévelo solo si sabes para qué.'],
+  t: ['Técnico', 'No lo muevas sin avisar a quien administra la plataforma.']
+};
+const CONFIG_TABS = [
+  { id: 'calendario', t: 'Calendario', n: 'Cuándo bajas los reportes y cuándo sale cada aviso.', grupos: [
+    { t: 'Descarga de reportes', p: [
+      ['DIAS_DESCARGA', 'Días en que descargas el Rep1', 'El Rep9 se baja todos los días hábiles. El Rep1 solo en los días que marques aquí y ese día te llega un recordatorio por Chat. Si bajas más rango (por ejemplo todo el mes), un solo Rep1 sirve para varios días.', 'dias', 'h']] },
+    { t: 'Cuándo sale cada aviso', p: [
+      ['CONTEO_DIAS_AVISO', 'Contar los días como', 'Naturales: días de calendario antes del vencimiento; el aviso sale ese día exacto aunque sea sábado o domingo (necesita el envío automático encendido) y dice que se paga el siguiente día hábil. Hábiles: solo días de trabajo antes del pago.', 'sel:NATURALES,HABILES', 'c'],
+      ['DIAS_TIPO_T_MENOS_5', 'Primer aviso: cuántos días antes', '', 'num', 'c'],
+      ['DIAS_TIPO_T_MENOS_1', 'Segundo aviso: cuántos días antes', '', 'num', 'c'],
+      ['SEPARACION_MINIMA_DIAS', 'Separación mínima entre avisos', 'En días hábiles. Solo se usa si cuentas los días como hábiles.', 'num', 't']] },
+    { t: 'Si el Rep9 no es de hoy', p: [
+      ['ENVIAR_CON_REPORTES_VIEJOS', 'Enviar aunque el Rep9 no sea de hoy', '', 'bool', 'c'],
+      ['TOPE_EDAD_REP9_DIAS_HABILES', 'Máximo de días del Rep9 para poder enviar', 'Días hábiles. Pasado este máximo los avisos se bloquean hasta cargar un Rep9 nuevo.', 'num', 'c'],
+      ['MAX_EDAD_REP9_DIAS_HABILES', 'Días que vale un Rep9 sin advertencia', 'Con 0 el Rep9 debe ser del mismo día y, si no, la plataforma advierte. Lo usa el calendario de descargas; déjalo en 0.', 'num', 't'],
+      ['MAX_EDAD_REP1_DIAS_HABILES', 'Días que vale un Rep1', 'Vacío = vale hasta donde lleguen los vencimientos cargados (lo normal).', 'num', 't'],
+      ['TANDA_DIAS_HABILES', 'Regla anterior: cada cuántos días hábiles se descarga', 'Solo se usa si no eliges ningún día en "Descarga de reportes". Con 1 se descarga todos los días hábiles.', 'num', 't'],
+      ['TANDA_ANCHOR_FECHA', 'Regla anterior: fecha en que empezó el ciclo', 'Solo se usa con la regla anterior y cuando se descarga cada más de un día hábil. Es un día hábil en que se bajó el Rep1.', 'fecha', 't']] }] },
+  { id: 'envio', t: 'Envío y Chat', n: 'Qué se envía solo, a qué hora y qué se avisa al equipo.', grupos: [
+    { t: 'Modo prueba', n: 'Para ensayar sin molestar a los clientes: los correos llegan a un buzón interno y no cuentan como avisos reales.', prueba: true, p: [
+      ['MODO_PRUEBA', 'Activar modo prueba', '', 'bool', 'c'],
+      ['MODO_PRUEBA_DESTINO', 'Buzón que recibe los correos de prueba', 'Vacío usa la cuenta de quien envía.', 'txt', 'h']] },
+    { t: 'Envío automático', p: [
+      ['ENVIO_AUTOMATICO', 'Enviar solos los avisos que salen hoy', 'Apagado: los avisos se mandan únicamente desde el Centro de avisos. Para que salgan solos en sábado y domingo debe estar encendido.', 'bool', 'c'],
+      ['HORA_ENVIO_AUTOMATICO', 'Hora del envío automático', 'De 0 a 23. Por ejemplo 10 = 10:00 a. m. Debe ir después de los recordatorios, para que alcances a cargar los reportes.', 'num', 'c']] },
+    { t: 'Avisos al equipo por Chat', n: 'Un espacio de Chat recibe el recordatorio de descarga, el aviso de reportes faltantes y el resumen de cada envío.', chat: true, p: [
+      ['HORA_RECORDATORIO', 'Recordatorio de la mañana', 'Hora (0 a 23). Te dice si hoy toca cargar el Rep9 y el Rep1.', 'num', 'c'],
+      ['HORA_ESCALACION', 'Segundo aviso si siguen sin cargarse', 'Hora (0 a 23). Va después del recordatorio y antes del envío automático.', 'num', 'c'],
+      ['HORA_VISPERA_DESCARGA', 'Aviso del día anterior ("mañana toca descargar")', 'Hora (0 a 23). Se manda el día hábil antes de que el Rep1 deje de cubrir los avisos.', 'num', 'c'],
+      ['NOTIFICAR_A', 'Correo del equipo que recibe los recordatorios', 'Los recordatorios llegan también a este correo, además del Chat.', 'txt', 'h'],
+      ['CHAT_MENCION', 'A quién mencionar en el Chat', 'Escribe all para avisar a todo el espacio, o el ID de una persona (users/123…). Vacío = sin mencionar a nadie.', 'txt', 'h']] }] },
+  { id: 'correo', t: 'Correo', n: 'Cómo se ve el aviso que recibe el cliente.', grupos: [
+    { t: 'Remitente y firma', p: [
+      ['REMITENTE_NOMBRE', 'Nombre que ve el cliente como remitente', '', 'txt', 'c'],
+      ['FIRMA_NOMBRE', 'Nombre que firma el correo', '', 'txt', 'c'],
+      ['ENVIO_SIN_RESPUESTA', 'Enviar como "no responder"', 'Encendido: el cliente no puede contestar el aviso. Apagado: las respuestas llegan al correo de abajo.', 'bool', 'c'],
+      ['REPLY_TO', 'Correo al que responde el cliente', 'Solo funciona con "no responder" apagado. Vacío usa el correo del equipo.', 'txt', 'h']] },
+    { t: 'Copias', p: [
+      ['CC_FIJO', 'Copia fija en todos los avisos', 'Varios correos separados por coma.', 'txt', 'h'],
+      ['BCC_FIJO', 'Copia oculta fija', '', 'txt', 'h'],
+      ['ASUNTO_RFC2047', 'Codificar el asunto como en la versión anterior', 'Déjalo encendido salvo que el asunto se vea mal en algún correo.', 'bool', 't']] }] },
+  { id: 'calculo', t: 'Cálculo y ajustes', n: 'Cómo se calculan los moratorios y quién aprueba los ajustes de saldo.', grupos: [
+    { t: 'Moratorios', p: [
+      ['FACTOR_TASA_MORATORIA', 'Veces la tasa del contrato', 'La tasa moratoria es la del contrato multiplicada por este número.', 'num', 'c'],
+      ['BASE_MORATORIOS', 'Hasta qué fecha se proyectan', 'Nominal: la fecha de vencimiento del Rep1. Efectiva: el día hábil de pago.', 'sel:NOMINAL,EFECTIVA', 't']] },
+    { t: 'Ajustes de saldo', p: [
+      ['UMBRAL_AJUSTE_APROBACION', 'Monto desde el cual otra persona debe aprobar', '', 'num', 'c'],
+      ['APROBADORES', 'Quiénes pueden aprobar', 'Correos separados por coma. Vacío = no se pide aprobación.', 'txt', 'c']] }] },
+  { id: 'cumplimiento', t: 'Cumplimiento y respaldo', n: 'Horario de contacto con clientes, datos de aclaraciones, alertas y respaldos.', grupos: [
+    { t: 'Horario y aclaraciones', p: [
+      ['HORA_CONTACTO_DESDE', 'Hora desde la que se envían avisos', 'De 7 a 21. Solo se puede acortar: las disposiciones de CONDUSEF permiten contactar entre las 7:00 y las 22:00.', 'num', 'c'],
+      ['HORA_CONTACTO_HASTA', 'Hora en que se cierra el envío', 'De 8 a 22. A partir de esa hora no sale ningún aviso hasta el día siguiente.', 'num', 'c'],
+      ['CONTACTO_ACLARACIONES', 'Medio para aclaraciones o quejas (aparece en el aviso)', 'Correo, teléfono y domicilio de la unidad de atención. Vacío = el aviso no lleva esa línea. Se recomienda llenarlo.', 'txt', 'c']] },
+    { t: 'Alertas y respaldos', p: [
+      ['ALERTA_CUOTA_CORREOS', 'Avisar por Chat si quedan menos correos que…', 'Cuota diaria de Google; cada copia (CC/BCC) cuenta como un destinatario. 0 = sin alerta.', 'num', 'h'],
+      ['RESPALDO_SEMANAL', 'Respaldo semanal de las hojas críticas', 'Cada lunes se copian Bitácora, Descartes, Ajustes, Usuarios y catálogos a un archivo aparte. Para activarlo usa "Instalar o reinstalar" en Envío y Chat.', 'bool', 't'],
+      ['RESPALDO_SEMANAS', 'Semanas de respaldo que se conservan', 'De 1 a 52.', 'num', 't'],
+      ['REVISAR_REBOTES', 'Vigilar avisos rebotados', 'Opcional. Revisa cada día los "no se pudo entregar" de la cuenta que envía. Requiere el permiso de lectura de Gmail (ver README).', 'bool', 't']] }] },
+  { id: 'inhabiles', t: 'Días inhábiles', n: 'Los días que no cuentan como hábiles, además de sábados y domingos.', inhabiles: true, grupos: [] },
+  { id: 'otros', t: 'Otros datos', n: 'Datos que aparecen en los correos y parámetros de la versión anterior.', otros: true, grupos: [] }
 ];
 
 /* Textos de los "?" de Configuración. Si una clave no está aquí se usa la descripción corta de CONFIG_GRUPOS. */
@@ -2065,8 +2086,6 @@ const AYUDA_CFG = {
   CHAT_MENCION: 'A quién se menciona en los mensajes del Chat. Escribe all para avisar a todo el espacio, o el ID de una persona con el formato users/123456789. Vacío = el mensaje llega sin mencionar a nadie.',
   ENVIAR_CON_REPORTES_VIEJOS: 'Encendido (lo recomendado): si el Rep9 no es de hoy, los avisos que le tocan al cliente salen igual con los saldos del último Rep9, y en el Centro de avisos ves una advertencia con la fecha. Tú decides: descartar el aviso de quien ya pagó, o cargar el Rep9 de hoy para actualizar los montos. Apagado: no sale nada hasta cargar los reportes de hoy.',
   TOPE_EDAD_REP9_DIAS_HABILES: 'Protección: si el Rep9 tiene más días hábiles que este número, los avisos se bloquean aunque se permita enviar con reportes viejos. Con 3, un Rep9 del viernes todavía sirve el lunes y el martes, pero uno de la semana pasada no.',
-  MAX_EDAD_REP9_DIAS_HABILES: 'Cuántos días hábiles puede tener el Rep9 y seguir valiendo. Con 0 el Rep9 debe ser del mismo día (lo recomendado, porque trae los saldos de hoy). Con un número mayor, la plataforma aceptaría un Rep9 viejo y dejarían de llegar los recordatorios diarios.',
-  MAX_EDAD_REP1_DIAS_HABILES: 'Tope opcional de antigüedad del Rep1, en días hábiles. Déjalo vacío si ya elegiste los días de descarga: el Rep1 vale hasta donde lleguen los vencimientos que cargaste.',
   DIAS_TIPO_T_MENOS_5: 'Cuántos días antes del vencimiento sale el primer aviso. Con 5 y días naturales, a quien vence el 17 se le avisa el 12.',
   DIAS_TIPO_T_MENOS_1: 'Cuántos días antes del vencimiento sale el segundo aviso. Con 1, a quien vence el 17 se le avisa el 16.'
 };
@@ -2086,38 +2105,50 @@ function controlParam(clave, valor, tipo, dis) {
     return '<div class="dias-chips" data-dias="' + esc(clave) + '" role="group" aria-label="Días de descarga">' + [[1, 'Lun'], [2, 'Mar'], [3, 'Mié'], [4, 'Jue'], [5, 'Vie']].map(d =>
       '<button type="button" class="dia-chip" aria-pressed="' + (sel.indexOf(String(d[0])) >= 0) + '" data-d="' + d[0] + '"' + (dis ? ' disabled' : '') + '>' + d[1] + '</button>').join('') + '</div>';
   }
+  if (tipo === 'fecha') return '<input type="date" data-clave="' + esc(clave) + '" value="' + esc(valor) + '" style="max-width:180px"' + d + '>';
   if (tipo.indexOf('sel:') === 0) return '<select data-clave="' + esc(clave) + '"' + d + '>' + tipo.slice(4).split(',').map(o => '<option ' + (o === valor ? 'selected' : '') + '>' + o + '</option>').join('') + '</select>';
   return '<input data-clave="' + esc(clave) + '" value="' + esc(valor) + '"' + (tipo === 'num' ? ' inputmode="decimal" style="max-width:140px"' : '') + d + '>';
 }
 
 function pintarConfig() {
   const raiz = $('#v-config'), c = S.config;
-  if (!c || !c.ok) { raiz.innerHTML = '<div class="titulo-pag"><div><h2>Configuración</h2><p class="para">Cada cuántos días se descarga, a quién se copia, Chat, modo prueba y días inhábiles.</p></div></div><div class="panel"><div class="vacio"><b>No se pudo leer</b>' + esc(c && c.error) + '</div></div>'; return; }
+  if (!c || !c.ok) { raiz.innerHTML = '<div class="titulo-pag"><div><h2>Configuración</h2><p class="para">Cómo funciona la plataforma: calendario, envío, correo, cálculo y cumplimiento.</p></div></div><div class="panel"><div class="vacio"><b>No se pudo leer</b>' + esc(c && c.error) + '</div></div>'; return; }
   const admin = c.puedeConfig, val = {}; c.params.forEach(p => val[p.clave] = p.valor);
   const usadas = new Set();
+  CONFIG_TABS.forEach(tb => tb.grupos.forEach(gr => gr.p.forEach(p => usadas.add(p[0]))));
+  const tab = CONFIG_TABS.find(x => x.id === S.cfgTab) || CONFIG_TABS[0]; S.cfgTab = tab.id;
   const panel = (t, n, cuerpo) => '<div class="panel"><div class="panel-cab"><div><h3>' + t + '</h3>' + (n ? '<p>' + n + '</p>' : '') + '</div></div><div class="panel-cuerpo">' + cuerpo + '</div></div>';
-  let h = '<div class="titulo-pag"><div><h2>Configuración</h2><p class="para">Cada cuántos días se descarga, a quién se copia, Chat, modo prueba y días inhábiles.</p><p class="lead">' + (admin ? 'Los cambios se guardan al salir de cada campo y quedan registrados.' : 'Solo un administrador puede cambiar estos valores.') + '</p></div></div>';
-  CONFIG_GRUPOS.forEach(gr => {
+  const nivel = n => '<span class="cfg-niv ' + n + '" title="' + esc(CFG_NIVEL[n][1]) + '">' + CFG_NIVEL[n][0] + '</span>';
+  const fila = p => { const ay = AYUDA_CFG[p[0]] || p[2];
+    return '<div class="ajuste-param"><label>' + p[1] + nivel(p[4] || 'c') + (ay ? ayudaTxt(p[1], ay) : '') + '</label><div class="control">' + controlParam(p[0], val[p[0]], p[3], !admin) + '</div></div>'; };
+  let h = '<div class="titulo-pag"><div><h2>Configuración</h2><p class="para">Cómo funciona la plataforma. Cada ajuste dice si se puede mover con tranquilidad, con cuidado o si es técnico.</p><p class="lead">' + (admin ? 'Los cambios se guardan al salir de cada campo y quedan registrados.' : 'Solo un administrador puede cambiar estos valores.') + '</p></div></div>';
+  h += '<div class="cfg-leyenda" role="note">' + ['h', 'c', 't'].map(n => '<div class="cfg-ley">' + nivel(n) + '<span>' + esc(CFG_NIVEL[n][1]) + '</span></div>').join('') + '</div>';
+  h += '<div class="cfg-tabs" role="tablist" aria-label="Secciones de la configuración">' + CONFIG_TABS.map(x =>
+    '<button class="cfg-tab" role="tab" aria-selected="' + (x.id === tab.id) + '" data-cfgtab="' + x.id + '">' + esc(x.t) + '</button>').join('') + '</div>';
+  h += '<p class="cfg-sub">' + esc(tab.n) + '</p>';
+  const tecnicos = [];
+  tab.grupos.forEach(gr => {
     let cu = '';
     if (gr.chat) {
-      cu += '<div class="ajuste-param"><label>Conexión con Chat' + ayudaTxt('Conexión con Chat', 'Pega el enlace (webhook) del espacio de Chat. Se guarda en las propiedades del script, no en la hoja ni en el código; trátalo como una contraseña. Usa "Enviar mensaje de prueba" para comprobar que llega.') + '<small>' + (c.chatConfigurado ? 'Conectado.' : 'Todavía no está conectado.') + '</small></label><div class="control" style="gap:8px;flex-wrap:wrap">' +
+      cu += '<div class="ajuste-param"><label>Conexión con Chat' + nivel('c') + ayudaTxt('Conexión con Chat', 'Pega el enlace (webhook) del espacio de Chat. Se guarda en las propiedades del script, no en la hoja ni en el código; trátalo como una contraseña. Usa "Enviar mensaje de prueba" para comprobar que llega.') + '<small>' + (c.chatConfigurado ? 'Conectado.' : 'Todavía no está conectado.') + '</small></label><div class="control" style="gap:8px;flex-wrap:wrap">' +
         (admin ? '<input id="cfg-hook" type="password" placeholder="https://chat.googleapis.com/v1/spaces/…" autocomplete="off" style="max-width:280px"><button class="btn chico principal" id="cfg-guardar-hook">Guardar</button><button class="btn chico" id="cfg-probar">Enviar mensaje de prueba</button>' : '') + '</div></div>' +
-        '<div class="ajuste-param"><label>Recordatorios programados' + ayudaTxt('Recordatorios programados', 'Son las tareas que se ejecutan solas a cada hora: víspera, recordatorio de la mañana, escalación y envío automático. Pulsa "Instalar o reinstalar" después de cambiar horas o de encender el envío automático.') + '<small>' + (c.triggers.length ? 'Activos: ' + esc(c.triggers.join(', ')) + '.' : 'No hay ninguno instalado.') + '</small></label><div class="control">' + (admin ? '<button class="btn chico" id="cfg-triggers">Instalar o reinstalar</button>' : '') + '</div></div>';
+        '<div class="ajuste-param"><label>Horarios programados' + nivel('c') + ayudaTxt('Horarios programados', 'Son las tareas que se ejecutan solas a cada hora: víspera, recordatorio de la mañana, escalación, envío automático y respaldo. Pulsa "Instalar o reinstalar" después de cambiar horas o de encender el envío automático.') + '<small>' + (c.triggers.length ? 'Activos: ' + esc(c.triggers.join(', ')) + '.' : 'No hay ninguno instalado.') + '</small></label><div class="control">' + (admin ? '<button class="btn chico" id="cfg-triggers">Instalar o reinstalar</button>' : '') + '</div></div>';
     }
-    gr.p.forEach(p => { if (!(p[0] in val)) return; usadas.add(p[0]);
-      const ay = AYUDA_CFG[p[0]] || p[2];
-      cu += '<div class="ajuste-param"><label>' + p[1] + (ay ? ayudaTxt(p[1], ay) : '') + '</label><div class="control">' + controlParam(p[0], val[p[0]], p[3], !admin) + '</div></div>'; });
+    gr.p.forEach(p => { if (!(p[0] in val)) return; if (p[4] === 't') { tecnicos.push(p); return; } cu += fila(p); });
     if (gr.prueba && admin && String(val.MODO_PRUEBA).toUpperCase() === 'TRUE')
-      cu += '<div class="ajuste-param"><label>Fecha simulada<small>Para ensayar un día distinto de hoy. Solo funciona en modo prueba. Vacío usa la fecha real.</small></label><div class="control" style="gap:8px"><input type="date" id="cfg-fecha" value="' + esc(S.estado.fechaSimulada || '') + '" style="max-width:180px"><button class="btn chico" id="cfg-fecha-g">Aplicar</button></div></div>';
-    h += panel(gr.t, gr.n, cu);
+      cu += '<div class="ajuste-param"><label>Fecha simulada' + nivel('c') + '<small>Para ensayar un día distinto de hoy. Solo funciona en modo prueba. Vacío usa la fecha real.</small></label><div class="control" style="gap:8px"><input type="date" id="cfg-fecha" value="' + esc(S.estado.fechaSimulada || '') + '" style="max-width:180px"><button class="btn chico" id="cfg-fecha-g">Aplicar</button></div></div>';
+    if (cu) h += panel(gr.t, gr.n, cu);
   });
-  h += panel('Días inhábiles', 'Sábados y domingos nunca cuentan. 2026 coincide con el calendario publicado por la CNBV; los años siguientes se calculan por regla y conviene validarlos cuando la CNBV publique el suyo.',
+  if (tab.inhabiles) h += panel('Días inhábiles', 'Sábados y domingos nunca cuentan. 2026 coincide con el calendario publicado por la CNBV; los años siguientes se calculan por regla y conviene validarlos cuando la CNBV publique el suyo.',
     '<div class="fechas-chips">' + c.inhabiles.map(d => '<span class="dentro">' + dCorta(d.fecha) + ' ' + d.fecha.slice(0, 4) + ': ' + esc(d.descripcion) + '</span>').join('') + '</div>' +
     (admin ? '<div class="form-grid" style="margin-top:16px"><div class="campo"><label for="inh-f">Fecha</label><input id="inh-f" type="date"></div><div class="campo"><label for="inh-d">Descripción</label><input id="inh-d"></div><div class="campo"><label for="inh-e">Acción</label><select id="inh-e"><option value="ACTIVO">Agregar como inhábil</option><option value="QUITAR">Quitar de inhábiles</option></select></div></div><div class="acciones"><button class="btn" id="inh-g">Guardar fecha</button></div>' : ''));
-  const resto = c.params.filter(p => !usadas.has(p.clave));
-  h += '<details class="plegable"><summary>' + ico('info') + '<h3>Otros parámetros</h3><span class="cuantos">' + resto.length + '</span><span class="mas">Ver ' + ico('abajo') + '</span></summary><div class="panel-cuerpo"><p class="nota" style="margin-bottom:6px">Datos bancarios que aparecen en los correos y parámetros heredados de la versión anterior.</p>' +
-    resto.map(p => '<div class="ajuste-param"><label>' + esc(p.clave) + (p.descripcion ? '<small>' + esc(p.descripcion) + '</small>' : '') + '</label><div class="control"><input data-clave="' + esc(p.clave) + '" value="' + esc(p.valor) + '"' + (admin && !p.sensible ? '' : ' disabled') + '></div></div>').join('') + '</div></details>';
+  if (tab.otros) {
+    const resto = c.params.filter(p => !usadas.has(p.clave));
+    h += panel('Otros parámetros', 'Se editan igual que los demás; los que traen datos de cuenta aparecen bloqueados.', resto.length ? resto.map(p => '<div class="ajuste-param"><label>' + esc(p.clave) + nivel('t') + (p.descripcion ? '<small>' + esc(p.descripcion) + '</small>' : '') + '</label><div class="control"><input data-clave="' + esc(p.clave) + '" value="' + esc(p.valor) + '"' + (admin && !p.sensible ? '' : ' disabled') + '></div></div>').join('') : '<div class="vacio" style="padding:18px"><b>No hay otros parámetros</b></div>');
+  }
+  if (tecnicos.length) h += '<details class="plegable"><summary>' + ico('info') + '<h3>Ajustes técnicos</h3><span class="cuantos">' + tecnicos.length + '</span><span class="mas">No los muevas sin avisar ' + ico('abajo') + '</span></summary><div class="panel-cuerpo">' + tecnicos.map(fila).join('') + '</div></details>';
   raiz.innerHTML = h;
+  $$('[data-cfgtab]', raiz).forEach(b => b.addEventListener('click', () => { S.cfgTab = b.dataset.cfgtab; pintarConfig(); window.scrollTo(0, 0); }));
   if (admin) {
     const q = id => $(id, raiz);
     if (q('#cfg-guardar-hook')) {
@@ -2146,7 +2177,7 @@ function pintarConfig() {
       toast(valor ? 'Días de descarga guardados.' : 'Sin días elegidos: se usa la regla de cada cuántos días.'); S.hoja = null; await refrescarEstado(); if (S.cola) cargarCola(true);
     }));
     if (q('#cfg-fecha-g')) q('#cfg-fecha-g').addEventListener('click', async () => { const r = await api('setFechaSimulada', q('#cfg-fecha').value); if (!r.ok) toast(r.error, 'error'); else { toast('Fecha simulada aplicada.'); S.hoja = null; await refrescarEstado(); if (S.cola) cargarCola(true); } });
-    q('#inh-g').addEventListener('click', async () => { const r = await api('guardarInhabil', q('#inh-f').value, q('#inh-d').value, q('#inh-e').value); if (!r.ok) toast(r.error, 'error'); else { toast('Calendario actualizado.'); await refrescarEstado(); cargarConfig(); } });
+    if (q('#inh-g')) q('#inh-g').addEventListener('click', async () => { const r = await api('guardarInhabil', q('#inh-f').value, q('#inh-d').value, q('#inh-e').value); if (!r.ok) toast(r.error, 'error'); else { toast('Calendario actualizado.'); await refrescarEstado(); cargarConfig(); } });
   }
 }
 

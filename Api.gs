@@ -512,11 +512,11 @@ const VALIDADORES_CONFIG = {
 
 function getConfigUI() {
   return envolver_(() => {
-    requerir_('ver');
+    requerir_('config');
     const sh = spreadsheet_().getSheetByName(SHEETS.CONFIG);
     const filas = sh && sh.getLastRow() >= 3 ? sh.getRange(3, 1, sh.getLastRow() - 2, 3).getValues() : [];
     const params = filas.filter(r => String(r[0]).trim()).map(r => ({
-      clave: String(r[0]).trim(), valor: r[1] === true ? 'TRUE' : r[1] === false ? 'FALSE' : String(r[1] === null || r[1] === undefined ? '' : r[1]),
+      clave: String(r[0]).trim(), valor: r[1] === true ? 'TRUE' : r[1] === false ? 'FALSE' : (Object.prototype.toString.call(r[1]) === '[object Date]' ? Utilities.formatDate(r[1], TZ, 'yyyy-MM-dd') : String(r[1] === null || r[1] === undefined ? '' : r[1])),
       descripcion: String(r[2] || ''), sensible: /^CUENTA_/.test(String(r[0]))
     }));
     // Parámetros nuevos que la hoja Config todavía no tiene: se muestran con su valor por omisión.

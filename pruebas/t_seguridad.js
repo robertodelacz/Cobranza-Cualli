@@ -265,4 +265,21 @@ t('los archivos de la plataforma incluyen Seguridad.gs en la verificación de in
   const m = nuevo(); assert.ok(/versión nueva/.test(m.run('verificarInstalacion()')));
 });
 
+// ── 12. Configuración: fechas y permiso ──
+t('una fecha que Sheets convirtió a fecha real se lee como aaaa-mm-dd (no como texto largo)', () => {
+  const m = nuevo();
+  m.sheets.Config.grid.push(['TANDA_ANCHOR_FECHA', new Date(2026, 9, 22, 0, 0, 0), '']); m.run('invalidarConfig_()');
+  assert.strictEqual(m.run("cfgStr_('TANDA_ANCHOR_FECHA', '')"), '2026-10-22');
+  const p = m.plain(m.run('getConfigUI()')).params.find(x => x.clave === 'TANDA_ANCHOR_FECHA');
+  assert.strictEqual(p.valor, '2026-10-22');
+});
+t('solo Administración puede leer la configuración', () => {
+  const m = nuevo();
+  m.run("var __lu = leerUsuarios_; leerUsuarios_ = function () { return [{ fila: 2, email: 'coord@cualli.mx', nombre: '', rol: 'COORDINADORA', activo: true }]; }");
+  comoUsuario(m, 'coord@cualli.mx');
+  const r = m.plain(m.run('getConfigUI()')); assert.strictEqual(r.ok, false);
+  comoUsuario(m, 'robertodelacruz@cualli.mx');
+  assert.strictEqual(m.plain(m.run('getConfigUI()')).ok, true);
+});
+
 console.log('\n' + ok + ' pruebas OK');

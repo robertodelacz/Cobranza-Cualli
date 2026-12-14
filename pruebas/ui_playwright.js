@@ -321,6 +321,7 @@ const shot = async (page, n, full) => {
   await page.click('[data-nav="config"]');
   await page.waitForSelector('.ajuste-param');
   await shot(page, '26_config', true);
+  await page.click('[data-cfgtab="envio"]'); await page.waitForSelector('#cfg-hook');
   await page.fill('#cfg-hook', 'https://chat.googleapis.com/v1/spaces/AAA/messages?key=k&token=t');
   await page.click('#cfg-guardar-hook');
   await page.waitForTimeout(600);

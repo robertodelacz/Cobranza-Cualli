@@ -61,8 +61,9 @@ async function abrir(browser, m, ancho) {
   check('en horario: el botón abre la confirmación normal', /Enviar \d+ avisos?|Enviar este aviso/.test(await c.page.textContent('.modal')));
   // Configuración muestra el grupo nuevo
   await c.page.keyboard.press('Escape'); await c.page.evaluate(() => irA('config')); await c.page.waitForTimeout(600);
+  await c.page.click('[data-cfgtab="cumplimiento"]'); await c.page.waitForTimeout(300); await c.page.click('#v-config details.plegable summary'); await c.page.waitForTimeout(250);
   const cfg = await c.page.textContent('#v-config');
-  check('Configuración trae "Cumplimiento y seguridad" con horario, aclaraciones y respaldo', /Cumplimiento y seguridad/.test(cfg) && /Hora desde la que se envían avisos/.test(cfg) && /aclaraciones o quejas/i.test(cfg) && /Respaldo semanal/.test(cfg));
+  check('Configuración trae la pestaña "Cumplimiento y respaldo" con horario, aclaraciones y respaldo', /Cumplimiento y respaldo/.test(cfg) && /Hora desde la que se envían avisos/.test(cfg) && /aclaraciones o quejas/i.test(cfg) && /Respaldo semanal/.test(cfg));
   await c.page.screenshot({ path: OUT + '/seg4_config.png', fullPage: true });
   check('en horario: sin errores de JavaScript', c.errs.length === 0, c.errs.join(' | '));
 
@@ -123,6 +124,36 @@ async function abrir(browser, m, ancho) {
   const tx2 = await f2.page.textContent('#v-avisos');
   check('Con la opción apagada: bloquea y dice qué falta y de qué fecha es lo cargado', /Falta el Rep9 de hoy \(el cargado es del/.test(tx2) && /Falta un Rep1 nuevo/.test(tx2) && /falta cargar el Rep9 de hoy/.test(tx2), tx2.slice(0, 200));
   check('Sin errores de JavaScript (reportes viejos)', f.errs.length === 0 && f2.errs.length === 0, f.errs.concat(f2.errs).join(' | '));
+
+  // 7. Configuración por pestañas
+  const m8 = build({ hoy: '2026-08-26', dias: '1,4', conteo: 'NATURALES' }); m8.sheets.Config.grid.push(['TANDA_ANCHOR_FECHA', new Date(2026, 9, 22), '']); m8.run('invalidarConfig_()');
+  const g = await abrir(browser, m8);
+  await g.page.waitForSelector('#v-hoy h1, #v-hoy .hero2', { timeout: 8000 }); await g.page.waitForTimeout(500);
+  await g.page.click('[data-nav="config"]'); await g.page.waitForSelector('#v-config .cfg-tabs');
+  const tabs = await g.page.$$eval('#v-config .cfg-tab', els => els.map(e => e.textContent));
+  check('Configuración: pestañas arriba (calendario, envío, correo, cálculo, cumplimiento, inhábiles, otros)', tabs.length === 7 && tabs[0] === 'Calendario' && tabs.indexOf('Envío y Chat') === 1, tabs.join(' | '));
+  check('Configuración: leyenda con los tres niveles', (await g.page.$$('#v-config .cfg-leyenda .cfg-niv')).length === 3);
+  check('Configuración: cada ajuste lleva su marca de nivel', (await g.page.$$('#v-config .ajuste-param .cfg-niv')).length >= 6);
+  check('Configuración: lo técnico queda plegado al final de la pestaña', (await g.page.$$('#v-config details.plegable')).length === 1 && !(await g.page.$eval('#v-config details.plegable', d => d.open)));
+  await g.page.waitForTimeout(700);
+  await g.page.screenshot({ path: OUT + '/seg7_config_calendario.png', fullPage: true });
+  await g.page.click('#v-config details.plegable summary'); await g.page.waitForTimeout(250);
+  const campoFecha = await g.page.$eval('#v-config [data-clave="TANDA_ANCHOR_FECHA"]', e => e.type + '|' + e.value);
+  check('Configuración: la fecha de arranque se ve como fecha (aaaa-mm-dd), no como texto largo', campoFecha === 'date|2026-10-22', campoFecha);
+  const tx7 = await g.page.textContent('#v-config');
+  check('Configuración: ya no dice "Solo cuando se descarga cada más de un día hábil"', !/Solo cuando se descarga cada más/.test(tx7) && /Regla anterior/.test(tx7));
+  await g.page.click('[data-cfgtab="envio"]'); await g.page.waitForSelector('#cfg-triggers');
+  check('Configuración: Envío y Chat trae modo prueba, envío automático y conexión con Chat', /Modo prueba/.test(await g.page.textContent('#v-config')) && /Conexión con Chat/.test(await g.page.textContent('#v-config')));
+  await g.page.waitForTimeout(700);
+  await g.page.screenshot({ path: OUT + '/seg7_config_envio.png', fullPage: true });
+  await g.page.click('[data-cfgtab="inhabiles"]'); await g.page.waitForSelector('#inh-g');
+  check('Configuración: pestaña Días inhábiles con su formulario', !!(await g.page.$('#inh-f')));
+  await g.page.click('[data-cfgtab="otros"]'); await g.page.waitForTimeout(200);
+  check('Configuración: sin errores de JavaScript', g.errs.length === 0, g.errs.join(' | '));
+  const m9 = build({ hoy: '2026-08-26', usuario: 'coord@cualli.mx' }); m9.run("leerUsuarios_ = function () { return [{ fila: 2, email: 'coord@cualli.mx', nombre: '', rol: 'COORDINADORA', activo: true }]; }");
+  const h9 = await abrir(browser, m9);
+  await h9.page.waitForSelector('#v-hoy h1, #v-hoy .hero2', { timeout: 8000 }); await h9.page.waitForTimeout(500);
+  check('Coordinación no ve el menú Configuración', await h9.page.evaluate(() => document.getElementById('nav-config').classList.contains('oculto')));
 
   await browser.close();
   console.log(log.join('\n')); console.log('\n' + log.filter(l => l.startsWith('ok')).length + ' ok, ' + log.filter(l => l.startsWith('FALLA')).length + ' FALLA');

@@ -95,7 +95,7 @@ function cfg_() {
   if (sh && sh.getLastRow() >= 3) {
     sh.getRange(3, 1, sh.getLastRow() - 2, 2).getValues().forEach(r => {
       const k = String(r[0] || '').trim();
-      if (k) map[k] = r[1];
+      if (k) map[k] = (Object.prototype.toString.call(r[1]) === '[object Date]') ? Utilities.formatDate(r[1], TZ, 'yyyy-MM-dd') : r[1];
     });
   }
   _cfg = map;
