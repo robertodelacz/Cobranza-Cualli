@@ -282,6 +282,7 @@ function calcularCola_() {
     const tieneVencido = (capVencido + intVencidos + moratoriosAcum + moratoriosProy) > 0.005;
     return {
       key: key, linea: linea, cliente: (contacto && contacto.cliente) || nombreRep1 || (x9 ? String(x9[REP9.NOMBRE] || '') : ''),
+      numCliente: String((contacto && contacto.numCliente) || (x9 && x9[REP9.CLIENTE_ID]) || '').replace(/\.0+$/, ''),
       nombreRep1: nombreRep1, moneda: moneda1, fechaNominal: c.nominal, fechaPago: c.pago, diasHabiles: dh,
       estado: estado, accion: accion, programadaPara: programadaPara, nota: nota, proximoAviso: proximoAviso, descarte: descarte, accionDescartada: accionDescartada,
       calendario: calendarioAvisos_(c.nominal, dh, reg, dias, hoy, vigenciaHasta),

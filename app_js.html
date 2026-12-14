@@ -1809,7 +1809,9 @@ function pintarVenc() {
   const hoy = c.hoy, todos = vcItems(), q = S.busqueda.trim();
   const F = { todos: ['Todos', () => true], atraso: ['Con atraso incluido', i => vcAtraso(i) > 0.005], obs: ['Con observaciones', i => i.estado === 'REVISAR' || i.estado === 'BLOQUEADA' || i.sinRep9 || i.sinTasa] };
   if (!F[S.vcFiltro]) S.vcFiltro = 'todos';
-  const base = todos.filter(coincide), lista = base.filter(F[S.vcFiltro][1]);
+  const qn = q.toLowerCase(), monedasTodas = todos.map(i => i.moneda).filter((v, n, a) => a.indexOf(v) === n);
+  if (S.vcMon && monedasTodas.indexOf(S.vcMon) < 0) S.vcMon = null;
+  const base = todos.filter(i => (!S.vcMon || i.moneda === S.vcMon) && (!qn || (i.linea + ' ' + i.cliente + ' ' + (i.numCliente || '')).toLowerCase().indexOf(qn) >= 0)), lista = base.filter(F[S.vcFiltro][1]);
   const ult = c.items.reduce((m, i) => i.fechaNominal > m ? i.fechaNominal : m, '');
   const lead = 'Según el Rep1 cargado (vencimientos hasta el ' + (ult ? dLarga(ult) : '—') + ') y el Rep9 con corte ' + esc(cuandoTxt(S.estado.cortes.rep9.fechaHora)) + '.';
   const f9 = c.frescura && c.frescura.rep9;
@@ -1818,14 +1820,21 @@ function pintarVenc() {
   const dias = [], mapa = {};
   lista.forEach(i => { if (!mapa[i.fechaPago]) { mapa[i.fechaPago] = []; dias.push(i.fechaPago); } mapa[i.fechaPago].push(i); });
   if (!S.vcAbiertos) S.vcAbiertos = new Set(todos.length ? [todos[0].fechaPago] : []);
-  const tot = montoPrincipal(lista, i => i.desglose.total), cuo = montoPrincipal(lista, i => i.desglose.cuota), atr = montoPrincipal(lista, i => vcAtraso(i) + (i.desglose.ajustes || 0));
-  const nAtr = lista.filter(i => vcAtraso(i) > 0.005).length;
-  const kp = '<div class="kpis">' +
-    '<div class="kpi dest"><div class="t">Total a pagar</div><div class="v">' + tot.v + '</div><div class="m">' + pl(lista.length, 'cuota', 'cuotas') + ' en ' + pl(dias.length, 'día', 'días') + (tot.extra ? ', ' + esc(tot.extra) : '') + '. Es la suma de las dos tarjetas de la derecha.</div></div>' +
-    '<div class="kpi"><div class="t">Lo que vence en estos días</div><div class="v">' + cuo.v + '</div><div class="m">El pago normal de esas cuotas, sin contar lo atrasado' + (cuo.extra ? ', ' + esc(cuo.extra) : '') + '</div></div>' +
-    '<div class="kpi"><div class="t">Lo que ya debían de antes</div><div class="v ' + (nAtr ? 'rojo' : '') + '">' + atr.v + '</div><div class="m">' + (nAtr ? pl(nAtr, 'cliente', 'clientes') + ' con atraso: saldo vencido y moratorios' : 'Nadie con atraso') + (atr.extra ? ', ' + esc(atr.extra) : '') + '</div></div></div>';
-  const herr = '<div class="herramientas"><div class="pildoras">' + Object.keys(F).map(k => '<button aria-pressed="' + (S.vcFiltro === k) + '" data-vcf="' + k + '">' + F[k][0] + '<b>' + base.filter(F[k][1]).length + '</b></button>').join('') + '</div>' +
-    '<input class="buscar" type="search" placeholder="Buscar cliente o línea" value="' + esc(S.busqueda) + '" aria-label="Buscar cliente o línea">' +
+  const monedas = todos.map(i => i.moneda).filter((v, n, a) => a.indexOf(v) === n).sort((a, b) => a === 'MXN' ? -1 : b === 'MXN' ? 1 : a < b ? -1 : 1);
+  const NOM_MON = { MXN: 'Pesos (MXN)', USD: 'Dólares (USD)' };
+  const kp = monedas.map(mo => {
+    const its = lista.filter(i => i.moneda === mo); if (!its.length) return '';
+    const sum = fn => its.reduce((a, i) => a + fn(i), 0), nAt = its.filter(i => vcAtraso(i) > 0.005).length, nd = new Set(its.map(i => i.fechaPago)).size;
+    return '<h3 class="vc-mon">' + esc(NOM_MON[mo] || mo) + '</h3><div class="kpis">' +
+      '<div class="kpi dest"><div class="t">Total a pagar</div><div class="v">' + dinero(sum(i => i.desglose.total), mo) + '</div><div class="m">' + pl(its.length, 'cuota', 'cuotas') + ' en ' + pl(nd, 'día', 'días') + '. Es la suma de las dos tarjetas de la derecha.</div></div>' +
+      '<div class="kpi"><div class="t">Lo que vence en estos días</div><div class="v">' + dinero(sum(i => i.desglose.cuota), mo) + '</div><div class="m">El pago normal de esas cuotas, sin contar lo atrasado</div></div>' +
+      '<div class="kpi"><div class="t">Lo que ya debían de antes</div><div class="v ' + (nAt ? 'rojo' : '') + '">' + dinero(sum(i => vcAtraso(i) + (i.desglose.ajustes || 0)), mo) + '</div><div class="m">' + (nAt ? pl(nAt, 'cliente', 'clientes') + ' con atraso: saldo vencido y moratorios' : 'Nadie con atraso') + '</div></div></div>';
+  }).join('');
+  const sin9 = lista.filter(i => i.sinRep9), sin9usd = sin9.filter(i => i.moneda !== 'MXN');
+  const avisoUsd = sin9.length ? '<div class="banner" style="margin-bottom:14px">' + ico('warn') + '<span>' + pl(sin9.length, 'cuota no aparece', 'cuotas no aparecen') + ' en el Rep9' + (sin9usd.length ? ' (' + sin9usd.length + ' en dólares)' : '') + ', así que su atraso puede estar incompleto.' + (sin9usd.length ? ' Descarga el Rep9 con pesos y dólares.' : '') + '</span></div>' : '';
+  const pilMon = monedasTodas.length > 1 ? '<div class="pildoras">' + [['', 'Pesos y dólares']].concat(monedasTodas.sort().map(m => [m, m === 'USD' ? 'Solo dólares' : m === 'MXN' ? 'Solo pesos' : 'Solo ' + m])).map(x => '<button aria-pressed="' + ((S.vcMon || '') === x[0]) + '" data-vcm="' + x[0] + '">' + x[1] + '</button>').join('') + '</div>' : '';
+  const herr = '<div class="herramientas">' + pilMon + '<div class="pildoras">' + Object.keys(F).map(k => '<button aria-pressed="' + (S.vcFiltro === k) + '" data-vcf="' + k + '">' + F[k][0] + '<b>' + base.filter(F[k][1]).length + '</b></button>').join('') + '</div>' +
+    '<input class="buscar" type="search" placeholder="Buscar cliente, ID o línea" value="' + esc(S.busqueda) + '" aria-label="Buscar cliente, ID o línea">' +
     '<div class="vc-todo"><button class="btn chico" data-vc-abrir="1">Abrir todos los días</button><button class="btn chico" data-vc-abrir="0">Cerrar todos</button></div></div>';
   let cuerpo;
   if (!todos.length) cuerpo = '<div class="panel"><div class="vacio"><b>No hay vencimientos próximos</b>Con el Rep1 cargado no queda ninguna cuota por vencer de hoy en adelante. Carga el siguiente Rep1 cuando toque.<div style="margin-top:16px"><button class="btn" data-ir="calendario">Ver cuándo se descarga</button></div></div></div>';
@@ -1838,7 +1847,7 @@ function pintarVenc() {
     const d = pk(k);
     const filas = its.map(i => {
       const ab = S.vcFilas && S.vcFilas.has(i.key), ch = CHIP_ESTADO[i.estado] || ['', i.estado], at = vcAtraso(i) + (i.desglose.ajustes || 0);
-      return '<div class="vc-item"><button class="vc-fila" data-vc-fila="' + esc(i.key) + '" aria-expanded="' + (ab ? 'true' : 'false') + '"><span class="vc-q"><b title="' + esc(i.cliente) + '">' + esc(i.cliente) + '</b><small>Línea ' + esc(i.linea) + ' <span class="chip ' + ch[0] + '">' + ch[1] + '</span>' + (i.sinRep9 || i.sinTasa ? ' <span class="vc-ojo" title="' + esc(i.sinRep9 ? 'No aparece en el Rep9' : 'Falta la tasa del cliente') + '">' + ico('warn') + '</span>' : '') + '</small></span>' +
+      return '<div class="vc-item"><button class="vc-fila" data-vc-fila="' + esc(i.key) + '" aria-expanded="' + (ab ? 'true' : 'false') + '"><span class="vc-q"><b title="' + esc(i.cliente) + '">' + esc(i.cliente) + '</b><small>' + (i.numCliente ? 'ID ' + esc(i.numCliente) + ' · ' : '') + 'Línea ' + esc(i.linea) + ' <span class="chip ' + ch[0] + '">' + ch[1] + '</span>' + (i.sinRep9 || i.sinTasa ? ' <span class="vc-ojo" title="' + esc(i.sinRep9 ? 'No aparece en el Rep9' : 'Falta la tasa del cliente') + '">' + ico('warn') + '</span>' : '') + '</small></span>' +
         '<span class="vc-m oculta-m num">' + dinero(i.desglose.cuota, i.moneda) + '</span><span class="vc-m oculta-m num' + (at > 0.005 ? ' atr' : ' nada') + '">' + (at > 0.005 ? dinero(at, i.moneda) : '—') + '</span><span class="vc-m tot num">' + dinero(i.desglose.total, i.moneda) + '</span><span class="av-chev vc-ch">' + ico('abajo') + '</span></button>' +
         '<div class="vc-cuerpo" ' + (ab ? '' : 'hidden') + '>' + (ab ? vcDetalle(i) : '') + '</div></div>';
     }).join('');
@@ -1847,8 +1856,9 @@ function pintarVenc() {
       '<span class="av-n">' + pl(its.length, 'cuota', 'cuotas') + '</span><span class="av-monto num">' + esc(montosTxt(its, i => i.desglose.total)) + '</span></summary>' +
       '<div class="vc-enc"><span>Cliente</span><span class="oculta-m">Cuota</span><span class="oculta-m">Atraso</span><span>Total a pagar</span><span></span></div>' + filas + '</details>';
   }).join('');
-  raiz.innerHTML = vcCab(lead) + aviso + kp + herr + cuerpo;
+  raiz.innerHTML = vcCab(lead) + aviso + avisoUsd + kp + herr + cuerpo;
   enlazarGeneral(raiz);
+  $$('[data-vcm]', raiz).forEach(b => b.addEventListener('click', () => { S.vcMon = b.dataset.vcm || null; pintarVenc(); }));
   $$('[data-vcf]', raiz).forEach(b => b.addEventListener('click', () => { S.vcFiltro = b.dataset.vcf; pintarVenc(); }));
   const buscar = $('.buscar', raiz); buscar.addEventListener('input', () => { S.busqueda = buscar.value; const p = buscar.selectionStart; pintarVenc(); const n = $('.buscar', $('#v-venc')); n.focus(); n.setSelectionRange(p, p); });
   $$('details[data-vcd]', raiz).forEach(d => d.addEventListener('toggle', () => { d.open ? S.vcAbiertos.add(d.dataset.vcd) : S.vcAbiertos.delete(d.dataset.vcd); }));
