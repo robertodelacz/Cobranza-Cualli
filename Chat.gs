@@ -247,6 +247,56 @@ function chatResumenEnvio_(res, pendientesRevision, origen) {
   return chatEnviar_(lineas.join('\n'), false);
 }
 
+// ─── Resumen de próximos vencimientos (Chat) ───────────────────────────────
+
+/** Texto del resumen: clientes que pagan hoy y en los próximos N días, con su total a pagar. */
+function textoResumenVencimientos_(dias) {
+  const c = calcularCola_();
+  if (!c.ok) return { ok: false, error: c.error };
+  const hoy = hoyKey_(), hasta = addDays_(hoy, Math.max(1, dias));
+  const its = c.items.filter(i => i.fechaPago >= hoy && i.fechaPago <= hasta);
+  if (!its.length) return { ok: true, vacio: true, texto: '', clientes: 0 };
+  let idsRes = { ids: {} }; try { idsRes = leerIdsClientes_(false); } catch (e) {}
+  const ids = (idsRes && idsRes.ids) || {};
+  const porDia = {}; its.forEach(i => { (porDia[i.fechaPago] = porDia[i.fechaPago] || []).push(i); });
+  const MAX_POR_DIA = 12, fecha = k => { const d = diffDays_(hoy, k); return fechaChat_(k) + (d === 0 ? ' · hoy' : d === 1 ? ' · mañana' : ''); };
+  const sumaPorMoneda = arr => { const m = {}; arr.forEach(i => { m[i.moneda] = (m[i.moneda] || 0) + i.desglose.total; }); return Object.keys(m).sort().map(k => formatearMoney_(m[k], k) + (k === 'MXN' ? ' MXN' : '')).join(' y '); };
+  const f9 = c.frescura && c.frescura.rep9;
+  const lineas = ['*Próximos vencimientos de pago* (' + fechaChat_(hoy) + ' al ' + fechaChat_(hasta) + ')'];
+  if (f9 && !f9.ok && f9.corte && f9.corte.fechaKey) lineas.push('_Saldos del Rep9 del ' + fechaChat_(f9.corte.fechaKey) + ', no de hoy._');
+  Object.keys(porDia).sort().forEach(k => {
+    const arr = porDia[k].slice().sort((a, b) => b.desglose.total - a.desglose.total);
+    lineas.push('', '*' + fecha(k) + '* — ' + arr.length + (arr.length === 1 ? ' cliente' : ' clientes') + ' · ' + sumaPorMoneda(arr));
+    arr.slice(0, MAX_POR_DIA).forEach(i => {
+      const atraso = i.desglose.capVencido + i.desglose.intVencidos + i.desglose.moratoriosAcum + i.desglose.moratoriosProy;
+      lineas.push('• ' + (ids[i.linea] ? ids[i.linea] + ' · ' : '') + i.cliente + ' — ' + formatearMoney_(i.desglose.total, i.moneda) + (i.moneda === 'MXN' ? '' : ' ' + i.moneda) + (atraso > 0.005 ? ' (incluye atraso ' + formatearMoney_(atraso, i.moneda) + ')' : ''));
+    });
+    if (arr.length > MAX_POR_DIA) lineas.push('… y ' + (arr.length - MAX_POR_DIA) + ' más en la plataforma.');
+  });
+  lineas.push('', '*Total del periodo:* ' + sumaPorMoneda(its));
+  const url = urlApp_(); if (url) lineas.push('Detalle: ' + url);
+  let texto = lineas.join('\n');
+  if (texto.length > 3900) texto = texto.slice(0, 3850).replace(/\n[^\n]*$/, '') + '\n… (resumen recortado, ve el detalle en la plataforma)';
+  return { ok: true, texto: texto, clientes: its.length, sinIds: !(idsRes && idsRes.ok) };
+}
+
+/** Arma y publica el resumen. manual = desde el botón de la plataforma (siempre publica); automático = solo si hay algo. */
+function resumenVencimientosChat_(manual) {
+  const r = textoResumenVencimientos_(Math.round(cfgNum_('CHAT_RESUMEN_DIAS', 3)));
+  if (!r.ok) return r;
+  if (r.vacio) return { ok: true, enviado: false, vacio: true, mensaje: 'No hay vencimientos en los próximos días.' };
+  const env = chatEnviar_(r.texto, false);
+  if (!env.ok) return { ok: false, error: env.error };
+  return { ok: true, enviado: true, clientes: r.clientes };
+}
+
+/** Trigger diario (días hábiles): publica el resumen de vencimientos en el Chat. */
+function resumenVencimientosDiario() {
+  if (!cfgBool_('CHAT_RESUMEN_VENCIMIENTOS', true)) return;
+  if (!esHabil_(hoyKey_()) || !webhookChat_()) return;
+  try { resumenVencimientosChat_(false); } catch (e) { logErr_('resumen de vencimientos', e); }
+}
+
 // ─── Triggers ──────────────────────────────────────────────────────────────
 
 /**
@@ -255,13 +305,14 @@ function chatResumenEnvio_(res, pendientesRevision, origen) {
  * hora indicada.
  */
 function instalarTriggers() {
-  const manejadores = ['avisoVisperaDescarga', 'recordatorioDescarga', 'escalarDescarga', 'envioAutomaticoDiario', 'cronEnvioDiario', 'respaldoSemanal', 'revisarRebotes'];
+  const manejadores = ['avisoVisperaDescarga', 'recordatorioDescarga', 'escalarDescarga', 'envioAutomaticoDiario', 'cronEnvioDiario', 'respaldoSemanal', 'revisarRebotes', 'resumenVencimientosDiario'];
   ScriptApp.getProjectTriggers().forEach(t => { if (manejadores.indexOf(t.getHandlerFunction()) >= 0) ScriptApp.deleteTrigger(t); });
   const creados = [];
   const crear = (fn, hora) => { ScriptApp.newTrigger(fn).timeBased().everyDays(1).atHour(hora).nearMinute(5).inTimezone(TZ).create(); creados.push(fn + ' ~' + hora + ':05'); };
   crear('avisoVisperaDescarga', Math.round(cfgNum_('HORA_VISPERA_DESCARGA', 16)));
   crear('recordatorioDescarga', Math.round(cfgNum_('HORA_RECORDATORIO', 8)));
   crear('escalarDescarga', Math.round(cfgNum_('HORA_ESCALACION', 9)));
+  if (cfgBool_('CHAT_RESUMEN_VENCIMIENTOS', true)) crear('resumenVencimientosDiario', Math.round(cfgNum_('HORA_RESUMEN_VENCIMIENTOS', 9)));
   if (cfgBool_('ENVIO_AUTOMATICO', false)) crear('envioAutomaticoDiario', Math.round(cfgNum_('HORA_ENVIO_AUTOMATICO', 10)));
   if (cfgBool_('RESPALDO_SEMANAL', true)) {
     ScriptApp.newTrigger('respaldoSemanal').timeBased().onWeekDay(ScriptApp.WeekDay.MONDAY).atHour(6).nearMinute(30).inTimezone(TZ).create();

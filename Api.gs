@@ -496,6 +496,12 @@ const VALIDADORES_CONFIG = {
   BASE_MORATORIOS: v => ['NOMINAL', 'EFECTIVA'].indexOf(String(v).toUpperCase()) >= 0,
   HORA_RECORDATORIO: v => /^\d+$/.test(v) && Number(v) <= 23,
   HORA_ESCALACION: v => /^\d+$/.test(v) && Number(v) <= 23,
+  HORA_RESUMEN_VENCIMIENTOS: v => /^\d+$/.test(v) && Number(v) <= 23,
+  CHAT_RESUMEN_DIAS: v => /^\d+$/.test(v) && Number(v) >= 1 && Number(v) <= 14,
+  ID_ARCHIVO_SHEETS: v => v === '' || /[A-Za-z0-9_-]{20,}/.test(v),
+  ID_HOJA_GID: v => /^\d*$/.test(v),
+  ID_COL_LINEA: v => /^[A-Za-z]{1,2}$/.test(v),
+  ID_COL_ID: v => /^[A-Za-z]{1,2}$/.test(v),
   HORA_ENVIO_AUTOMATICO: v => /^\d+$/.test(v) && Number(v) <= 23,
   TOPE_EDAD_REP9_DIAS_HABILES: v => /^\d+$/.test(v) && Number(v) >= 1 && Number(v) <= 10,
   MAX_EDAD_REP9_DIAS_HABILES: v => /^\d+$/.test(v) && Number(v) <= 10,
@@ -608,6 +614,10 @@ function setFechaSimulada(k) {
 // ─── CARTERA Y FICHA DE CLIENTE ────────────────────────────────────────────
 
 function getCartera() { return envolver_(() => { requerir_('ver'); return armarCartera_(); }); }
+/** ID de cada cliente, tomado del archivo de Sheets externo (cruce por número de línea). */
+function getIdsClientes(forzar) { return envolver_(() => { requerir_('ver'); return leerIdsClientes_(!!forzar); }); }
+/** Publica en el Chat el resumen de próximos vencimientos (botón de la plataforma). */
+function enviarResumenVencimientos() { return envolver_(() => { requerir_('enviar'); return resumenVencimientosChat_(true); }); }
 function getFichaCliente(linea) { return envolver_(() => { requerir_('ver'); return armarFichaCliente_(linea); }); }
 function calcularSaldoAFecha(linea, fecha) { return envolver_(() => { requerir_('ver'); return calcularSaldoAFecha_(linea, String(fecha || '')); }); }
 function getResumenInicio() { return envolver_(() => { requerir_('ver'); return armarResumenInicio_(); }); }

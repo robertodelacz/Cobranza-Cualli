@@ -171,6 +171,48 @@ function registrarCorte_(tipo, corteId, ahora, usuario, archivo, filas, minK, ma
 }
 
 
+// ─── ID DE CLIENTE (archivo de Sheets externo, cruce por línea) ─────────────
+
+function letraACol_(L) { return String(L || '').trim().toUpperCase().split('').reduce((a, c) => a * 26 + c.charCodeAt(0) - 64, 0); }
+
+/**
+ * Lee del archivo configurado (ID_ARCHIVO_SHEETS, pestaña ID_HOJA_GID) la columna de línea y la del ID.
+ * Devuelve { ok, ids: { línea: ID }, total, duplicadas }. Nunca lanza: si falla, devuelve ok:false con el motivo,
+ * para que la plataforma siga funcionando sin el ID.
+ */
+function leerIdsClientes_(forzar) {
+  const crudo = cfgStr_('ID_ARCHIVO_SHEETS', '');
+  if (!crudo) return { ok: false, sinConfig: true, ids: {}, error: 'No hay archivo de IDs configurado.' };
+  const m = crudo.match(/\/d\/([A-Za-z0-9_-]+)/), archivoId = m ? m[1] : crudo.trim();
+  const cacheKey = 'ids_clientes_' + archivoId.slice(0, 12) + '_' + cfgStr_('ID_HOJA_GID', '') + cfgStr_('ID_COL_LINEA', 'H') + cfgStr_('ID_COL_ID', 'O');
+  let cache = null;
+  try { if (typeof CacheService !== 'undefined') cache = CacheService.getScriptCache(); } catch (e) { cache = null; }
+  if (cache && !forzar) { try { const c = cache.get(cacheKey); if (c) return JSON.parse(c); } catch (e) {} }
+  try {
+    const ss = SpreadsheetApp.openById(archivoId);
+    const gid = cfgStr_('ID_HOJA_GID', '');
+    const sh = gid ? ss.getSheets().find(s => String(s.getSheetId()) === gid) : ss.getSheets()[0];
+    if (!sh) return { ok: false, ids: {}, error: 'No encontré la pestaña con gid ' + gid + ' en el archivo de IDs.' };
+    const cL = letraACol_(cfgStr_('ID_COL_LINEA', 'H')), cI = letraACol_(cfgStr_('ID_COL_ID', 'O'));
+    const n = sh.getLastRow();
+    if (n < 1) return { ok: false, ids: {}, error: 'La pestaña del archivo de IDs está vacía.' };
+    const lin = sh.getRange(1, cL, n, 1).getValues(), idv = sh.getRange(1, cI, n, 1).getValues();
+    const ids = {}; let duplicadas = 0;
+    for (let i = 0; i < n; i++) {
+      const l = normLinea_(lin[i][0]); const v = String(idv[i][0] === null || idv[i][0] === undefined ? '' : idv[i][0]).trim().replace(/\.0+$/, '');
+      if (!l || !/^\d+$/.test(l) || !v) continue;   // salta encabezados y filas que no son una línea de crédito
+      if (ids[l] !== undefined) { if (ids[l] !== v) duplicadas++; continue; }
+      ids[l] = v;
+    }
+    const res = { ok: true, ids: ids, total: Object.keys(ids).length, duplicadas: duplicadas };
+    if (cache) { try { cache.put(cacheKey, JSON.stringify(res), 1800); } catch (e) {} }
+    return res;
+  } catch (e) {
+    logErr_('ids de clientes', e);
+    return { ok: false, ids: {}, error: 'No pude abrir el archivo de IDs: ' + String(e && e.message ? e.message : e) + ' Revisa que esté compartido con la cuenta que instaló la plataforma.' };
+  }
+}
+
 // ─── HISTÓRICO (cada carga deja su foto; nunca se borra) ───────────────────
 // Los cachés solo guardan el último reporte. Estas dos hojas acumulan lo que traía cada
 // carga: Hist_Rep9 = saldos de cada línea por corte; Hist_Rep1 = cuotas que traía cada archivo.

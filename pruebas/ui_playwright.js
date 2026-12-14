@@ -156,8 +156,12 @@ const shot = async (page, n, full) => {
   const vc = await page.evaluate(() => { const its = vcItems(); return { n: its.length, dias: new Set(its.map(i => i.fechaPago)).size, grupos: document.querySelectorAll('#v-venc details.vc-dia').length, abiertos: document.querySelectorAll('#v-venc details.vc-dia[open]').length, filas: document.querySelectorAll('#v-venc .vc-fila').length }; });
   check('Vencimientos: un bloque por día de pago y solo el primero abierto', vc.n > 0 && vc.grupos === vc.dias && vc.abiertos === 1 && vc.filas === vc.n, JSON.stringify(vc));
   await shot(page, '13b_vencimientos', true);
-  const vm = await page.evaluate(() => ({ h: [...document.querySelectorAll('#v-venc .vc-mon')].map(x => x.textContent), usd: vcItems().filter(i => i.moneda === 'USD').reduce((a, i) => a + i.desglose.total, 0), id: !!document.querySelector('#v-venc .vc-q small') && /ID \d+/.test(document.querySelector('#v-venc .vc-q small').textContent) }));
-  check('Vencimientos: totales separados en pesos y en dólares, y cada cliente muestra su ID', vm.h.length >= 1 && vm.h[0] === 'Pesos (MXN)' && (vm.usd === 0 || vm.h.includes('Dólares (USD)')) && vm.id, JSON.stringify(vm));
+  const vm = await page.evaluate(() => ({ h: [...document.querySelectorAll('#v-venc .vc-mon')].map(x => x.textContent), usd: vcItems().filter(i => i.moneda === 'USD').reduce((a, i) => a + i.desglose.total, 0) }));
+  check('Vencimientos: totales separados en pesos y en dólares', vm.h.length >= 1 && vm.h[0] === 'Pesos (MXN)' && (vm.usd === 0 || vm.h.includes('Dólares (USD)')), JSON.stringify(vm));
+  check('Vencimientos: si el archivo de IDs no se puede leer, lo avisa sin romper la pantalla', await page.evaluate(async () => { await new Promise(r => setTimeout(r, 600)); return !!S.ids && (S.ids.ok || /IDs|pestaña|archivo/i.test(document.querySelector('#v-venc .banner') ? document.querySelector('#v-venc').textContent : '')); }));
+  await page.evaluate(() => { const l = vcItems()[0].linea; S.ids = { ok: true, ids: { [l]: '801' } }; pintarVenc(); });
+  check('Vencimientos: cada cliente muestra su ID (del archivo externo) y se busca por ID', await page.evaluate(() => { const ok1 = /ID 801/.test(document.querySelector('#v-venc .vc-q small').textContent); S.busqueda = '801'; pintarVenc(); const n = document.querySelectorAll('#v-venc .vc-fila').length; S.busqueda = ''; pintarVenc(); return ok1 && n >= 1 && n < vcItems().length; }));
+  check('Vencimientos: hay botón para enviar el resumen al Chat', !!(await page.$('#v-venc [data-vc-chat]')));
   await page.click('#v-venc [data-vc-abrir="1"]');
   check('Vencimientos: "Abrir todos los días" los abre todos', (await page.$$('#v-venc details.vc-dia[open]')).length === vc.grupos);
   await page.click('#v-venc .vc-fila >> nth=0');
