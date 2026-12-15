@@ -305,7 +305,7 @@ function descartarAvisos(keys, motivo, detalle, fecha) {
         do { id = 'DS-' + Utilities.formatDate(ahora, TZ, 'yyyyMMddHHmmss') + '-' + (100 + n) + Math.floor(Math.random() * 90 + 10); } while (usados.has(id));
         usados.add(id);
         filas.push([id, ahora, u.email, i.linea, fechaDeKey_(i.fechaNominal), aviso, i.cliente, i.total, cod, txt, 'ACTIVO', '', '', (cod === 'PAGADO' || cod === 'ACUERDO') ? fechaDeKey_(fechaRef) : '']);
-        if (cod === 'PAGADO' || cod === 'ACUERDO') pendSeg.push({ id: id, linea: i.linea, cliente: i.cliente, tipo: cod === 'PAGADO' ? 'PAGO' : 'PROMESA', fechaRef: fechaRef, cuota: i.fechaNominal, comentario: txt });
+        if (cod === 'PAGADO' || cod === 'ACUERDO') pendSeg.push({ id: id, linea: i.linea, cliente: i.cliente, tipo: cod === 'PAGADO' ? 'PAGO' : 'PROMESA', fechaRef: fechaRef, cuota: i.fechaNominal, comentario: 'No se envió el ' + (aviso === 'VISPERA' ? 'segundo' : 'primer') + ' aviso (' + (cod === 'PAGADO' ? 'el cliente ya pagó' : 'hay una promesa de pago') + ')' + (txt ? ' — ' + txt : '') });
       });
       if (filas.length) {
         const r = Math.max(sh.getLastRow(), 1) + 1;

@@ -254,6 +254,21 @@ function anularSeguimientoDeDescarte_(idDescarte, usuario) {
   } catch (e) { logErr_('anular seguimiento', e); return 0; }
 }
 
+/**
+ * Los avisos que se decidió NO enviar (por cualquier motivo) también forman parte del seguimiento.
+ * Los de "ya pagó" y "promesa" ya quedan anotados como pago/promesa, así que aquí no se repiten.
+ */
+function descartesComoAnotaciones_(linea) {
+  let d = [];
+  try { d = leerDescartes_(); } catch (e) { logErr_('descartes en seguimiento', e); return []; }
+  return d.filter(x => x.motivo !== 'PAGADO' && x.motivo !== 'ACUERDO' && (!linea || x.linea === linea)).map(x => ({
+    fila: 0, id: x.id, fecha: x.fecha, usuario: x.usuario, linea: x.linea, cliente: x.cliente, tipo: 'DESCARTE', tipoTxt: 'No se envió el aviso',
+    fechaRef: '', monto: x.total, origen: 'Descarte', cuota: x.vencimiento, cerro: x.restauro, fechaCierre: x.fechaRestauro,
+    estado: x.estado === 'ACTIVO' ? '' : 'ANULADA',
+    comentario: 'No se envió el ' + (x.aviso === 'VISPERA' ? 'segundo' : 'primer') + ' aviso de la cuota del ' + (x.vencimiento ? fechaDMA_(x.vencimiento) : '—') + ': ' + x.motivoTexto + (x.detalle ? ' — ' + x.detalle : '') + (x.estado === 'ACTIVO' ? '' : ' (se restauró)')
+  }));
+}
+
 // ─── Avisos enviados cuya cuota ya venció ──────────────────────────────────
 
 /** Mapa línea → [{ venc, cliente, total, previo, vispera }] de avisos ENVIADO de los últimos días. */
@@ -363,7 +378,7 @@ function armarSeguimiento_() {
     const rr = t.rangos[l.rango] = t.rangos[l.rango] || { monto: 0, lineas: 0 }; rr.lineas++;
   });
 
-  const bit = seg.slice(-300).reverse();
+  const bit = seg.concat(descartesComoAnotaciones_()).sort((a, b) => a.fecha < b.fecha ? -1 : a.fecha > b.fecha ? 1 : 0).slice(-300).reverse();
   const resumen = {
     porConfirmar: porConfirmar.length, probables: porConfirmar.filter(x => x.estado === 'PROBABLE_PAGO').length,
     siguenVencidas: porConfirmar.filter(x => x.estado === 'VENCIDA').length, sinRep11: porConfirmar.filter(x => x.estado === 'SIN_REP11').length,
@@ -379,7 +394,7 @@ function armarSeguimientoLinea_(linea) {
   linea = normLinea_(linea);
   if (!linea) return { ok: false, error: 'Línea no válida.' };
   const hoy = hoyKey_();
-  const anot = leerSeguimiento_().filter(x => x.linea === linea).reverse();
+  const anot = leerSeguimiento_().filter(x => x.linea === linea).concat(descartesComoAnotaciones_(linea)).sort((a, b) => a.fecha < b.fecha ? -1 : a.fecha > b.fecha ? 1 : 0).reverse();
   const hist = [];
   const sh = spreadsheet_().getSheetByName(SHEETS.HIST_REP11);
   if (sh && sh.getLastRow() >= 2) {

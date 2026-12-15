@@ -175,6 +175,13 @@ t('los descartes de siempre (otros motivos) no piden fecha ni tocan Seguimiento'
   const r = J(m.run(`descartarAvisos(['${k}'], 'OTRO_MEDIO', '')`)); assert.ok(r.ok, r.error); assert.strictEqual(r.seguimiento, 0);
   assert.strictEqual(J(m.run('leerSeguimiento_()')).length, n);
 });
+t('los descartes de cualquier motivo aparecen en la Bitácora y en la ficha de la línea, sin repetirse', () => {
+  const s = J(m.run('armarSeguimiento_()'));
+  const otro = s.bitacora.find(x => x.tipo === 'DESCARTE'); assert.ok(otro, 'falta el descarte de otro medio'); assert.ok(/No se envió el/.test(otro.comentario) && /otro medio/i.test(otro.comentario));
+  // el de "ya pagó" ya está como PAGO: una sola entrada, y su texto dice que no se envió el aviso
+  const pagos = s.bitacora.filter(x => x.linea === dsP.linea && x.cuota === dsP.fechaNominal); assert.strictEqual(pagos.length, 1); assert.strictEqual(pagos[0].tipo, 'PAGO'); assert.ok(/No se envió el .* aviso \(el cliente ya pagó\)/.test(pagos[0].comentario));
+  const l = J(m.run(`armarSeguimientoLinea_('${otro.linea}')`)); assert.ok(l.anotaciones.some(x => x.tipo === 'DESCARTE'));
+});
 t('una hoja Descartes anterior (13 columnas) recibe la columna nueva', () => {
   const x = nuevo(); const g = x.sheets.Descartes.grid; g[0] = g[0].slice(0, 13);
   x.run('asegurarHojaDescartes_()'); assert.strictEqual(x.sheets.Descartes.grid[0][13], 'Fecha de pago o promesa');
