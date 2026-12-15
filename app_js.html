@@ -237,9 +237,9 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') { if ($('#mo
 /* ─── Arranque y navegación ────────────────────────────────────────────── */
 /* ─── Módulos del menú: 4 secciones grandes; lo de cada una va en pestañas ─────────────── */
 const MODULOS = [
-  { id: 'hoy', n: 'Hoy', s: 'Cargar reportes y enviar avisos', ic: 'hoy', vistas: ['hoy', 'reportes', 'avisos'] },
+  { id: 'hoy', n: 'Hoy', s: 'Reportes, avisos e historial de envíos', ic: 'hoy', vistas: ['hoy', 'reportes', 'avisos', 'historial'] },
   { id: 'cobranza', n: 'Cobranza', s: 'Seguimiento y próximos pagos', ic: 'seg', vistas: ['seg', 'venc', 'calendario'] },
-  { id: 'clientes', n: 'Clientes y consulta', s: 'Cartera, cálculos e historial', ic: 'cartera', vistas: ['cartera', 'hoja', 'historial', 'datos'] },
+  { id: 'clientes', n: 'Clientes y consulta', s: 'Cartera, cálculos y datos faltantes', ic: 'cartera', vistas: ['cartera', 'hoja', 'datos'] },
   { id: 'admin', n: 'Administración', s: 'Pagos, accesos y reglas', ic: 'config', vistas: ['ajustes', 'accesos', 'config'] }
 ];
 const TAB_TXT = { hoy: 'Inicio', reportes: 'Cargar reportes', avisos: 'Centro de avisos', seg: 'Seguimiento', venc: 'Próximos vencimientos', calendario: 'Calendario', cartera: 'Cartera de clientes', hoja: 'Hoja de trabajo', historial: 'Historial de envíos', datos: 'Datos faltantes', ajustes: 'Pagos y ajustes', accesos: 'Accesos', config: 'Configuración' };
