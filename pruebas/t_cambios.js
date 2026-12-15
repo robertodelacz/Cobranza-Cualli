@@ -84,4 +84,14 @@ t('el rol Cobranza y cualquiera con acceso puede consultarlo; sin acceso, no', (
   m.ctx.Session = { getActiveUser: () => ({ getEmail: () => 'desconocido@otro.com' }), getEffectiveUser: () => ({ getEmail: () => 'robertodelacruz@cualli.mx' }) }; m.run('_usuario = null');
   assert.strictEqual(J(m.run(`getCarteraVencida('')`)).ok, false);
 });
-console.log('\n' + ok + ' pruebas OK');
+
+// ── "No pagó" como tipo de anotación (botones de Ya atendidos)
+t('se puede anotar "No pagó" y la línea queda con esa gestión', () => {
+  m.ctx.Session = { getActiveUser: () => ({ getEmail: () => 'robertodelacruz@cualli.mx' }), getEffectiveUser: () => ({ getEmail: () => 'robertodelacruz@cualli.mx' }) }; m.run('_usuario = null');
+  const r = J(m.run(`registrarSeguimiento({ linea: '${lineaCambia}', cliente: 'X', tipo: 'NO_PAGO', comentario: 'No alcanzó a depositar' })`)); assert.ok(r.ok, r.error);
+  const s = J(m.run('armarSeguimiento_()')); const l = s.lineas.find(x => x.linea === lineaCambia);
+  assert.ok(l, 'la línea debe estar en el Rep 11');
+  const e = J(m.run(`estadoGestion_(leerSeguimiento_().filter(x => x.linea === '${lineaCambia}' && x.tipo !== 'PROMESA'), true, '2026-08-26')`)); assert.strictEqual(e.estado, 'NO_PAGO');
+  assert.ok(s.bitacora.some(x => x.tipo === 'NO_PAGO' && x.tipoTxt === 'No pagó'));
+});
+console.log(ok + ' pruebas OK (con No pagó)');

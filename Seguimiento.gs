@@ -184,6 +184,7 @@ function lineasRep11_(filas) {
 const SEGUIMIENTO_HEADERS = ['ID', 'Fecha y hora', 'Usuario', 'Línea', 'Cliente', 'Tipo', 'Fecha (pago o promesa)', 'Monto', 'Comentario', 'Origen', 'Cuota (vencimiento)', 'Estado', 'Cerró', 'Fecha de cierre'];
 const TIPOS_SEG = {
   PAGO: 'Pagó',
+  NO_PAGO: 'No pagó',
   PROMESA: 'Promesa de pago',
   CONTACTO: 'Se habló con el cliente',
   SIN_RESPUESTA: 'No contesta',
@@ -304,7 +305,7 @@ function estadoGestion_(entradas, enRep11, hoy) {
   if (promesa) estado = promesa.fechaRef && promesa.fechaRef < hoy ? 'PROMESA_VENCIDA' : 'PROMESA';
   else if (ultimo) {
     const t = ultimo.tipo;
-    estado = t === 'SIN_RESPUESTA' ? 'SIN_RESPUESTA' : t === 'CONTACTO' ? 'CONTACTADO' : t === 'ACUERDO' ? 'ACUERDO' : t === 'PAGO' ? (enRep11 ? 'PAGO_REPORTADO' : 'PAGADO') : 'CONTACTADO';
+    estado = t === 'SIN_RESPUESTA' ? 'SIN_RESPUESTA' : t === 'NO_PAGO' ? 'NO_PAGO' : t === 'CONTACTO' ? 'CONTACTADO' : t === 'ACUERDO' ? 'ACUERDO' : t === 'PAGO' ? (enRep11 ? 'PAGO_REPORTADO' : 'PAGADO') : 'CONTACTADO';
   }
   return { estado: estado, promesa: promesa, ultimo: ultimo };
 }

@@ -1493,6 +1493,11 @@ body {
 @media (max-width: 900px) { .cv-kpis { grid-template-columns: minmax(0, 1fr); } .cv-sal { grid-template-columns: minmax(0, 1fr) auto; } .cv-sal > :nth-child(n+3) { grid-column: 1 / -1; justify-self: start; } }
 @media (max-width: 640px) { .cv-m-delta { display: block; } .sg-tr.cv-tr { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .sg-tr.cv-tr span:nth-child(n+3) { display: none; } }
 
+/* ── Anotar qué pasó desde "Ya atendidos" (en celular los botones van debajo del texto) ── */
+.gest-m { display: none; }
+.gest-acc + .sg-sub, .gest-nota { display: block; text-align: right; margin-top: 4px; }
+@media (max-width: 760px) { .gest-m { display: block; margin-top: 8px; } .gest-d { display: none; } .gest-m .gest-acc { flex-wrap: wrap; justify-content: flex-start; white-space: normal; } .gest-m .gest-nota { text-align: left; } }
+
 /* ── Pestañas del módulo (el menú lateral tiene solo 4 módulos) ── */
 .mod-tabs { margin: -6px 0 18px; }
 .mod-tabs[hidden] { display: none; }

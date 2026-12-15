@@ -1331,7 +1331,7 @@ function pintarAvisos() {
         const its = atend.filter(i => i.estado === o[0]); if (!its.length) return;
         const id = 'atend|' + o[0];
         h += '<details class="av-grupo" data-g="' + id + '" ' + (abierto(id, n) ? 'open' : '') + '><summary><span class="av-chev">' + ico('abajo') + '</span><div class="av-tit"><h3>' + o[1] + '</h3></div><span class="av-n">' + pl(its.length, 'aviso', 'avisos') + '</span><span class="av-monto num">' + esc(montosTxt(its)) + '</span></summary><div class="tabla-wrap"><table class="tabla"><tbody>' +
-          its.map(i => { const k = i.calendario || {}; return filaSimple(i, 'Pago ' + dCorta(i.fechaPago) + '<small>Primer aviso: ' + esc(avisoPlano(k.a1)) + ' · Segundo aviso: ' + esc(avisoPlano(k.a2)) + (i.nota ? ' · ' + esc(i.nota) : '') + '</small>'); }).join('') + '</tbody></table></div></details>';
+          its.map(i => { const k = i.calendario || {}; return filaSimple(i, 'Pago ' + dCorta(i.fechaPago) + '<small>Primer aviso: ' + esc(avisoPlano(k.a1)) + ' · Segundo aviso: ' + esc(avisoPlano(k.a2)) + (i.nota ? ' · ' + esc(i.nota) : '') + '</small><div class="gest-m">' + botonesGestion(i, o[0]) + '</div>', '<div class="gest-d">' + botonesGestion(i, o[0]) + '</div>'); }).join('') + '</tbody></table></div></details>';
       });
     }
   }
@@ -1347,6 +1347,19 @@ function pintarAvisos() {
   contadores();
 }
 
+/* Botones para anotar qué pasó con una cuota ya avisada (pagó, no pagó, promesa…). Lo anotado queda en Seguimiento. */
+function ultimaAnotacion(linea, cuota) {
+  const b = (S.seg && S.seg.ok && S.seg.bitacora) || [];
+  return b.find(x => x.linea === linea && x.estado !== 'ANULADA' && (!x.cuota || !cuota || x.cuota === cuota)) || null;
+}
+function botonesGestion(i, grupo) {
+  const an = ultimaAnotacion(i.linea, i.fechaNominal);
+  const nota = an ? '<small class="sg-sub gest-nota">Anotado: ' + esc(an.tipoTxt) + ' · ' + esc(dCorta(an.fecha.slice(0, 10))) + '</small>' : '';
+  if (!can('seguimiento')) return nota;
+  const b = (t, txt, p) => '<button class="btn chico' + (p ? ' principal' : '') + '" data-gest="' + t + '" data-key-g="' + esc(i.key) + '">' + txt + '</button>';
+  const fila = grupo === 'COMPLETA' ? b('PAGO', 'Ya pagó', true) + b('', 'Anotar otra cosa') : b('PAGO', 'Ya pagó', true) + b('NO_PAGO', 'No pagó') + b('PROMESA', 'Promesa de pago');
+  return '<div class="celda-acc gest-acc">' + fila + '</div>' + nota;
+}
 /* Agrupa en [clave, [items]] ordenado por clave */
 function agruparPor(items, fn) {
   const m = new Map();
@@ -1482,6 +1495,11 @@ function descartadosHTML(lista) {
 
 function enlazarDescartes(raiz) {
   $$('[data-descartar]', raiz).forEach(b => b.addEventListener('click', ev => { ev.stopPropagation(); abrirDescartar([b.dataset.descartar]); }));
+  $$('[data-gest]', raiz).forEach(b => b.addEventListener('click', ev => {
+    ev.stopPropagation();
+    const it = ((S.cola && S.cola.items) || []).find(x => x.key === b.dataset.keyG); if (!it) return;
+    abrirRegistroSeg({ linea: it.linea, cliente: it.cliente, cuota: it.fechaNominal, tipo: b.dataset.gest });
+  }));
   $$('[data-descartar-grupo]', raiz).forEach(b => b.addEventListener('click', ev => { ev.stopPropagation(); const g = grupos()[b.dataset.descartarGrupo] || []; abrirDescartar(g.map(i => i.key)); }));
   $$('[data-restaurar]', raiz).forEach(b => b.addEventListener('click', ev => { ev.stopPropagation(); restaurarDescarteUI(b.dataset.restaurar, b); }));
   $$('[data-hist-descartes]', raiz).forEach(b => b.addEventListener('click', abrirHistorialDescartes));
@@ -1994,9 +2012,9 @@ function enlazarVcDet(el) {
    (según el Rep 11) y la bitácora que llena el equipo de Cobranza. */
 const SG_GEST = {
   SIN_GESTION: ['amarillo', 'Sin gestión'], PROMESA: ['suave', 'Prometió pagar'], PROMESA_VENCIDA: ['rojo', 'Promesa vencida'], SIN_RESPUESTA: ['amarillo', 'No contesta'],
-  CONTACTADO: ['', 'Ya se habló con él'], ACUERDO: ['suave', 'Con acuerdo'], PAGO_REPORTADO: ['oscuro', 'Reportó su pago'], PAGADO: ['oscuro', 'Pagó']
+  CONTACTADO: ['', 'Ya se habló con él'], ACUERDO: ['suave', 'Con acuerdo'], PAGO_REPORTADO: ['oscuro', 'Reportó su pago'], PAGADO: ['oscuro', 'Pagó'], NO_PAGO: ['rojo', 'No pagó']
 };
-const SG_TIPOS = [['PAGO', 'Pagó'], ['PROMESA', 'Prometió pagar'], ['SIN_RESPUESTA', 'No contesta'], ['CONTACTO', 'Se habló con el cliente'], ['ACUERDO', 'Hay un acuerdo o convenio'], ['NOTA', 'Otra nota']];
+const SG_TIPOS = [['PAGO', 'Pagó'], ['NO_PAGO', 'No pagó'], ['PROMESA', 'Prometió pagar'], ['SIN_RESPUESTA', 'No contesta'], ['CONTACTO', 'Se habló con el cliente'], ['ACUERDO', 'Hay un acuerdo o convenio'], ['NOTA', 'Otra nota']];
 const SG_RANGO_CHIP = { r0: '', r1: 'suave', r2: 'amarillo', r3: 'rojo', r4: 'rojo' };
 function sgRango(k) { return ((S.seg && S.seg.rangos) || []).find(r => r.k === k) || { t: k }; }
 function sgNum(s) { return s && s.ok ? s.resumen.porConfirmar + s.resumen.promesasHoy + s.resumen.promesasVencidas : 0; }
@@ -2347,7 +2365,7 @@ function abrirRegistroSeg(o) {
     if ((t === 'NOTA' || t === 'ACUERDO') && com.length < 3) { err.textContent = 'Escribe un comentario.'; err.hidden = false; $('#sg-com', velo).focus(); return; }
     const r = await accion(ev.currentTarget, () => api('registrarSeguimiento', { linea: o.linea, cliente: o.cliente || '', tipo: t, fechaRef: (t === 'PAGO' || t === 'PROMESA') ? fe.value : '', monto: (t === 'PAGO' || t === 'PROMESA') ? $('#sg-monto', velo).value.trim() : '', comentario: com, cuota: o.cuota || '' }), { cargando: 'Guardando…', listo: 'Guardado', espera: 450 });
     if (!r || !r.ok) { err.textContent = (r && r.error) || 'No se pudo guardar.'; err.hidden = false; return; }
-    cerrarModal(); toast(t === 'PROMESA' ? 'Promesa anotada. Te avisamos por Chat el día prometido.' : 'Anotado en el seguimiento.'); await refrescarSeg();
+    cerrarModal(); toast(t === 'PROMESA' ? 'Promesa anotada. Te avisamos por Chat el día prometido.' : 'Anotado en el seguimiento.'); await refrescarSeg(); if (S.vista === 'avisos') pintarAvisos();
   });
 }
 
