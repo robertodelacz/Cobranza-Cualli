@@ -662,9 +662,10 @@ button.ayuda:hover, button.ayuda[aria-expanded="true"] { background: var(--amari
 .tour-card h3 { margin-top: 4px; font-size: 19px; line-height: 1.25; }
 .tour-card p { margin-top: 8px; font-size: 15px; line-height: 1.5; color: var(--g700); }
 .tour-card .tour-pie { display: flex; align-items: center; gap: 8px; margin-top: 18px; }
-.tour-card .puntos { display: flex; gap: 5px; margin-right: auto; }
-.tour-card .puntos i { width: 7px; height: 7px; border-radius: 50%; background: var(--g200); }
-.tour-card .puntos i.on { background: var(--amarillo-fuerte); width: 18px; border-radius: 4px; }
+.tour-card .puntos { display: flex; gap: 3px; flex: 1; min-width: 0; margin-right: 4px; }
+.tour-card .puntos i { flex: 1; min-width: 0; height: 5px; border-radius: 3px; background: var(--g200); }
+.tour-card .puntos i.on { background: var(--amarillo-fuerte); }
+.tour-card .tour-pie button { white-space: nowrap; flex-shrink: 0; }
 .tour-card .saltar { background: none; border: 0; padding: 0 6px; font-size: 13.5px; color: var(--g500); text-decoration: underline; }
 .tour-centro { top: 50%; left: 50%; transform: translate(-50%, -50%); }
 
@@ -1497,6 +1498,16 @@ body {
 .gest-m { display: none; }
 .gest-acc + .sg-sub, .gest-nota { display: block; text-align: right; margin-top: 4px; }
 @media (max-width: 760px) { .gest-m { display: block; margin-top: 8px; } .gest-d { display: none; } .gest-m .gest-acc { flex-wrap: wrap; justify-content: flex-start; white-space: normal; } .gest-m .gest-nota { text-align: left; } }
+
+/* ── Ayuda: para qué sirve cada sección, por módulo ── */
+.ayuda-mod { margin-top: 14px; }
+.am-cab { display: flex; gap: 12px; align-items: flex-start; margin: 0 2px 8px; }
+.am-ic { flex: none; width: 34px; height: 34px; border-radius: 10px; background: var(--amarillo); display: grid; place-items: center; color: var(--g900); }
+.am-ic svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.am-cab b { font: 600 16px var(--f-titulo); color: var(--g900); }
+.am-cab p { margin-top: 2px; font-size: 14px; color: var(--g600); }
+.link-ayuda { padding: 0; background: none; border: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; text-decoration: underline; text-decoration-color: var(--amarillo-fuerte); text-underline-offset: 3px; }
+.link-ayuda:hover { text-decoration-thickness: 2px; }
 
 /* ── Pestañas del módulo (el menú lateral tiene solo 4 módulos) ── */
 .mod-tabs { margin: -6px 0 18px; }

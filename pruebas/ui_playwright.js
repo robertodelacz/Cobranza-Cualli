@@ -332,7 +332,7 @@ const shot = async (page, n, full) => {
     const pg = await ctx.newPage();
     await pg.route('**/xlsx.full.min.js', r => r.abort()); await pg.route('https://fonts.googleapis.com/**', r => r.abort()); await pg.route('https://fonts.gstatic.com/**', r => r.abort());
     await pg.exposeFunction('__gs', (fn, args) => { try { return JSON.stringify(m.plain(m.run(fn + '(' + args.map(a => JSON.stringify(a === undefined ? null : a)).join(',') + ')'))); } catch (e) { return JSON.stringify({ ok: false, error: String(e.message) }); } });
-    await pg.addInitScript(() => { try { localStorage.setItem('cobranza_tour_v1', '1'); } catch (e) {} });
+    await pg.addInitScript(() => { try { localStorage.setItem('cobranza_tour_v2', '1'); } catch (e) {} });
     await pg.setContent(html.replace('<body>', '<body>' + mock.replace('<script>window.SPLASH_MS=0;</script>', '')), { waitUntil: 'load' });
     await pg.waitForSelector('#v-hoy h1', { timeout: 8000 });
     check('Sin pantalla de bienvenida: la plataforma pinta directo', !(await pg.$('#splash')) && !!(await pg.$('#v-hoy h1')));

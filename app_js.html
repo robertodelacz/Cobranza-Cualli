@@ -710,7 +710,7 @@ function pintarHoy() {
     '<div class="hero2"><div class="hoja-cal" aria-hidden="true"><span class="mes">' + MES[d.getUTCMonth()] + '</span><span class="num">' + d.getUTCDate() + '</span><span class="dow">' + DOW_L[d.getUTCDay()] + '</span></div><div>' +
     '<h1>' + esc(tx.h) + '</h1><p class="sub">' + esc(tx.s) + '</p>' +
     (acc ? '<div class="brief-acc">' + acc + '</div>' : '') +
-    (tourVisto() ? '' : '<button class="link-tuto" id="ver-tutorial">' + icoI('ayuda') + 'Primera vez aquí: ver el tutorial (2 minutos)</button>') + '</div></div>' +
+    (tourVisto() ? '' : '<button class="link-tuto" id="ver-tutorial">' + icoI('ayuda') + 'Primera vez aquí: ver el tutorial (3 minutos)</button>') + '</div></div>' +
     (P.ahora === 0 ? '<div class="pasos pasos-mini" role="list" aria-label="Tu día">' + P.p.map(x => '<span class="pm" role="listitem">' + ico('ok') + esc(x.n === 1 ? 'Reportes al día' : x.n === 2 ? 'Nada por revisar' : 'Hoy no sale ningún aviso') + '</span>').join('') + '</div>'
       : '<div class="pasos" role="list" aria-label="Tu día en tres pasos">' + pasos + '</div>' + detallePasoHTML(P, t)) +
     '<div id="cobertura-root" class="cobertura-root"></div>' +
@@ -725,16 +725,41 @@ function pintarHoy() {
 }
 
 /* ─── Ayuda y glosario (el mapa del menú sustituye a la antigua guía de Inicio) ─── */
-const GUIA = {"reportes": {"n": "Cargar reportes", "p": "Aquí subes los dos reportes del día. Se revisan solos y se guardan."}, "avisos": {"n": "Centro de avisos", "p": "Todos los avisos de cobro en un solo lugar: lo que sale hoy, lo que necesita atención, lo que viene y lo ya atendido."}, "seg": {"n": "Seguimiento de cobranza", "p": "Qué pasó con los clientes que ya recibieron su aviso, cuántos días llevan vencidos (Rep 11) y la bitácora de gestión."}, "venc": {"n": "Próximos vencimientos", "p": "Qué cuotas vencen en los próximos días y cuánto debe pagar cada cliente, con el desglose de cada monto."}, "calendario": {"n": "Calendario", "p": "Qué días se descarga cada reporte y qué avisos salen cada día."}, "hoja": {"n": "Hoja de trabajo", "p": "La hoja de cálculo de siempre, dentro de la plataforma: ve cómo sale el saldo a pagar de cada cuota."}, "cartera": {"n": "Cartera de clientes", "p": "Todas las líneas con su saldo, lo vencido y su próxima cuota."}, "historial": {"n": "Historial de envíos", "p": "Registro de cada correo enviado, con quién lo mandó. Aquí también se reenvía."}, "ajustes": {"n": "Pagos y ajustes", "p": "Si un cliente pagó o dispuso después de bajar el Rep9, regístralo aquí y el monto del aviso se corrige."}, "datos": {"n": "Datos faltantes", "p": "Clientes a los que les falta correo, cuenta STP o tasa para poder avisarles bien."}, "accesos": {"n": "Accesos", "p": "Quién puede entrar a la plataforma y qué puede hacer cada persona."}, "config": {"n": "Configuración", "p": "Cada cuántos días se descarga, a quién se copia, Chat, modo prueba y días inhábiles."}};
+const GUIA_MOD = [
+  { id: 'hoy', p: 'Lo que haces cada día: subir los reportes, revisar los avisos de cobro y enviarlos.', v: {
+    hoy: 'Te dice qué paso sigue (cargar reportes, revisar o enviar) y hasta qué día llegan tus avisos.',
+    reportes: 'Aquí subes el Rep 1 y el Rep 9 del día. Se revisan solos antes de guardarse.',
+    avisos: 'Todos los avisos de cobro en un solo lugar. Revisa y envía los de hoy, atiende los que tienen observaciones y mira los que vienen. En "Ya atendidos", el botón Agregar acción sirve para anotar qué pasó con el cliente: pagó, no pagó, prometió pagar.',
+    historial: 'Registro de cada correo que salió, con quién lo mandó y a qué hora. Desde aquí también se reenvía un aviso.' } },
+  { id: 'cobranza', p: 'Qué pasó con los clientes después del aviso y quién sigue vencido.', v: {
+    seg: 'El trabajo de cobranza. "Por confirmar": avisados cuyo pago ya pasó. "Cobranza administrativa": todos los vencidos del Rep 11, por días. "Qué cambió": lo que subió o bajó contra el corte anterior. "Promesas de pago" y "Bitácora": lo que se ha anotado de cada cliente. Aquí también se carga el Rep 11.',
+    venc: 'Qué cuotas vencen en los próximos días y cuánto debe pagar cada cliente, con el desglose de cada monto.',
+    calendario: 'Qué días se descarga cada reporte y qué avisos salen cada día.' } },
+  { id: 'clientes', p: 'Consultar a un cliente y mantener sus datos al día.', v: {
+    cartera: 'Todas las líneas con su saldo, lo vencido y su próxima cuota. Toca una para ver su ficha. Con "Importar desde Excel" actualizas la tasa, la cuenta STP y los correos de varios clientes a la vez.',
+    hoja: 'La hoja de cálculo de siempre, dentro de la plataforma: ve cómo sale el saldo a pagar de cada cuota.',
+    datos: 'Clientes a los que les falta correo, cuenta STP o tasa para poder avisarles bien. Se completan uno por uno o con "Importar desde Excel".' } },
+  { id: 'admin', p: 'Ajustes de saldo, accesos y reglas de la plataforma.', v: {
+    ajustes: 'Si un cliente pagó o dispuso después de bajar el Rep 9, regístralo aquí y el monto del aviso se corrige.',
+    accesos: 'Quién puede entrar a la plataforma y qué puede hacer cada persona.',
+    config: 'Cada cuántos días se descarga, a quién se copia, los avisos por Chat, el modo prueba y los días inhábiles.' } }
+];
+const GUIA = {}; GUIA_MOD.forEach(m => Object.keys(m.v).forEach(k => { GUIA[k] = { n: TAB_TXT[k], p: m.v[k] }; }));
+
+function ayudaSeccionesHTML() {
+  return GUIA_MOD.map(m => { const mod = MODULOS.find(x => x.id === m.id), vs = mod ? vistasDe(mod) : []; if (!vs.length) return '';
+    return '<div class="ayuda-mod"><div class="am-cab"><span class="am-ic">' + icoI(mod.ic) + '</span><div><b>' + esc(mod.n) + '</b><p>' + esc(m.p) + '</p></div></div><div class="glosario">' +
+      vs.map(v => '<div><b><button class="link-ayuda" data-ir-ayuda="' + v + '">' + esc(TAB_TXT[v]) + '</button></b><p>' + esc(GUIA[v] ? GUIA[v].p : '') + '</p></div>').join('') + '</div></div>'; }).join('');
+}
 
 function abrirAyuda() {
   const gl = glosario();
   const claves = ['rep1', 'rep9', 'aviso1', 'aviso2', 'vence', 'cubre', 'listos', 'revisar', 'bloqueados'];
-  const cuerpo = '<div class="ayuda-inicio"><button data-tour><span>' + icoI('ayuda') + '</span><span><b>Ver el tutorial</b><small>Recorrido de 2 minutos por la pantalla.</small></span></button>' +
+  const cuerpo = '<div class="ayuda-inicio"><button data-tour><span>' + icoI('ayuda') + '</span><span><b>Ver el tutorial</b><small>Recorrido por todas las secciones.</small></span></button>' +
     '<button data-ir-ayuda="calendario"><span>' + icoI('calendario') + '</span><span><b>Ver el calendario</b><small>Cuándo descargar y qué avisos salen.</small></span></button></div>' +
-    '<h4 class="sec">Tus primeros avisos, en cinco pasos</h4><ol style="margin:0;padding-left:20px;line-height:1.7"><li>Entra a <b>Calendario</b> y mira qué se descarga hoy y con qué fechas.</li><li>Baja el <b>Rep1</b> y el <b>Rep9</b> de tu sistema con esas fechas.</li><li>Ve a <b>Cargar reportes</b> y arrastra cada archivo a su tarjeta.</li><li>En el <b>Centro de avisos</b> revisa la lista y quita los que no quieras mandar.</li><li>Pulsa <b>Enviar</b>. Los correos salen y quedan en el <b>Historial de envíos</b>.</li></ol>' +
+    '<h4 class="sec">Tus primeros avisos, en cinco pasos</h4><ol style="margin:0;padding-left:20px;line-height:1.7"><li>Entra a <b>Calendario</b> y mira qué se descarga hoy y con qué fechas.</li><li>Baja el <b>Rep1</b> y el <b>Rep9</b> de tu sistema con esas fechas.</li><li>Ve a <b>Cargar reportes</b> y arrastra cada archivo a su tarjeta.</li><li>En el <b>Centro de avisos</b> revisa la lista y quita los que no quieras mandar.</li><li>Pulsa <b>Enviar</b>. Los correos salen y quedan en el <b>Historial de envíos</b> (en la misma sección Hoy).</li></ol>' +
     '<h4 class="sec">Qué significa cada palabra</h4><div class="glosario">' + claves.map(k => '<div><b>' + esc(gl[k][0]) + '</b><p>' + esc(gl[k][1]).replace(/\n/g, '<br>') + '</p></div>').join('') + '</div>' +
-    '<h4 class="sec">Para qué sirve cada sección</h4><div class="glosario">' + Object.keys(GUIA).map(k => '<div><b>' + GUIA[k].n + '</b><p>' + GUIA[k].p + '</p></div>').join('') + '</div>';
+    '<h4 class="sec">Para qué sirve cada sección</h4>' + ayudaSeccionesHTML();
   const velo = abrirModal({ titulo: 'Ayuda', ancho: true, sinFoco: true, cuerpo: cuerpo, pie: '<button class="btn" data-cerrar>Cerrar</button>' });
   $('[data-cerrar]', velo).addEventListener('click', cerrarModal);
   $('[data-tour]', velo).addEventListener('click', () => { cerrarModal(); abrirTour(0); });
@@ -800,21 +825,26 @@ function pintarCalendario() {
 }
 
 /* ═══════════════════════ TUTORIAL GUIADO ═══════════════════════════════════ */
-const TOUR_CLAVE = 'cobranza_tour_v1';
+const TOUR_CLAVE = 'cobranza_tour_v2';   // v2: el tutorial ahora recorre todas las secciones
 function tourVisto() { try { return localStorage.getItem(TOUR_CLAVE) === '1'; } catch (e) { return true; } }
 function tourMarcar() { try { localStorage.setItem(TOUR_CLAVE, '1'); } catch (e) { /* sin almacenamiento: no pasa nada */ } }
 function pasosTour() {
   const d = S.estado.tanda.dias, un = d.natural ? 'días antes del vencimiento' : 'días hábiles antes del pago';
-  return [
-    { vista: 'hoy', sel: null, t: 'Te damos la bienvenida', p: 'Esta plataforma manda por correo dos avisos de pago a cada cliente: el primero ' + d.a1 + ' ' + un + ' y el segundo ' + d.a2 + (d.a2 === 1 ? ' día' : ' días') + ' antes. Tu trabajo diario es cargar dos reportes y revisar. Te enseño dónde está cada cosa.' },
-    { vista: 'hoy', sel: '.pasos', t: 'Tu día en tres pasos', p: 'Cada día es igual: 1) cargas los reportes, 2) revisas lo que tenga observaciones y 3) envías. Inicio siempre te marca cuál paso sigue con la etiqueta "Ahora".' },
+  const todos = [
+    { vista: 'hoy', sel: null, t: 'Te damos la bienvenida', p: 'Esta plataforma manda por correo dos avisos de pago a cada cliente: el primero ' + d.a1 + ' ' + un + ' y el segundo ' + d.a2 + (d.a2 === 1 ? ' día' : ' días') + ' antes. Después te ayuda a dar seguimiento a quien no paga. Te enseño para qué sirve cada sección.' },
+    { vista: 'hoy', sel: '#nav', t: 'El menú tiene cuatro secciones', p: 'Hoy (lo del día), Cobranza (seguimiento de quien no pagó), Clientes y consulta (cartera y datos) y Administración (ajustes, accesos y reglas). Cada sección tiene pestañas en la parte de arriba.' },
+    { vista: 'hoy', sel: '.pasos', t: 'Hoy: tu día en tres pasos', p: 'Cada día es igual: 1) cargas los reportes, 2) revisas lo que tenga observaciones y 3) envías. Inicio siempre te marca cuál paso sigue con la etiqueta "Ahora".' },
     { vista: 'hoy', sel: '#cobertura-root', t: 'Hasta dónde llegan tus avisos', p: 'La barra amarilla muestra los días que ya están cubiertos por el Rep1 que cargaste. Cuando se acerca el final, toca descargar uno nuevo. Toca cualquier día para ver qué se descarga y qué avisos salen.' },
-    { vista: 'hoy', sel: '[data-nav="reportes"]', t: 'Cargar reportes', p: 'El Rep1 trae las cuotas que vencen en unas fechas (la plataforma te dice cuáles poner en el filtro). El Rep9 trae los saldos de hoy de toda la cartera. Los arrastras aquí y se revisan solos.' },
-    { vista: 'hoy', sel: '[data-nav="avisos"]', t: 'Centro de avisos', p: 'Aquí están todos los avisos en un solo lugar: los que salen hoy ("Salen hoy"), los que necesitan atención, los que vienen en los próximos días, los ya atendidos y los descartados. Desde aquí revisas, descartas y envías.' },
-    { vista: 'hoy', sel: '[data-mod="cobranza"]', t: 'Calendario (en Cobranza)', p: 'Te dice qué días bajar cada reporte y qué avisos salen cada día. En fin de semana no descargas nada: los avisos salen solos con los reportes del último día hábil.' },
+    { vista: 'hoy', sel: '#mod-tabs', t: 'Pestañas de Hoy', p: 'Inicio: qué sigue hoy. Cargar reportes: aquí subes el Rep 1 y el Rep 9. Centro de avisos: revisas y envías los avisos. Historial de envíos: todo lo que ya salió, con hora y quién lo mandó.' },
+    { vista: 'avisos', sel: '#v-avisos .av-tabs', t: 'Centro de avisos', p: 'Salen hoy: los que se envían ahora. Necesitan atención: les falta algo antes de enviarse. Más adelante: los que salen otro día. Ya atendidos: cuotas ya avisadas, que vencen hoy o ya vencieron; ahí el botón "Agregar acción" sirve para anotar qué pasó con el cliente (pagó, no pagó, prometió pagar).' },
+    { vista: 'seg', mod: 'cobranza', sel: '#mod-tabs', t: 'Cobranza', p: 'Seguimiento: qué pasó con los clientes avisados y quién sigue vencido. Próximos vencimientos: cuánto paga cada cliente en los próximos días. Calendario: qué días se descarga cada reporte y qué avisos salen.' },
+    { vista: 'seg', mod: 'cobranza', sel: '#v-seg .av-tabs', t: 'Seguimiento, por partes', p: 'Por confirmar: avisados cuyo pago ya pasó. Cobranza administrativa: todos los vencidos del Rep 11, por días. Qué cambió: lo que subió o bajó contra el corte anterior. Promesas de pago: quién prometió pagar y cuándo. Bitácora: todo lo que se ha anotado.' },
+    { vista: 'cartera', mod: 'clientes', sel: '#mod-tabs', t: 'Clientes y consulta', p: 'Cartera de clientes: saldo, vencido y próxima cuota de cada línea (y "Importar desde Excel" para actualizar tasas, cuentas STP y correos). Hoja de trabajo: cómo se calcula cada monto. Datos faltantes: clientes sin correo, STP o tasa.' },
+    { vista: 'ajustes', mod: 'admin', sel: '#mod-tabs', t: 'Administración', p: 'Pagos y ajustes: pagos que llegaron después de bajar el Rep 9. Accesos: quién entra y con qué rol. Configuración: cada cuántos días se descarga, a quién se copia, Chat y días inhábiles.' },
     { vista: 'hoy', sel: '#ctx-reportes', t: 'Estado de tus reportes', p: 'Estas dos etiquetas avisan si el Rep1 y el Rep9 están al día. Si una se pone amarilla, toca cargarla.' },
-    { vista: 'hoy', sel: '#btn-ayuda2', t: 'Siempre tienes ayuda', p: 'Toca los botones con "?" para ver qué significa cada cosa. Desde aquí puedes repetir este tutorial cuando quieras.' }
+    { vista: 'hoy', sel: '#btn-ayuda2', t: 'Siempre tienes ayuda', p: 'Toca el botón "?" para ver para qué sirve cada sección y qué significa cada palabra. Desde ahí puedes repetir este tutorial cuando quieras.' }
   ];
+  return todos.filter(p => vistaVisible(p.vista));
 }
 let _tour = { i: 0 };
 function cerrarTour() { $('#tour-root').innerHTML = ''; if (_tour.re) window.removeEventListener('resize', _tour.re); tourMarcar(); }
@@ -2991,7 +3021,7 @@ function palOpciones() {
     ops.push({ g: 'Ir a', ic: TAB_IC[v] || 'hoy', t: TAB_TXT[v], s: (m.vistas.length > 1 ? m.n + ' · ' : '') + (TAB_SUB[v] || ''), k: v + ' ' + m.n, f: () => irA(v) });
   }));
   ops.push({ g: 'Acciones', ic: 'ayuda', t: 'Ayuda y glosario', s: 'Qué significa cada palabra', k: 'ayuda glosario', f: () => abrirAyuda() });
-  ops.push({ g: 'Acciones', ic: 'hoy', t: 'Repetir el tutorial', s: 'Recorrido de 8 pasos', k: 'tutorial recorrido', f: () => abrirTour(0) });
+  ops.push({ g: 'Acciones', ic: 'hoy', t: 'Repetir el tutorial', s: 'Recorrido por todas las secciones', k: 'tutorial recorrido', f: () => abrirTour(0) });
   ops.push({ g: 'Acciones', ic: 'colapsa', t: $('.app').classList.contains('rail') ? 'Expandir el menú' : 'Contraer el menú', s: 'Más espacio para trabajar', k: 'menu lateral barra', f: () => ponerRail(!$('.app').classList.contains('rail'), true) });
   ops.push({ g: 'Acciones', ic: 'estilo', t: 'Guía de estilo', s: 'Colores, botones y campos de la plataforma', k: 'diseno estilo componentes', f: () => irA('estilo') });
   const c = S.cartera && S.cartera.ok ? S.cartera.lineas : [];
