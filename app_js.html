@@ -235,6 +235,47 @@ function cerrarLateral() { $('#lateral-root').innerHTML = ''; }
 document.addEventListener('keydown', e => { if (e.key === 'Escape') { if ($('#modal-root').firstChild) cerrarModal(); else cerrarLateral(); } });
 
 /* ─── Arranque y navegación ────────────────────────────────────────────── */
+/* ─── Módulos del menú: 4 secciones grandes; lo de cada una va en pestañas ─────────────── */
+const MODULOS = [
+  { id: 'hoy', n: 'Hoy', s: 'Cargar reportes y enviar avisos', ic: 'hoy', vistas: ['hoy', 'reportes', 'avisos'] },
+  { id: 'cobranza', n: 'Cobranza', s: 'Seguimiento y próximos pagos', ic: 'seg', vistas: ['seg', 'venc', 'calendario'] },
+  { id: 'clientes', n: 'Clientes y consulta', s: 'Cartera, cálculos e historial', ic: 'cartera', vistas: ['cartera', 'hoja', 'historial', 'datos'] },
+  { id: 'admin', n: 'Administración', s: 'Pagos, accesos y reglas', ic: 'config', vistas: ['ajustes', 'accesos', 'config'] }
+];
+const TAB_TXT = { hoy: 'Inicio', reportes: 'Cargar reportes', avisos: 'Centro de avisos', seg: 'Seguimiento', venc: 'Próximos vencimientos', calendario: 'Calendario', cartera: 'Cartera de clientes', hoja: 'Hoja de trabajo', historial: 'Historial de envíos', datos: 'Datos faltantes', ajustes: 'Pagos y ajustes', accesos: 'Accesos', config: 'Configuración' };
+const TAB_SUB = { hoy: 'Qué sigue hoy, paso a paso', reportes: 'Sube el Rep1 y el Rep9', avisos: 'Todos los avisos: hoy, pendientes y descartados', seg: 'Qué pasó con los avisados', venc: 'Cuánto paga cada cliente', calendario: 'Cuándo descargar y qué sale', cartera: 'Saldos y cuotas por cliente', hoja: 'Cómo se calcula cada monto', historial: 'Lo que ya salió, con hora', datos: 'Correos, cuentas y tasas', ajustes: 'Pagos que llegaron después', accesos: 'Quién entra y con qué rol', config: 'Reglas, correo y Chat' };
+const TAB_IC = { hoy: 'hoy', reportes: 'reportes', avisos: 'avisos', seg: 'seg', venc: 'venc', calendario: 'calendario', cartera: 'cartera', hoja: 'hoja', historial: 'historial', datos: 'datos', ajustes: 'ajustes', accesos: 'persona', config: 'config' };
+const SOLO_COBRANZA = ['seg', 'venc', 'cartera'];   // el rol Cobranza ve únicamente su trabajo
+const rolActual = () => (S.estado && S.estado.usuario ? S.estado.usuario.rol : '');
+function vistaVisible(v) {
+  if (v === 'estilo') return true;
+  if (rolActual() === 'COBRANZA') return SOLO_COBRANZA.indexOf(v) >= 0;
+  if (v === 'accesos') return can('accesos');
+  if (v === 'config') return can('config');
+  return true;
+}
+const moduloDe = v => MODULOS.find(m => m.vistas.indexOf(v) >= 0) || null;
+const vistasDe = m => m.vistas.filter(vistaVisible);
+const inicioRol = () => (rolActual() === 'COBRANZA' ? 'seg' : 'hoy');
+function pintarNav() {
+  const nav = $('#nav'); if (!nav) return;
+  nav.innerHTML = '<div class="nav-grupo">' + MODULOS.filter(m => vistasDe(m).length).map(m => '<button class="nav-item" data-mod="' + m.id + '" title="' + esc(m.s) + '"><span class="nav-ic"><svg><use href="#i-' + m.ic + '"/></svg></span><span class="nav-txt"><b>' + m.n + '</b><small>' + m.s + '</small></span><span class="cuenta oculto" id="cm-' + m.id + '"></span></button>').join('') + '</div>';
+  marcarNav(); contadores();
+}
+function marcarNav() { const a = moduloDe(S.vista); $$('#nav button').forEach(b => b.setAttribute('aria-current', a && b.dataset.mod === a.id ? 'page' : 'false')); }
+function cuentaTab(v) {
+  return v === 'avisos' ? '<span class="cuenta oculto" id="cuenta-avisos"></span><span class="cuenta rojo oculto" id="cuenta-aten"></span>'
+    : v === 'seg' ? '<span class="cuenta oculto" id="cuenta-seg"></span>'
+    : v === 'ajustes' ? '<span class="cuenta oculto" id="cuenta-ajustes"></span>'
+    : v === 'datos' ? '<span class="cuenta rojo oculto" id="cuenta-datos"></span>' : '';
+}
+function pintarTabsMod() {
+  const raiz = $('#mod-tabs'); if (!raiz) return;
+  const m = moduloDe(S.vista), vs = m ? vistasDe(m) : [];
+  if (!m || vs.length < 2) { raiz.innerHTML = ''; raiz.hidden = true; return; }
+  raiz.hidden = false;
+  raiz.innerHTML = '<div class="pestanas mod-pest" role="tablist" aria-label="' + esc(m.n) + '">' + vs.map(v => '<button role="tab" data-nav="' + v + '" aria-selected="' + (v === S.vista) + '" title="' + esc(TAB_SUB[v] || '') + '">' + TAB_TXT[v] + cuentaTab(v) + '</button>').join('') + '</div>';
+}
 const VISTAS = ['hoy', 'reportes', 'avisos', 'calendario', 'venc', 'seg', 'hoja', 'cartera', 'historial', 'ajustes', 'datos', 'accesos', 'config', 'estilo'];
 const NOMBRE_VISTA = { hoy: 'Inicio', estilo: 'Guía de estilo' };
 const RENDER = {
@@ -259,16 +300,15 @@ async function arrancar_() {
   $('#yo-rol').textContent = ({ ADMIN: 'Administración', COORDINADORA: 'Coordinación', GERENTE: 'Gerencia', AUDITORIA: 'Consulta', COBRANZA: 'Cobranza', SIN_ACCESO: 'Sin acceso' })[e.usuario.rol] || e.usuario.rol;
   $$('.nav-item').forEach(n => { const sm = $('small', n); if (sm) n.title = sm.textContent; });
   pintarBanners(); pintarCtx();
-  { const na = $('#nav-accesos'); if (na) na.classList.toggle('oculto', !can('accesos')); }
-  { const nc = $('#nav-config'); if (nc) nc.classList.toggle('oculto', !can('config')); }
+  pintarNav();
   if (sinAcceso()) { irA('hoy'); return; }
-  if (e.inicializado && e.cortes.rep1.cargado && e.cortes.rep9.cargado) await cargarCola(true);
+  const soloCobranza = rolActual() === 'COBRANZA';   // Cobranza no usa el motor de avisos: abre directo en su trabajo y más rápido
+  if (!soloCobranza && e.inicializado && e.cortes.rep1.cargado && e.cortes.rep9.cargado) await cargarCola(true);
   segFondo();
-  api('getResumenInicio').then(r => { S.resumen = r; if (S.vista === 'hoy') pintarHoy(); });
-  cargarCobertura();
-  irA('hoy');
+  if (!soloCobranza) { api('getResumenInicio').then(r => { S.resumen = r; if (S.vista === 'hoy') pintarHoy(); }); cargarCobertura(); }
+  irA(inicioRol());
   entrada($('.seccion:not(.oculto)'));
-  if (!tourVisto()) setTimeout(() => { if (!$('#modal-root').firstChild) abrirTour(0); }, 1300);
+  if (!soloCobranza && !tourVisto()) setTimeout(() => { if (!$('#modal-root').firstChild) abrirTour(0); }, 1300);
 }
 
 function pintarCtx() {
@@ -306,9 +346,11 @@ function pintarSinAcceso() {
 }
 function irA(v) {
   if (sinAcceso()) v = 'hoy';
+  if (!vistaVisible(v)) v = inicioRol();
   S.vista = v; S.busqueda = ''; if (v !== 'ajustes') S.ajusteOk = null;
+  { const mo = moduloDe(v); if (mo) { S.ultima = S.ultima || {}; S.ultima[mo.id] = v; } }
   cerrarLateral(); cerrarPop();
-  $$('#nav button').forEach(b => b.setAttribute('aria-current', b.dataset.nav === v ? 'page' : 'false'));
+  marcarNav(); pintarTabsMod(); contadores();
   VISTAS.forEach(id => $('#v-' + id).classList.toggle('oculto', id !== v));
   const ct = $('#ctx-tanda'); if (ct) ct.hidden = (v === 'hoy');
   const cs = $('#ctx-sec'); if (cs) cs.textContent = NOMBRE_VISTA[v] || (GUIA[v] && GUIA[v].n) || v;
@@ -317,7 +359,13 @@ function irA(v) {
   entrada($('#v-' + v));
 }
 ['#btn-ayuda2'].forEach(id => { const b = $(id); if (b) b.addEventListener('click', abrirAyuda); });
-$('#nav').addEventListener('click', e => { const b = e.target.closest('button[data-nav]'); if (b) irA(b.dataset.nav); });
+$('#nav').addEventListener('click', e => {
+  const b = e.target.closest('button[data-mod]'); if (!b) return;
+  const m = MODULOS.find(x => x.id === b.dataset.mod), vs = vistasDe(m), u = (S.ultima || {})[m.id];
+  irA(vs.indexOf(u) >= 0 ? u : vs[0]);
+});
+$('#mod-tabs').addEventListener('click', e => { const b = e.target.closest('button[data-nav]'); if (b) irA(b.dataset.nav); });
+pintarNav();
 
 async function refrescarEstado() {
   const e = await api('getEstadoInicial');
@@ -341,6 +389,14 @@ function contadores() {
   set('cuenta-ajustes', S.ajustes && S.ajustes.ok ? S.ajustes.ajustes.filter(a => a.estado === 'PENDIENTE').length : 0);
   const a = S.datos && S.datos.ok ? S.datos.auditoria : null;
   set('cuenta-datos', a && a.cartera ? a.sinCorreo.length + a.sinStp.length + a.correoInvalido.length : 0);
+  { // el número de cada módulo resume lo que hay que atender dentro de él
+    const ep = S.cola && S.cola.ok ? S.cola.stats.porEstado || {} : {};
+    const at = (ep.REVISAR || 0) + (ep.BLOQUEADA || 0), pe = ep.LISTA || 0;
+    set('cm-hoy', at || pe); { const el = $('#cm-hoy'); if (el) el.classList.toggle('rojo', at > 0); }
+    set('cm-cobranza', sgNum(S.seg));
+    set('cm-clientes', a && a.cartera ? a.sinCorreo.length + a.sinStp.length + a.correoInvalido.length : 0); { const el = $('#cm-clientes'); if (el) el.classList.add('rojo'); }
+    set('cm-admin', S.ajustes && S.ajustes.ok ? S.ajustes.ajustes.filter(x => x.estado === 'PENDIENTE').length : 0);
+  }
   pintarLadoDia();
 }
 
@@ -755,7 +811,7 @@ function pasosTour() {
     { vista: 'hoy', sel: '#cobertura-root', t: 'Hasta dónde llegan tus avisos', p: 'La barra amarilla muestra los días que ya están cubiertos por el Rep1 que cargaste. Cuando se acerca el final, toca descargar uno nuevo. Toca cualquier día para ver qué se descarga y qué avisos salen.' },
     { vista: 'hoy', sel: '[data-nav="reportes"]', t: 'Cargar reportes', p: 'El Rep1 trae las cuotas que vencen en unas fechas (la plataforma te dice cuáles poner en el filtro). El Rep9 trae los saldos de hoy de toda la cartera. Los arrastras aquí y se revisan solos.' },
     { vista: 'hoy', sel: '[data-nav="avisos"]', t: 'Centro de avisos', p: 'Aquí están todos los avisos en un solo lugar: los que salen hoy ("Salen hoy"), los que necesitan atención, los que vienen en los próximos días, los ya atendidos y los descartados. Desde aquí revisas, descartas y envías.' },
-    { vista: 'hoy', sel: '[data-nav="calendario"]', t: 'Calendario', p: 'Te dice qué días bajar cada reporte y qué avisos salen cada día. En fin de semana no descargas nada: los avisos salen solos con los reportes del último día hábil.' },
+    { vista: 'hoy', sel: '[data-mod="cobranza"]', t: 'Calendario (en Cobranza)', p: 'Te dice qué días bajar cada reporte y qué avisos salen cada día. En fin de semana no descargas nada: los avisos salen solos con los reportes del último día hábil.' },
     { vista: 'hoy', sel: '#ctx-reportes', t: 'Estado de tus reportes', p: 'Estas dos etiquetas avisan si el Rep1 y el Rep9 están al día. Si una se pone amarilla, toca cargarla.' },
     { vista: 'hoy', sel: '#btn-ayuda2', t: 'Siempre tienes ayuda', p: 'Toca los botones con "?" para ver qué significa cada cosa. Desde aquí puedes repetir este tutorial cuando quieras.' }
   ];
@@ -2730,10 +2786,9 @@ function pintarLadoDia() {
 const PAL = { abierta: false, ops: [], sel: 0, q: '' };
 function palOpciones() {
   const ops = [];
-  $$('#nav .nav-item').forEach(b => {
-    const n = $('.nav-txt b', b), sm = $('.nav-txt small', b), ic = $('use', b);
-    ops.push({ g: 'Ir a', ic: ic ? ic.getAttribute('href').slice(3) : 'hoy', t: n ? n.textContent : b.dataset.nav, s: sm ? sm.textContent : '', k: b.dataset.nav, f: () => irA(b.dataset.nav) });
-  });
+  MODULOS.forEach(m => vistasDe(m).forEach(v => {
+    ops.push({ g: 'Ir a', ic: TAB_IC[v] || 'hoy', t: TAB_TXT[v], s: (m.vistas.length > 1 ? m.n + ' · ' : '') + (TAB_SUB[v] || ''), k: v + ' ' + m.n, f: () => irA(v) });
+  }));
   ops.push({ g: 'Acciones', ic: 'ayuda', t: 'Ayuda y glosario', s: 'Qué significa cada palabra', k: 'ayuda glosario', f: () => abrirAyuda() });
   ops.push({ g: 'Acciones', ic: 'hoy', t: 'Repetir el tutorial', s: 'Recorrido de 8 pasos', k: 'tutorial recorrido', f: () => abrirTour(0) });
   ops.push({ g: 'Acciones', ic: 'colapsa', t: $('.app').classList.contains('rail') ? 'Expandir el menú' : 'Contraer el menú', s: 'Más espacio para trabajar', k: 'menu lateral barra', f: () => ponerRail(!$('.app').classList.contains('rail'), true) });

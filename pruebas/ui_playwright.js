@@ -62,12 +62,12 @@ const shot = async (page, n, full) => {
   check('Hoy: tres pasos con el primero activo', (await page.$$('#v-hoy .pasos .paso')).length === 3 && (await page.$$('#v-hoy .pasos .paso.activo')).length === 1);
   check('Hoy: hay dos tarjetas de carga, una por reporte', (await page.$$('#v-hoy .carga-card')).length === 2 && !!(await page.$('[data-archivo="rep1"]')) && !!(await page.$('[data-archivo="rep9"]')));
   check('Hoy: no hay casillas para palomear en la carga', (await page.$$('#v-hoy input[type=checkbox]')).length === 0);
-  check('Menú: cada sección trae su descripción corta', (await page.$$('.nav-item .nav-txt small')).length === 13);
+  check('Menú: cada módulo del menú trae su descripción corta', (await page.$$('.nav-item .nav-txt small')).length === 4);
   check('Inicio: la barra de cobertura marca días cubiertos y al tocar un día da el detalle', await (async () => { await page.waitForSelector('#cobertura-root .cb-dia'); const n = (await page.$$('#cobertura-root .cb-dia')).length; const cub = (await page.$$('#cobertura-root .cb-dia.cub')).length; await page.click('#cobertura-root .cb-dia >> nth=3'); await page.waitForSelector('#cobertura-root .cal-det', { timeout: 4000 }); const ok = (await page.textContent('#cobertura-root .cal-det')).includes('Qué se descarga'); await page.click('#cobertura-root .cb-dia >> nth=3'); const cerr = !(await page.$('#cobertura-root .cal-det')); const tit = await page.textContent('#cobertura-root .cobertura h3'); return n === 14 && (cub > 0 ? /cubiertos hasta/.test(tit) : /Próximos 14 días/.test(tit)) && ok && cerr; })());
-  check('Menú: tres grupos (Cada día, Consultar, Ajustes)', (await page.$$('.nav-grupo')).length === 3);
+  check('Menú: cuatro módulos (Hoy, Cobranza, Clientes y consulta, Administración)', (await page.$$('#nav [data-mod]')).length === 4);
   check('Ayuda: botón "?" abre una explicación y se cierra con Esc', await (async () => { await page.evaluate(() => window.scrollTo(0, 0)); await page.waitForTimeout(350); await page.click('#v-hoy button.ayuda >> nth=0'); const a = !!(await page.waitForSelector('.pop', { timeout: 1500 }).catch(() => null)); await page.keyboard.press('Escape'); return a && !(await page.$('.pop')); })());
   check('Ayuda: el modal de ayuda trae glosario', await (async () => { await page.click('#btn-ayuda2'); await page.waitForSelector('.modal .glosario'); const n = (await page.$$('.modal .glosario > *')).length; await page.keyboard.press('Escape'); return n >= 8; })());
-  check('Calendario: muestra el mes con sus días y al tocar uno da el detalle', await (async () => { await page.click('[data-nav="calendario"]'); await page.waitForSelector('#v-calendario .cal-dia'); const n = (await page.$$('#v-calendario .cal-dia')).length; await page.click('#v-calendario .cal-dia:not(.fuera) >> nth=3'); await page.waitForTimeout(200); const det = await page.textContent('#v-calendario .cal-det').catch(() => ''); await page.click('[data-nav="hoy"]'); return n >= 28 && det.length > 20; })());
+  check('Calendario: muestra el mes con sus días y al tocar uno da el detalle', await (async () => { await page.evaluate(() => irA('calendario')); await page.waitForSelector('#v-calendario .cal-dia'); const n = (await page.$$('#v-calendario .cal-dia')).length; await page.click('#v-calendario .cal-dia:not(.fuera) >> nth=3'); await page.waitForTimeout(200); const det = await page.textContent('#v-calendario .cal-det').catch(() => ''); await page.evaluate(() => irA('hoy')); return n >= 28 && det.length > 20; })());
   check('Instalación: sin avisos de archivos desactualizados en el entorno de prueba', (await page.$$('#banners .banner.error')).length === 0);
   check('Logo de Cualli presente (imagen o letra de respaldo)', !!(await page.$('.lado-marca .logo-tile img, .lado-marca .logo-tile .logo-c')));
 
@@ -100,7 +100,7 @@ const shot = async (page, n, full) => {
   check('Hoy: resumen de cartera visible', !!(await page.$('#v-hoy .cc-datos')));
 
   // ── Reportes: dos tarjetas, ver contenido, historial de cargas
-  await page.click('[data-nav="reportes"]');
+  await page.evaluate(() => irA('reportes'));
   await page.waitForSelector('#v-reportes .carga-card');
   await shot(page, '05_reportes', true);
   check('Reportes: dos secciones de carga separadas', (await page.$$('#v-reportes .carga-card')).length === 2);
@@ -112,7 +112,7 @@ const shot = async (page, n, full) => {
   await page.keyboard.press('Escape');
 
   // ── Avisos
-  await page.click('[data-nav="avisos"]');
+  await page.evaluate(() => irA('avisos'));
   await page.waitForSelector('#v-avisos tr.clic');
   await shot(page, '07_avisos', true);
   const nSel = (await page.$$('[data-sel]:checked')).length;
@@ -151,7 +151,7 @@ const shot = async (page, n, full) => {
   await shot(page, '13_avisos_despues', true);
 
   // ── Próximos vencimientos
-  await page.click('[data-nav="venc"]');
+  await page.evaluate(() => irA('venc'));
   await page.waitForSelector('#v-venc details.vc-dia');
   const vc = await page.evaluate(() => { const its = vcItems(); return { n: its.length, dias: new Set(its.map(i => i.fechaPago)).size, grupos: document.querySelectorAll('#v-venc details.vc-dia').length, abiertos: document.querySelectorAll('#v-venc details.vc-dia[open]').length, filas: document.querySelectorAll('#v-venc .vc-fila').length }; });
   check('Vencimientos: un bloque por día de pago y solo el primero abierto', vc.n > 0 && vc.grupos === vc.dias && vc.abiertos === 1 && vc.filas === vc.n, JSON.stringify(vc));
@@ -176,7 +176,7 @@ const shot = async (page, n, full) => {
   await page.click('#v-venc [data-vcf="todos"]');
 
   // ── Hoja de trabajo
-  await page.click('[data-nav="hoja"]');
+  await page.evaluate(() => irA('hoja'));
   await page.waitForSelector('.tabla.hoja tbody tr.clic');
   await shot(page, '14_hoja', true);
   const nFilas = (await page.$$('.tabla.hoja tbody tr.clic')).length;
@@ -213,7 +213,7 @@ const shot = async (page, n, full) => {
   check('Hoja: explica de dónde sale cada columna', (await page.$$('.formulas .letra')).length >= 10);
 
   // ── Cartera y ficha
-  await page.click('[data-nav="cartera"]');
+  await page.evaluate(() => irA('cartera'));
   await page.waitForSelector('#v-cartera tr.clic');
   await shot(page, '18_cartera', true);
   check('Cartera: lista con muchas líneas', (await page.$$('#v-cartera tr.clic')).length >= 20);
@@ -230,7 +230,7 @@ const shot = async (page, n, full) => {
   await page.keyboard.press('Escape');
 
   // ── Historial
-  await page.click('[data-nav="historial"]');
+  await page.evaluate(() => irA('historial'));
   await page.waitForSelector('#v-historial tbody tr');
   await shot(page, '21_historial', true);
   check('Historial: movimientos agrupados por día', (await page.$$('.dia-cab')).length >= 1);
@@ -245,7 +245,7 @@ const shot = async (page, n, full) => {
   check('Reenvío: sale un correo más', m.mails.length === mAntes + 1, String(m.mails.length - mAntes));
 
   // ── Ajustes
-  await page.click('[data-nav="ajustes"]');
+  await page.evaluate(() => irA('ajustes'));
   await page.waitForSelector('#aj-linea');
   await page.fill('#aj-linea', '101306'); await page.selectOption('#aj-tipo', 'PAGO_APLICADO'); await page.fill('#aj-monto', '2500'); await page.fill('#aj-motivo', 'Pago SPEI recibido a las 16:50, aún sin aplicar');
   await page.click('#aj-guardar');
@@ -255,7 +255,7 @@ const shot = async (page, n, full) => {
   check('Ajustes: queda aplicando', tAj.includes('Aplicando') || tAj.includes('aprobación'));
 
   // ── Datos de clientes: edición en la misma fila
-  await page.click('[data-nav="datos"]');
+  await page.evaluate(() => irA('datos'));
   await page.waitForSelector('#v-datos .pildoras');
   await shot(page, '24_datos', true);
   const filas0 = (await page.$$('#v-datos .fila-datos')).length;
@@ -344,7 +344,7 @@ const shot = async (page, n, full) => {
   check('Páginas: cada título lleva el icono de su sección', await page.evaluate(() => { irA('cartera'); const h = document.querySelector('#v-cartera .titulo-pag h2'); return !h || getComputedStyle(h, '::before').width === '48px'; }));
 
   // ── Configuración
-  await page.click('[data-nav="config"]');
+  await page.evaluate(() => irA('config'));
   await page.waitForSelector('.ajuste-param');
   await shot(page, '26_config', true);
   await page.click('[data-cfgtab="envio"]'); await page.waitForSelector('#cfg-hook');

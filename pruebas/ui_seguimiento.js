@@ -37,12 +37,12 @@ const log = []; const check = (n, ok, x) => { log.push((ok ? 'ok   - ' : 'FALLA 
   const seg = () => m.plain(m.run('armarSeguimiento_()'));
 
   // ── Menú
-  check('el menú tiene "Seguimiento"', (await page.$$('#nav [data-nav="seg"]')).length === 1);
+  check('el menú tiene 4 módulos y Seguimiento va dentro de Cobranza', (await page.$$('#nav [data-mod]')).length === 4 && (await page.$$('#nav [data-nav]')).length === 0);
   const cuentaAv = await page.evaluate(() => { const e = document.querySelector('#cuenta-avisos'); return e ? getComputedStyle(e).backgroundColor : ''; });
   check('el contador de Centro de avisos ya no es rojo', !/rgb\(1[6-9]\d, 3\d, 3\d\)|rgb\(179, 38, 30\)/.test(cuentaAv), cuentaAv);
 
   // ── Sin Rep 11
-  await page.click('[data-nav="seg"]'); await page.waitForSelector('#v-seg .sg-rep'); await page.waitForTimeout(500);
+  await page.evaluate(() => irA('seg')); await page.waitForSelector('#v-seg .sg-rep'); await page.waitForTimeout(500);
   check('sin Rep 11 pide cargarlo con la fecha de mañana', /Rep 11/.test(await page.textContent('#v-seg .sg-rep')) && /jueves 27 de agosto/.test(await page.textContent('#v-seg .sg-rep')));
   check('hay cuatro pestañas', (await page.$$('#v-seg .av-tab')).length === 4);
   check('la pestaña por omisión es "Por confirmar" y muestra a los avisados', /Por confirmar/.test(await page.textContent('#v-seg .av-tab[aria-selected="true"]')) && (await page.$$('#v-seg .sg-item')).length === 4);
@@ -117,7 +117,7 @@ const log = []; const check = (n, ok, x) => { log.push((ok ? 'ok   - ' : 'FALLA 
 
   // ── Descartar con fecha (Centro de avisos)
   await page.evaluate(() => cargarCola(true)); await page.waitForTimeout(500);
-  await page.click('[data-nav="avisos"]'); await page.waitForSelector('#v-avisos .av-tabs'); await page.waitForTimeout(500);
+  await page.evaluate(() => irA('avisos')); await page.waitForSelector('#v-avisos .av-tabs'); await page.waitForTimeout(500);
   check('cada aviso de "Salen hoy" trae su botón "No enviar"', (await page.$$('#v-avisos tr[data-key] [data-descartar]')).length >= 3);
   const key = await page.getAttribute('#v-avisos tr[data-key] [data-descartar]', 'data-descartar');
   await page.click('#v-avisos tr[data-key] [data-descartar]'); await page.waitForSelector('.motivos-desc');
@@ -140,7 +140,7 @@ const log = []; const check = (n, ok, x) => { log.push((ok ? 'ok   - ' : 'FALLA 
   check('en Descartados se ve "Prometió pagar el 28/08/2026"', /Prometió pagar el 28\/08\/2026/.test(await page.textContent('#sec-descartados')));
 
   // ── Celular
-  await page.setViewportSize({ width: 390, height: 800 }); await page.click('#btn-menu, [data-nav="seg"]').catch(() => {}); await page.evaluate(() => irA('seg')); await page.waitForTimeout(500);
+  await page.setViewportSize({ width: 390, height: 800 }); await page.evaluate(() => irA('seg')); await page.waitForTimeout(500);
   await page.click('[data-sgtab="cobranza"]'); await page.waitForTimeout(300);
   check('en celular no hay desplazamiento horizontal', await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), await page.evaluate(() => document.documentElement.scrollWidth + ' / ' + window.innerWidth + ' ' + [...document.querySelectorAll('#v-seg *')].filter(e => e.getBoundingClientRect().right > window.innerWidth + 1 && e.offsetParent).slice(0, 6).map(e => e.tagName + '.' + e.className.toString().slice(0, 30) + ':' + Math.round(e.getBoundingClientRect().right)).join(' ')));
   await shot('sg11_celular', true);

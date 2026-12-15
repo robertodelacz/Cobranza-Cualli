@@ -1469,4 +1469,22 @@ body {
   .sg-dos { grid-template-columns: minmax(0, 1fr); }
   .sg-tr { font-size: 12px; padding: 6px 8px; gap: 4px; }
 }
+
+/* ── Pestañas del módulo (el menú lateral tiene solo 4 módulos) ── */
+.mod-tabs { margin: -6px 0 18px; }
+.mod-tabs[hidden] { display: none; }
+.mod-pest { margin-bottom: 0; overflow-x: auto; scrollbar-width: none; }
+.mod-pest::-webkit-scrollbar { display: none; }
+.mod-pest button { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; font-size: 15px; }
+.mod-pest .cuenta { margin: 0; line-height: 19px; }
+.mod-pest #cuenta-avisos + #cuenta-aten, .mod-pest #cuenta-avisos:not(.oculto) + #cuenta-aten { margin: 0; }
+@media (max-width: 640px) { .mod-pest button { padding-left: 12px; padding-right: 12px; } }
+@media (max-width: 640px) {   /* celular: los 4 módulos caben; solo el activo muestra su nombre */
+  .lado .lado-nombre small { display: none; }
+  .nav { gap: 4px; padding: 6px 6px; }
+  .nav-item, .rail .nav-item { padding: 4px 6px 4px 4px; }
+  .nav-item:not([aria-current="page"]) .nav-txt { display: none; }
+  .rail .nav-item:not([aria-current="page"]) .nav-txt b { display: none; }
+  .nav-item:not([aria-current="page"]) .cuenta { position: absolute; top: -2px; right: -2px; margin: 0; min-width: 17px; padding: 0 4px; font-size: 10.5px; line-height: 17px; }
+}
 </style>

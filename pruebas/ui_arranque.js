@@ -44,12 +44,22 @@ const log = []; const check = (n, ok, x) => { log.push((ok ? 'ok   - ' : 'FALLA 
   if (VAR === 'pausa') {
     const banner = await page.evaluate(() => /en pausa/.test((document.querySelector('#banners') || {}).textContent || ''));
     console.log((banner ? 'ok   - ' : 'FALLA - ') + 'con los correos en pausa, Inicio muestra el aviso'); if (!banner) process.exitCode = 1;
-    await page.click('[data-nav="avisos"]'); await page.waitForTimeout(800);
+    await page.evaluate(() => irA('avisos')); await page.waitForTimeout(800);
     const btn = await page.$('#v-avisos [data-enviar-sel], #v-avisos [data-enviar-listos]');
     if (btn) { await btn.click(); await page.waitForTimeout(400); const t = await page.textContent('#modal-root'); const m2 = /Los correos están en pausa/.test(t);
       console.log((m2 ? 'ok   - ' : 'FALLA - ') + 'al intentar enviar, explica que están en pausa y no abre el envío'); if (!m2) process.exitCode = 1; }
     else { console.log('FALLA - no se encontró el botón Enviar'); process.exitCode = 1; }
     console.log('ok   - (la pausa no depende de modo prueba)'); await browser.close(); return;
+  }
+  if (VAR === 'capturas') {
+    const sh = async n => { await page.waitForTimeout(500); await page.screenshot({ path: OUT + '/' + n + '.png' }); };
+    await sh('mn1_hoy');
+    await page.evaluate(() => irA('avisos')); await sh('mn2_avisos');
+    await page.evaluate(() => irA('seg')); await sh('mn3_cobranza');
+    await page.evaluate(() => irA('hoja')); await sh('mn4_clientes');
+    await page.evaluate(() => irA('config')); await sh('mn5_admin');
+    await page.setViewportSize({ width: 390, height: 800 }); await page.evaluate(() => irA('avisos')); await sh('mn6_movil');
+    await browser.close(); return;
   }
   const ok = await page.evaluate(() => !!document.querySelector('#v-hoy h1, #v-hoy .hero2') && !document.querySelector('#v-hoy .cargando'));
   console.log((ok ? 'ok   - ' : 'FALLA - ') + 'Inicio abre con index.html ' + (VAR === 'sinCuenta' ? 'sin el contador de Seguimiento' : VAR === 'sinAten' ? 'sin el contador rojo de atención' : 'completo'));

@@ -31,13 +31,13 @@ const log = []; const check = (n, ok, x) => { log.push((ok ? 'ok   - ' : 'FALLA 
   check('Hoy: sin la palabra "tanda"', !/tanda/i.test(await page.textContent('#v-hoy')));
   check('Hoy: con Rep1 vigente y Rep9 de ayer pide solo el Rep9', /Falta el Rep9 de hoy/.test(await page.textContent('#v-hoy h1')), await page.textContent('#v-hoy h1'));
   check('Tarjeta Rep1: dice hasta cuándo cubre', /Cubre los avisos hasta el miércoles 9 de diciembre/.test(await page.textContent('#v-hoy .carga-card')));
-  await page.click('[data-nav="config"]'); await page.waitForSelector('.dias-chips');
+  await page.evaluate(() => irA('config')); await page.waitForSelector('.dias-chips');
   await shot('d2_config');
   const act = await page.$$eval('.dia-chip[aria-pressed="true"]', e => e.map(x => x.textContent));
   check('Config: chip Lun activo (un solo día por omisión)', act.join() === 'Lun', act.join());
   await page.click('.dia-chip[data-d="3"]'); await page.waitForTimeout(700);
   check('Config: al tocar Mié se guarda', m.plain(m.run("cfg_().DIAS_DESCARGA")) === '1,3' || m.plain(m.run("cfgStr_('DIAS_DESCARGA','')")) === '1,3', m.plain(m.run("cfgStr_('DIAS_DESCARGA','')")));
-  await page.click('[data-nav="hoy"]'); await page.waitForTimeout(600);
+  await page.evaluate(() => irA('hoy')); await page.waitForTimeout(600);
   check('Hoy: tras cambiar los días, la siguiente descarga es el miércoles 9', /miércoles 9 de dic/.test(await page.textContent('#cobertura-root').catch(() => '')));
   await page.setViewportSize({ width: 390, height: 844 }); await page.waitForTimeout(300); await shot('d3_movil');
   const ov = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 2);

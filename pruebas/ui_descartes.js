@@ -28,7 +28,7 @@ const log = []; const check = (n, ok, x) => { log.push((ok ? 'ok   - ' : 'FALLA 
   m.run("var __lc = leerContactos_; leerContactos_ = function () { const mp = __lc(); mp.set('" + lis.linea + "', { correo: '', stp: '646180153110001997', duplicado: false }); return mp; }");
 
   await page.evaluate(() => cargarCola(true)); await page.waitForTimeout(500);
-  await page.click('[data-nav="avisos"]'); await page.waitForSelector('#v-avisos .av-tabs'); await page.waitForTimeout(500);
+  await page.evaluate(() => irA('avisos')); await page.waitForSelector('#v-avisos .av-tabs'); await page.waitForTimeout(500);
   check('hay pestañas de clasificación', (await page.$$('#v-avisos .av-tab')).length >= 4);
   check('Listos para enviar viene agrupado por día de pago', (await page.$$('#v-avisos details.av-grupo')).length >= 1 && /Paga el/.test(await page.textContent('#v-avisos details.av-grupo h3')));
   await shot('ds0_salen_hoy', true);
@@ -76,13 +76,13 @@ const log = []; const check = (n, ok, x) => { log.push((ok ? 'ok   - ' : 'FALLA 
   check('Salen hoy tiene "No enviar" en cada fila', await page.evaluate(() => { const f = [...document.querySelectorAll('#v-avisos tr[data-key]')]; return f.length === 0 || f.every(r => r.querySelector('[data-descartar]')); }));
 
   // Inicio: sin pendientes de atención
-  await page.click('[data-nav="hoy"]'); await page.waitForTimeout(700);
+  await page.evaluate(() => irA('hoy')); await page.waitForTimeout(700);
   const g = cola().items.filter(i => i.estado === 'REVISAR' || i.estado === 'BLOQUEADA').length;
   check('Inicio: ya no cuenta los descartados como atención', g === 0);
   await shot('ds5_inicio');
 
   // restaurar
-  await page.click('[data-nav="avisos"]'); await page.waitForSelector('.av-tabs'); await page.click('[data-avtab="descartados"]'); await page.waitForSelector('#sec-descartados'); await page.waitForTimeout(300);
+  await page.evaluate(() => irA('avisos')); await page.waitForSelector('.av-tabs'); await page.click('[data-avtab="descartados"]'); await page.waitForSelector('#sec-descartados'); await page.waitForTimeout(300);
   const nRes = (await page.$$('#sec-descartados [data-restaurar]')).length;
   check('cada descartado tiene Restaurar', nRes === cola().stats.descartadas && nRes >= 3, String(nRes));
   await page.click('#sec-descartados [data-restaurar]'); await page.waitForTimeout(1200);
@@ -113,7 +113,7 @@ const log = []; const check = (n, ok, x) => { log.push((ok ? 'ok   - ' : 'FALLA 
   const esp = cola().items.find(i => i.estado === 'LISTA' && i.accion === 'PREVENTIVO' && i.fechaPago >= '2026-08-31');
   m.run("var __lb = leerBitacoraMapa_; leerBitacoraMapa_ = function () { const mp = __lb(); mp.set('" + esp.key + "', { previo: { fechaKey: '2026-08-19', total: " + esp.total + " }, vispera: null, ultimo: null, reenvios: 0 }); return mp; }");
   await page.evaluate(() => cargarCola(true)); await page.waitForTimeout(500);
-  await page.click('[data-nav="hoy"]'); await page.click('[data-nav="avisos"]'); await page.waitForSelector('#v-avisos .av-tabs'); await page.click('[data-avtab="luego"]'); await page.waitForTimeout(400);
+  await page.evaluate(() => irA('hoy')); await page.evaluate(() => irA('avisos')); await page.waitForSelector('#v-avisos .av-tabs'); await page.click('[data-avtab="luego"]'); await page.waitForTimeout(400);
   const det = await page.$('#v-avisos details.av-grupo');
   check('"Más adelante" lista los que esperan su segundo aviso, por día de salida', !!det && /Sale el/.test(await det.textContent()) && cola().items.some(i => i.estado === 'ESPERA_VISPERA'));
   await det.evaluate(e => e.open = true); await page.waitForTimeout(200);

@@ -40,7 +40,7 @@ async function abrir(browser, m, ancho) {
   const m2 = build({ hoy: '2026-08-26', hora: 23 }); m2.sheets.Config.grid.push(['MODO_PRUEBA', false, '']); m2.run('invalidarConfig_()');
   const b = await abrir(browser, m2);
   await b.page.waitForSelector('#v-hoy h1, #v-hoy .hero2', { timeout: 8000 }); await b.page.waitForTimeout(700);
-  await b.page.evaluate(() => cargarCola(true)); await b.page.waitForTimeout(500); await b.page.click('[data-nav="avisos"]'); await b.page.waitForSelector('#v-avisos .av-tabs'); await b.page.waitForTimeout(400);
+  await b.page.evaluate(() => cargarCola(true)); await b.page.waitForTimeout(500); await b.page.evaluate(() => irA('avisos')); await b.page.waitForSelector('#v-avisos .av-tabs'); await b.page.waitForTimeout(400);
   check('fuera de horario: la pantalla de avisos lo dice con el horario', /horario de contacto con clientes es de 7:00 a 22:00/.test(await b.page.textContent('#v-avisos')));
   await b.page.screenshot({ path: OUT + '/seg2_fuera_horario.png' });
   const btn = await b.page.$('[data-enviar-sel]');
@@ -55,7 +55,7 @@ async function abrir(browser, m, ancho) {
   const m3 = build({ hoy: '2026-08-26', hora: 12 }); m3.sheets.Config.grid.push(['MODO_PRUEBA', false, '']); m3.run('invalidarConfig_()');
   const c = await abrir(browser, m3);
   await c.page.waitForSelector('#v-hoy h1, #v-hoy .hero2', { timeout: 8000 }); await c.page.waitForTimeout(700);
-  await c.page.evaluate(() => cargarCola(true)); await c.page.waitForTimeout(500); await c.page.click('[data-nav="avisos"]'); await c.page.waitForSelector('#v-avisos .av-tabs'); await c.page.waitForTimeout(400);
+  await c.page.evaluate(() => cargarCola(true)); await c.page.waitForTimeout(500); await c.page.evaluate(() => irA('avisos')); await c.page.waitForSelector('#v-avisos .av-tabs'); await c.page.waitForTimeout(400);
   check('en horario: no aparece el aviso de horario', !/horario de contacto con clientes/.test(await c.page.textContent('#v-avisos')));
   const b3 = await c.page.$('[data-enviar-sel]'); if (b3) { await b3.click(); await c.page.waitForSelector('.modal'); }
   check('en horario: el botón abre la confirmación normal', /Enviar \d+ avisos?|Enviar este aviso/.test(await c.page.textContent('.modal')));
@@ -72,12 +72,13 @@ async function abrir(browser, m, ancho) {
   const m4 = build({ hoy: '2026-08-26' });
   const d = await abrir(browser, m4);
   await d.page.waitForSelector('#v-hoy h1, #v-hoy .hero2', { timeout: 8000 }); await d.page.waitForTimeout(600);
-  check('el menú se llama Centro de avisos y Historial de envíos', /Centro de avisos/.test(await d.page.textContent('[data-nav="avisos"]')) && /Historial de envíos/.test(await d.page.textContent('[data-nav="historial"]')) && !/Enviar avisos/.test(await d.page.textContent('#nav')));
-  check('el dueño ve el menú Accesos', await d.page.evaluate(() => !document.getElementById('nav-accesos').classList.contains('oculto')));
+  await d.page.evaluate(() => irA('avisos')); const tabsHoy = await d.page.textContent('#mod-tabs'); await d.page.evaluate(() => irA('historial')); const tabsCli = await d.page.textContent('#mod-tabs');
+  check('las pestañas se llaman Centro de avisos e Historial de envíos', /Centro de avisos/.test(tabsHoy) && /Historial de envíos/.test(tabsCli) && !/Enviar avisos/.test(await d.page.textContent('#nav') + tabsHoy));
+  check('el dueño ve Accesos y Configuración en las pestañas de Administración', await d.page.evaluate(() => { irA('ajustes'); const t = document.getElementById('mod-tabs').textContent; return /Accesos/.test(t) && /Configuración/.test(t); }));
   await d.page.evaluate(() => cargarCola(true)); await d.page.waitForTimeout(400);
-  await d.page.click('[data-nav="avisos"]'); await d.page.waitForSelector('#v-avisos .av-tabs');
+  await d.page.evaluate(() => irA('avisos')); await d.page.waitForSelector('#v-avisos .av-tabs');
   check('la pantalla se titula Centro de avisos', (await d.page.textContent('#v-avisos h2')) === 'Centro de avisos');
-  await d.page.click('[data-nav="accesos"]'); await d.page.waitForSelector('#v-accesos .tabla'); await d.page.waitForTimeout(300);
+  await d.page.evaluate(() => irA('accesos')); await d.page.waitForSelector('#v-accesos .tabla'); await d.page.waitForTimeout(300);
   check('Accesos: aparece el dueño como acceso permanente', /Acceso permanente/.test(await d.page.textContent('#v-accesos')));
   await d.page.fill('#acc-correo', 'sin-arroba'); await d.page.click('#acc-dar'); await d.page.waitForTimeout(300);
   check('Accesos: un correo inválido muestra el error junto al campo', /correo válido/.test(await d.page.textContent('#acc-err')) && m4.sheets.Usuarios === undefined);
@@ -95,7 +96,7 @@ async function abrir(browser, m, ancho) {
   const m5 = build({ hoy: '2026-08-26', usuario: 'coord@cualli.mx' }); m5.run("var __u = leerUsuarios_; leerUsuarios_ = function () { return [{ fila: 2, email: 'coord@cualli.mx', nombre: '', rol: 'COORDINADORA', activo: true }]; }");
   const e5 = await abrir(browser, m5);
   await e5.page.waitForSelector('#v-hoy h1, #v-hoy .hero2', { timeout: 8000 }); await e5.page.waitForTimeout(600);
-  check('Coordinación no ve el menú Accesos', await e5.page.evaluate(() => document.getElementById('nav-accesos').classList.contains('oculto')));
+  check('Coordinación no ve Accesos en el menú', await e5.page.evaluate(() => { irA('ajustes'); return !/Accesos/.test(document.getElementById('mod-tabs').textContent); }));
 
   // 6. Reportes que no son de hoy: los avisos salen en "Salen hoy" con advertencia
   const m6 = build({ hoy: '2026-08-27', dias: '1,4', conteo: 'NATURALES' }); m6.sheets.Config.grid.push(['MODO_PRUEBA', false, '']); m6.run('invalidarConfig_()');
@@ -104,13 +105,13 @@ async function abrir(browser, m, ancho) {
   await f.page.evaluate(() => cargarCola(true)); await f.page.waitForTimeout(500);
   const hero = await f.page.textContent('#v-hoy h1');
   check('Inicio: con el Rep9 de ayer dice cuántos avisos salen hoy (no pide frenar)', /Hoy sal(e|en) \d+ aviso/.test(hero), hero);
-  await f.page.click('[data-nav="avisos"]'); await f.page.waitForSelector('#v-avisos .av-tabs');
+  await f.page.evaluate(() => irA('avisos')); await f.page.waitForSelector('#v-avisos .av-tabs');
   const tx = await f.page.textContent('#v-avisos');
   check('Centro de avisos: la pestaña se llama "Salen hoy" y trae los avisos', /Salen hoy/.test(tx) && !/Listos para enviar/.test(tx) && (await f.page.$$('#v-avisos details.av-grupo')).length >= 1);
   check('Centro de avisos: advertencia con la fecha del Rep9 y cómo actualizar', /Hoy salen con saldos de otro día/.test(tx) && /Rep9 del/.test(tx) && /descarta su aviso o carga el Rep9 de hoy/.test(tx), tx.slice(0, 300));
   check('Centro de avisos: ningún aviso quedó bloqueado por reportes viejos', !/El Rep9 ya no está al día|Falta el Rep9 de hoy/.test(tx));
   await f.page.screenshot({ path: OUT + '/seg6_reportes_viejos.png', fullPage: true });
-  await f.page.click('[data-nav="hoy"]'); await f.page.waitForTimeout(500);
+  await f.page.evaluate(() => irA('hoy')); await f.page.waitForTimeout(500);
   const pasos6 = await f.page.textContent('#v-hoy .pasos');
   check('Inicio con saldos de otro día: el paso 1 es "Opcional" (no un falso Listo) y el 3 dice cuántos salen', /Opcional/.test(pasos6) && !/Reportes de hoy\s*Listo/.test(pasos6) && /Sal(e|en) \d+ aviso/.test(pasos6), pasos6);
   await f.page.screenshot({ path: OUT + '/seg6_inicio_viejos.png', fullPage: true });
@@ -134,7 +135,7 @@ async function abrir(browser, m, ancho) {
   const f2 = await abrir(browser, m7);
   await f2.page.waitForSelector('#v-hoy h1, #v-hoy .hero2', { timeout: 8000 }); await f2.page.waitForTimeout(600);
   await f2.page.evaluate(() => cargarCola(true)); await f2.page.waitForTimeout(500);
-  await f2.page.click('[data-nav="avisos"]'); await f2.page.waitForSelector('#v-avisos .av-tabs'); await f2.page.click('[data-avtab="atencion"]'); await f2.page.waitForTimeout(300);
+  await f2.page.evaluate(() => irA('avisos')); await f2.page.waitForSelector('#v-avisos .av-tabs'); await f2.page.click('[data-avtab="atencion"]'); await f2.page.waitForTimeout(300);
   const tx2 = await f2.page.textContent('#v-avisos');
   check('Con la opción apagada: bloquea y dice qué falta y de qué fecha es lo cargado', /Falta el Rep9 de hoy \(el cargado es del/.test(tx2) && /Falta un Rep1 nuevo/.test(tx2) && /falta cargar el Rep9 de hoy/.test(tx2), tx2.slice(0, 200));
   check('Sin errores de JavaScript (reportes viejos)', f.errs.length === 0 && f2.errs.length === 0, f.errs.concat(f2.errs).join(' | '));
@@ -143,7 +144,7 @@ async function abrir(browser, m, ancho) {
   const m8 = build({ hoy: '2026-08-26', dias: '1,4', conteo: 'NATURALES' }); m8.sheets.Config.grid.push(['TANDA_ANCHOR_FECHA', new Date(2026, 9, 22), '']); m8.run('invalidarConfig_()');
   const g = await abrir(browser, m8);
   await g.page.waitForSelector('#v-hoy h1, #v-hoy .hero2', { timeout: 8000 }); await g.page.waitForTimeout(500);
-  await g.page.click('[data-nav="config"]'); await g.page.waitForSelector('#v-config .cfg-tabs');
+  await g.page.evaluate(() => irA('config')); await g.page.waitForSelector('#v-config .cfg-tabs');
   const tabs = await g.page.$$eval('#v-config .cfg-tab', els => els.map(e => e.textContent));
   check('Configuración: pestañas arriba (calendario, envío, correo, cálculo, cumplimiento, inhábiles, otros)', tabs.length === 7 && tabs[0] === 'Calendario' && tabs.indexOf('Envío y Chat') === 1, tabs.join(' | '));
   check('Configuración: leyenda con los tres niveles', (await g.page.$$('#v-config .cfg-leyenda .cfg-niv')).length === 3);
@@ -167,7 +168,24 @@ async function abrir(browser, m, ancho) {
   const m9 = build({ hoy: '2026-08-26', usuario: 'coord@cualli.mx' }); m9.run("leerUsuarios_ = function () { return [{ fila: 2, email: 'coord@cualli.mx', nombre: '', rol: 'COORDINADORA', activo: true }]; }");
   const h9 = await abrir(browser, m9);
   await h9.page.waitForSelector('#v-hoy h1, #v-hoy .hero2', { timeout: 8000 }); await h9.page.waitForTimeout(500);
-  check('Coordinación no ve el menú Configuración', await h9.page.evaluate(() => document.getElementById('nav-config').classList.contains('oculto')));
+  check('Coordinación no ve Configuración ni Accesos en las pestañas', await h9.page.evaluate(() => { irA('ajustes'); const t = document.getElementById('mod-tabs').textContent; return !/Configuración|Accesos/.test(t) && S.vista === 'ajustes'; }));
+  await h9.page.evaluate(() => irA('config')); await h9.page.waitForTimeout(300);
+  check('Coordinación no puede abrir Configuración (la pantalla la manda a Inicio)', await h9.page.evaluate(() => S.vista === 'hoy'));
+
+  // 8. Rol Cobranza: solo ve su trabajo
+  const m10 = build({ hoy: '2026-08-26', usuario: 'cobra@cualli.mx' }); m10.run("leerUsuarios_ = function () { return [{ fila: 2, email: 'cobra@cualli.mx', nombre: '', rol: 'COBRANZA', activo: true }]; }");
+  const c10 = await abrir(browser, m10);
+  await c10.page.waitForSelector('#v-seg', { state: 'visible', timeout: 8000 }); await c10.page.waitForTimeout(800);
+  const mods = await c10.page.$$eval('#nav [data-mod]', els => els.map(e => e.dataset.mod));
+  check('Cobranza: el menú solo tiene Cobranza y Clientes', mods.join(',') === 'cobranza,clientes', mods.join(','));
+  check('Cobranza: abre directo en Seguimiento', await c10.page.evaluate(() => S.vista === 'seg'));
+  check('Cobranza: las pestañas son Seguimiento y Próximos vencimientos (sin Calendario)', await c10.page.evaluate(() => { const t = document.getElementById('mod-tabs').textContent; return /Seguimiento/.test(t) && /Próximos vencimientos/.test(t) && !/Calendario/.test(t); }));
+  check('Cobranza: no puede ir a Cargar reportes ni a Configuración', await c10.page.evaluate(() => { irA('reportes'); const a = S.vista; irA('config'); return a === 'seg' && S.vista === 'seg'; }));
+  check('Cobranza: no se pidió el motor de avisos al abrir', !c10.llamadas.some(f => /getCola|getResumenInicio|getCobertura/i.test(f)), c10.llamadas.join(','));
+  await c10.page.evaluate(() => irA('cartera')); await c10.page.waitForTimeout(500);
+  check('Cobranza: la Cartera de clientes sí se abre', await c10.page.evaluate(() => S.vista === 'cartera'));
+  check('Cobranza: sin errores de JavaScript', c10.errs.length === 0, c10.errs.join(' | '));
+
 
   await browser.close();
   console.log(log.join('\n')); console.log('\n' + log.filter(l => l.startsWith('ok')).length + ' ok, ' + log.filter(l => l.startsWith('FALLA')).length + ' FALLA');
