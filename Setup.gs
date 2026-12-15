@@ -28,6 +28,10 @@ function inicializarV2() {
   sembrarHistorico_(reporte);
   asegurarHoja_(ss, SHEETS.AJUSTES, null, ['ID', 'Fecha', 'Usuario', 'Línea', 'Vencimiento (opcional)', 'Tipo', 'Monto', 'Motivo', 'Estado', 'Corte Rep9', 'Aprobó', 'Nota'], 1, reporte);
   asegurarHoja_(ss, SHEETS.DESCARTES, null, DESCARTES_HEADERS, 1, reporte);
+  asegurarHojaDescartes_();   // hojas anteriores: agrega la columna de fecha de pago o promesa
+  asegurarHoja_(ss, SHEETS.SEGUIMIENTO, null, SEGUIMIENTO_HEADERS, 1, reporte);
+  asegurarHoja_(ss, SHEETS.CACHE_REP11, 'CACHE — ÚLTIMO REP 11 CARGADO (antigüedad de saldos)', REP11_HEADERS, 4, reporte);
+  asegurarHoja_(ss, SHEETS.HIST_REP11, null, HIST_REP11_HEADERS, 1, reporte);
   asegurarHoja_(ss, SHEETS.INHABILES, null, ['Fecha', 'Descripción', 'Origen', 'Estado (ACTIVO / QUITAR)'], 1, reporte);
   asegurarHoja_(ss, SHEETS.USUARIOS, null, USUARIOS_HEADERS, 1, reporte);
   asegurarHoja_(ss, SHEETS.CAMBIOS, null, ['Fecha', 'Usuario', 'Hoja', 'Línea', 'Campo', 'Antes', 'Después'], 1, reporte);

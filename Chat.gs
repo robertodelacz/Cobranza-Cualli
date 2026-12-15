@@ -305,7 +305,7 @@ function resumenVencimientosDiario() {
  * hora indicada.
  */
 function instalarTriggers() {
-  const manejadores = ['avisoVisperaDescarga', 'recordatorioDescarga', 'escalarDescarga', 'envioAutomaticoDiario', 'cronEnvioDiario', 'respaldoSemanal', 'revisarRebotes', 'resumenVencimientosDiario'];
+  const manejadores = ['avisoVisperaDescarga', 'recordatorioDescarga', 'escalarDescarga', 'envioAutomaticoDiario', 'cronEnvioDiario', 'respaldoSemanal', 'revisarRebotes', 'resumenVencimientosDiario', 'seguimientoCobranzaDiario'];
   ScriptApp.getProjectTriggers().forEach(t => { if (manejadores.indexOf(t.getHandlerFunction()) >= 0) ScriptApp.deleteTrigger(t); });
   const creados = [];
   const crear = (fn, hora) => { ScriptApp.newTrigger(fn).timeBased().everyDays(1).atHour(hora).nearMinute(5).inTimezone(TZ).create(); creados.push(fn + ' ~' + hora + ':05'); };
@@ -313,6 +313,7 @@ function instalarTriggers() {
   crear('recordatorioDescarga', Math.round(cfgNum_('HORA_RECORDATORIO', 8)));
   crear('escalarDescarga', Math.round(cfgNum_('HORA_ESCALACION', 9)));
   if (cfgBool_('CHAT_RESUMEN_VENCIMIENTOS', true)) crear('resumenVencimientosDiario', Math.round(cfgNum_('HORA_RESUMEN_VENCIMIENTOS', 9)));
+  if (cfgBool_('CHAT_SEGUIMIENTO', true)) crear('seguimientoCobranzaDiario', Math.round(cfgNum_('HORA_SEGUIMIENTO', 12)));
   if (cfgBool_('ENVIO_AUTOMATICO', false)) crear('envioAutomaticoDiario', Math.round(cfgNum_('HORA_ENVIO_AUTOMATICO', 10)));
   if (cfgBool_('RESPALDO_SEMANAL', true)) {
     ScriptApp.newTrigger('respaldoSemanal').timeBased().onWeekDay(ScriptApp.WeekDay.MONDAY).atHour(6).nearMinute(30).inTimezone(TZ).create();

@@ -205,7 +205,7 @@ t('el correo interno de avisos no interpreta HTML que venga en el texto', () => 
 t('el dueño ve la lista de accesos con él mismo como Administración permanente', () => {
   const m = nuevo(); const r = J(m.run('getUsuarios()'));
   assert.ok(r.ok, r.error); assert.strictEqual(r.usuarios.length, 1); assert.strictEqual(r.usuarios[0].esDueno, true); assert.strictEqual(r.usuarios[0].rol, 'ADMIN');
-  assert.deepStrictEqual(r.roles.map(x => x.codigo).sort(), ['ADMIN', 'AUDITORIA', 'COORDINADORA', 'GERENTE']);
+  assert.deepStrictEqual(r.roles.map(x => x.codigo).sort(), ['ADMIN', 'AUDITORIA', 'COBRANZA', 'COORDINADORA', 'GERENTE']);
 });
 t('dar acceso desde la plataforma crea la hoja, deja entrar a la persona y respeta su rol', () => {
   const m = nuevo(); assert.ok(!m.sheets.Usuarios);

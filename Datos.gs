@@ -429,10 +429,10 @@ function leerAjustes_() {
 // A ID | B Fecha | C Usuario | D Línea | E Vencimiento | F Aviso | G Cliente | H Total |
 // I Motivo (código) | J Detalle | K Estado (ACTIVO / RESTAURADO) | L Restauró | M Fecha restauró
 
-const DESCARTES_HEADERS = ['ID', 'Fecha', 'Usuario', 'Línea', 'Vencimiento', 'Aviso', 'Cliente', 'Total', 'Motivo', 'Detalle', 'Estado', 'Restauró', 'Fecha restauró'];
+const DESCARTES_HEADERS = ['ID', 'Fecha', 'Usuario', 'Línea', 'Vencimiento', 'Aviso', 'Cliente', 'Total', 'Motivo', 'Detalle', 'Estado', 'Restauró', 'Fecha restauró', 'Fecha de pago o promesa'];
 const MOTIVOS_DESCARTE = {
   PAGADO: 'El cliente ya pagó o se puso al corriente',
-  ACUERDO: 'Hay un acuerdo o convenio con el cliente',
+  ACUERDO: 'Hay un acuerdo o promesa de pago',
   OTRO_MEDIO: 'Se le avisará por otro medio (llamada, mensaje)',
   SIN_DATOS: 'Faltan datos y no se enviará este aviso',
   ERROR_REPORTE: 'El dato del reporte está mal',
@@ -443,11 +443,11 @@ function leerDescartes_() {
   const sh = spreadsheet_().getSheetByName(SHEETS.DESCARTES);
   if (!sh || sh.getLastRow() < 2) return [];
   const f = v => v instanceof Date ? Utilities.formatDate(v, TZ, 'yyyy-MM-dd HH:mm') : String(v || '');
-  return sh.getRange(2, 1, sh.getLastRow() - 1, DESCARTES_HEADERS.length).getValues().map((r, i) => ({
+  return sh.getRange(2, 1, sh.getLastRow() - 1, Math.min(DESCARTES_HEADERS.length, sh.getMaxColumns())).getValues().map((r, i) => ({
     fila: i + 2, id: String(r[0] || ''), fecha: f(r[1]), usuario: String(r[2] || ''), linea: normLinea_(r[3]),
     vencimiento: fechaKeyDeHoja_(r[4]) || '', aviso: String(r[5] || ''), cliente: String(r[6] || ''), total: num_(r[7]),
     motivo: String(r[8] || ''), motivoTexto: MOTIVOS_DESCARTE[String(r[8] || '')] || String(r[8] || ''), detalle: String(r[9] || ''),
-    estado: String(r[10] || 'ACTIVO') || 'ACTIVO', restauro: String(r[11] || ''), fechaRestauro: f(r[12])
+    estado: String(r[10] || 'ACTIVO') || 'ACTIVO', restauro: String(r[11] || ''), fechaRestauro: f(r[12]), fechaRef: fechaKeyDeHoja_(r[13]) || ''
   })).filter(d => d.id);
 }
 
@@ -461,7 +461,11 @@ function descartesActivosMapa_() {
 function asegurarHojaDescartes_() {
   const ss = spreadsheet_();
   let sh = ss.getSheetByName(SHEETS.DESCARTES);
-  if (sh) return sh;
+  if (sh) {   // hojas anteriores: se agrega la columna de la fecha de pago o promesa
+    if (sh.getMaxColumns() < DESCARTES_HEADERS.length) sh.insertColumnsAfter(sh.getMaxColumns(), DESCARTES_HEADERS.length - sh.getMaxColumns());
+    if (!String(sh.getRange(1, DESCARTES_HEADERS.length).getValue() || '').trim()) { sh.getRange(1, DESCARTES_HEADERS.length).setValue(DESCARTES_HEADERS[DESCARTES_HEADERS.length - 1]); formatoEncabezado_(sh, 1, DESCARTES_HEADERS.length); }
+    return sh;
+  }
   sh = ss.insertSheet(SHEETS.DESCARTES);
   sh.getRange(1, 1, 1, DESCARTES_HEADERS.length).setValues([DESCARTES_HEADERS]);
   formatoEncabezado_(sh, 1, DESCARTES_HEADERS.length);

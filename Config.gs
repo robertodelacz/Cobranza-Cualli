@@ -25,7 +25,10 @@ const SHEETS = {
   INHABILES: 'Calendario_Inhabiles',
   USUARIOS: 'Usuarios',
   CAMBIOS: 'Cambios_Catalogo',
-  DESCARTES: 'Descartes'
+  DESCARTES: 'Descartes',
+  CACHE_REP11: 'Cache_Rep11',
+  HIST_REP11: 'Hist_Rep11',
+  SEGUIMIENTO: 'Seguimiento'
 };
 
 // Parámetros nuevos de la v2. inicializarV2() los agrega a Config SOLO si no existen.
@@ -42,6 +45,10 @@ const CONFIG_DEFAULTS = [
   ['ID_HOJA_GID', '1105318301', 'Número de la pestaña del archivo de IDs (lo que va después de gid= en el enlace). Vacío = la primera pestaña.'],
   ['ID_COL_LINEA', 'H', 'Columna del archivo de IDs donde viene el número de línea de crédito.'],
   ['ID_COL_ID', 'O', 'Columna del archivo de IDs donde viene el ID del cliente.'],
+  ['CHAT_SEGUIMIENTO', true, 'TRUE = cada día hábil se publica en el Chat el seguimiento de cobranza: promesas de pago de hoy o vencidas, avisados que todavía no se sabe si pagaron y cuotas vencidas sin gestión.'],
+  ['HORA_SEGUIMIENTO', 12, 'Hora (0-23) del aviso de seguimiento de cobranza en el Chat. Si la cambias, reinstala los triggers.'],
+  ['SEGUIMIENTO_DIAS', 20, 'Cuántos días hacia atrás se vigilan los avisos enviados cuya cuota ya venció, para confirmar si pagaron.'],
+  ['SEGUIMIENTO_TOLERANCIA', 3, 'Días de margen al comparar la fecha de la cuota con los días vencidos del Rep 11 (cubre fines de semana y días inhábiles).'],
   ['ENVIAR_CON_REPORTES_VIEJOS', true, 'TRUE = si el Rep9 o el Rep1 ya no están al día, los avisos de hoy salen igual (con una advertencia) y tú decides si descartar o cargar el Rep9 de hoy. FALSE = no sale ningún aviso hasta cargar los reportes.'],
   ['TOPE_EDAD_REP9_DIAS_HABILES', 3, 'Con ENVIAR_CON_REPORTES_VIEJOS = TRUE: antigüedad máxima del Rep9 (días hábiles) para enviar con saldos viejos. Pasado el tope, los avisos se bloquean.'],
   ['MAX_EDAD_REP9_DIAS_HABILES', 0, 'Antigüedad máxima del Rep9 para poder enviar, en días hábiles (0 = debe ser de hoy).'],
@@ -202,7 +209,7 @@ function ahoraMX_() { return Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HH
 // ─── Usuarios y permisos ───────────────────────────────────────────────────
 
 const PERMISOS = {
-  ver:      ['COORDINADORA', 'GERENTE', 'AUDITORIA', 'ADMIN'],
+  ver:      ['COORDINADORA', 'GERENTE', 'AUDITORIA', 'COBRANZA', 'ADMIN'],
   cargar:   ['COORDINADORA', 'GERENTE', 'ADMIN'],
   enviar:   ['COORDINADORA', 'GERENTE', 'ADMIN'],
   ajustar:  ['COORDINADORA', 'GERENTE', 'ADMIN'],
@@ -210,7 +217,8 @@ const PERMISOS = {
   catalogo: ['COORDINADORA', 'GERENTE', 'ADMIN'],
   tasas:    ['GERENTE', 'ADMIN'],
   config:   ['ADMIN'],
-  accesos:  ['ADMIN']
+  accesos:  ['ADMIN'],
+  seguimiento: ['COBRANZA', 'COORDINADORA', 'GERENTE', 'ADMIN']
 };
 
 /** Roles que se pueden asignar desde la pantalla Accesos de la plataforma. */
@@ -218,6 +226,7 @@ const ROLES_INFO = {
   ADMIN:        { nombre: 'Administración', desc: 'Todo: configuración, accesos, tasas, aprobaciones y envíos.' },
   GERENTE:      { nombre: 'Gerencia', desc: 'Carga reportes, envía, ajusta saldos y aprueba ajustes grandes; edita tasas y catálogos.' },
   COORDINADORA: { nombre: 'Coordinación', desc: 'Carga reportes, envía, descarta y ajusta saldos; edita correos de clientes. No cambia tasas, configuración ni accesos.' },
+  COBRANZA:     { nombre: 'Cobranza', desc: 'Ve la información, carga el Rep 11 y llena la bitácora de seguimiento (pagos, promesas, llamadas). No envía avisos, no ajusta saldos y no cambia configuración.' },
   AUDITORIA:    { nombre: 'Consulta', desc: 'Solo ve la información: no envía, no carga ni cambia nada.' }
 };
 

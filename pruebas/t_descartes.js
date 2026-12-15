@@ -19,7 +19,7 @@ t('motivo obligatorio y "otro" pide detalle', () => {
 });
 
 t('descartar uno: queda registrado con quién, cuándo, motivo, cliente y total', () => {
-  const r = m.plain(m.run('descartarAvisos(' + JSON.stringify([a.key]) + ', "ACUERDO", "Convenio firmado el lunes")'));
+  const r = m.plain(m.run('descartarAvisos(' + JSON.stringify([a.key]) + ', "ACUERDO", "Convenio firmado el lunes", "2026-08-28")'));
   assert.strictEqual(r.ok, true, r.error); assert.strictEqual(r.descartados, 1);
   const l = m.plain(m.run('leerDescartes_()'));
   assert.strictEqual(l.length, 1);
@@ -47,7 +47,7 @@ t('no se puede enviar un aviso descartado (ni a mano)', () => {
 });
 
 t('descartar otro igual dos veces no duplica; uno que no toca se omite', () => {
-  const r = m.plain(m.run('descartarAvisos(' + JSON.stringify([a.key, b.key, 'X|2000-01-01']) + ', "PAGADO", "")'));
+  const r = m.plain(m.run('descartarAvisos(' + JSON.stringify([a.key, b.key, 'X|2000-01-01']) + ', "PAGADO", "", "2026-08-25")'));
   assert.strictEqual(r.ok, true); assert.strictEqual(r.descartados, 1); assert.strictEqual(r.omitidos.length, 2);
   assert.strictEqual(m.plain(m.run('leerDescartes_()')).length, 2);
 });
@@ -80,7 +80,7 @@ t('getDescartes trae el historial, lo más reciente primero, con los motivos', (
 t('un descarte del aviso 1 no tapa el aviso 2 de la misma cuota', () => {
   const m2 = build({ hoy: '2026-08-26' });
   const cola = m2.plain(m2.run('calcularCola_()')); const x = cola.items.find(i => i.accion === 'PREVENTIVO');
-  m2.run('descartarAvisos(' + JSON.stringify([x.key]) + ', "PAGADO", "")');
+  m2.run('descartarAvisos(' + JSON.stringify([x.key]) + ', "PAGADO", "", "2026-08-25")');
   m2.run("descartesActivosMapa_().has('" + x.key + "|VISPERA')");
   assert.strictEqual(m2.run("descartesActivosMapa_().has('" + x.key + "|VISPERA')"), false);
   assert.strictEqual(m2.run("descartesActivosMapa_().has('" + x.key + "|PREVENTIVO')"), true);
@@ -94,7 +94,7 @@ t('el cliente paga antes del segundo aviso: se descarta por adelantado y no sale
   m4.run("var __lb = leerBitacoraMapa_; leerBitacoraMapa_ = function () { const mp = __lb(); mp.set('" + x.key + "', { previo: { fechaKey: '2026-08-19', total: " + x.total + " }, vispera: null, ultimo: null, reenvios: 0 }); return mp; }");
   const y = m4.plain(m4.run('calcularCola_()')).items.find(i => i.key === x.key);
   assert.ok(y.proximoAviso === 'VISPERA', 'proximo ' + y.proximoAviso + ' estado ' + y.estado);
-  const r = m4.plain(m4.run('descartarAvisos(' + JSON.stringify([x.key]) + ', "PAGADO", "Pagó el lunes por SPEI")'));
+  const r = m4.plain(m4.run('descartarAvisos(' + JSON.stringify([x.key]) + ', "PAGADO", "Pagó el lunes por SPEI", "2026-08-24")'));
   assert.strictEqual(r.ok, true, r.error); assert.strictEqual(r.descartados, 1);
   assert.strictEqual(m4.plain(m4.run('leerDescartes_()'))[0].aviso, 'VISPERA');
   const z = m4.plain(m4.run('calcularCola_()')).items.find(i => i.key === x.key);
@@ -105,7 +105,7 @@ t('un aviso programado (todavía no le toca) también se puede descartar por ade
   const x = m5.plain(m5.run('calcularCola_()')).items.find(i => i.estado === 'PROGRAMADA');
   if (!x) return;   // el Maestro de ejemplo puede no traer ninguno
   assert.strictEqual(x.proximoAviso, 'PREVENTIVO');
-  assert.strictEqual(m5.plain(m5.run('descartarAvisos(' + JSON.stringify([x.key]) + ', "ACUERDO", "")')).ok, true);
+  assert.strictEqual(m5.plain(m5.run('descartarAvisos(' + JSON.stringify([x.key]) + ', "ACUERDO", "", "2026-08-28")')).ok, true);
   assert.strictEqual(m5.plain(m5.run('calcularCola_()')).items.find(i => i.key === x.key).estado, 'DESCARTADA');
 });
 t('inicializarV2 crea la hoja Descartes con sus encabezados', () => {
