@@ -81,6 +81,7 @@ function getEstadoInicial() {
       tanda: estadoTanda_(cortes),
       cortes: cortes,
       chatConfigurado: !!webhookChat_(), triggers: triggers,
+      correosPausados: !cfgBool_('CORREOS_ACTIVOS', true),
       modoPrueba: cfgBool_('MODO_PRUEBA', false), fechaSimulada: fechaSimulada_(), permiteReportesViejos: permitirViejos_(),
       inicializado: !!(sh1 && sh9 && ss.getSheetByName(SHEETS.CORTES)),
       archivosDesactualizados: archivosDesactualizados_()

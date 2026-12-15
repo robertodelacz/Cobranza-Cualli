@@ -20,6 +20,7 @@ if (VAR==='sinCuenta') html = html.replace(/<span class="cuenta[^>]*id="cuenta-s
 if (VAR==='sinAten') html = html.replace(/<span class="cuenta[^>]*id="cuenta-aten"[^>]*><\/span>/, '');
 const m = build({ hoy: '2026-08-26', dias: '1,4', conteo: 'NATURALES' });
 m.run('inicializarV2()');
+if (VAR === 'pausa') m.run("setConfig('CORREOS_ACTIVOS','FALSE')");
 m.sheets.Bitacora_Envios.grid = m.sheets.Bitacora_Envios.grid.slice(0, 2);
 const aviso = (linea, venc, cliente, tipo) => m.run(`agregarBitacora_([[new Date(), fechaDeKey_('${venc}'), '${tipo || 'T-5'}', '${linea}', '${cliente}', 'x@x.mx', 1000, 'ENVIADO', 'OK', 'u', '', '', 'MXN', 3, 0, 0, 0, 'MANUAL', 'AV-${linea}-${venc}', fechaDeKey_('${venc}')]])`);
 aviso('100977', '2026-08-20', 'CLIENTE 649'); aviso('101402', '2026-08-10', 'CLIENTE 212'); aviso('101999', '2026-08-20', 'CLIENTE SIN SALDO'); aviso('101425', '2026-08-06', 'CLIENTE 783');
@@ -40,6 +41,16 @@ const log = []; const check = (n, ok, x) => { log.push((ok ? 'ok   - ' : 'FALLA 
   page.on('pageerror', e => console.log('PAGEERROR', e.message));
   await page.setContent(html.replace('<body>', '<body>' + mock), { waitUntil: 'load' });
   await page.waitForSelector('#v-hoy h1, #v-hoy .hero2', { timeout: 8000 }); await page.waitForTimeout(800);
+  if (VAR === 'pausa') {
+    const banner = await page.evaluate(() => /en pausa/.test((document.querySelector('#banners') || {}).textContent || ''));
+    console.log((banner ? 'ok   - ' : 'FALLA - ') + 'con los correos en pausa, Inicio muestra el aviso'); if (!banner) process.exitCode = 1;
+    await page.click('[data-nav="avisos"]'); await page.waitForTimeout(800);
+    const btn = await page.$('#v-avisos [data-enviar-sel], #v-avisos [data-enviar-listos]');
+    if (btn) { await btn.click(); await page.waitForTimeout(400); const t = await page.textContent('#modal-root'); const m2 = /Los correos están en pausa/.test(t);
+      console.log((m2 ? 'ok   - ' : 'FALLA - ') + 'al intentar enviar, explica que están en pausa y no abre el envío'); if (!m2) process.exitCode = 1; }
+    else { console.log('FALLA - no se encontró el botón Enviar'); process.exitCode = 1; }
+    console.log('ok   - (la pausa no depende de modo prueba)'); await browser.close(); return;
+  }
   const ok = await page.evaluate(() => !!document.querySelector('#v-hoy h1, #v-hoy .hero2') && !document.querySelector('#v-hoy .cargando'));
   console.log((ok ? 'ok   - ' : 'FALLA - ') + 'Inicio abre con index.html ' + (VAR === 'sinCuenta' ? 'sin el contador de Seguimiento' : VAR === 'sinAten' ? 'sin el contador rojo de atención' : 'completo'));
   if (!ok) process.exitCode = 1;

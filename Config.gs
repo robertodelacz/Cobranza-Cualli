@@ -53,6 +53,7 @@ const CONFIG_DEFAULTS = [
   ['TOPE_EDAD_REP9_DIAS_HABILES', 3, 'Con ENVIAR_CON_REPORTES_VIEJOS = TRUE: antigüedad máxima del Rep9 (días hábiles) para enviar con saldos viejos. Pasado el tope, los avisos se bloquean.'],
   ['MAX_EDAD_REP9_DIAS_HABILES', 0, 'Antigüedad máxima del Rep9 para poder enviar, en días hábiles (0 = debe ser de hoy).'],
   ['MAX_EDAD_REP1_DIAS_HABILES', '', 'Antigüedad máxima del Rep1 en días hábiles. Con DIAS_DESCARGA vacío = días entre descargas - 1; con días elegidos, vacío = sin tope (el Rep1 vale hasta donde llegue lo cargado).'],
+  ['CORREOS_ACTIVOS', true, 'TRUE = la plataforma puede mandar correos a los clientes. FALSE = PAUSA TOTAL: no sale ningún correo (ni desde el Centro de avisos ni el envío automático). El Chat sigue funcionando igual.'],
   ['ENVIO_AUTOMATICO', false, 'TRUE = un trigger envía solo las cuotas LISTAS a HORA_ENVIO_AUTOMATICO, todos los días (con CONTEO_DIAS_AVISO = NATURALES también sábado, domingo e inhábiles). FALSE = solo se envía desde la plataforma.'],
   ['HORA_RECORDATORIO', 8, 'Hora (0-23) del recordatorio por Chat para descargar reportes.'],
   ['HORA_VISPERA_DESCARGA', 16, 'Hora (0-23) del aviso del día anterior: "mañana toca descargar".'],

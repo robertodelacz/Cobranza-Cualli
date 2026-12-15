@@ -287,6 +287,7 @@ function pintarCtx() {
 function pintarBanners() {
   const e = S.estado, b = [];
   if (!e.inicializado) b.push('<div class="banner error">' + ico('error') + '<span>Falta preparar el libro Maestro. En Apps Script ejecuta <b>inicializarV2</b> una vez y recarga esta página.</span></div>');
+  if (e.correosPausados) b.push('<div class="banner error">' + ico('error') + '<span><b>Los correos a clientes están en pausa.</b> No sale ningún aviso por correo (tampoco el automático); el Chat sigue funcionando. Para reactivarlos: Configuración › Envío y Chat.</span></div>');
   if (e.modoPrueba) b.push('<div class="banner prueba"><span>Modo prueba: los correos llegan a un buzón interno y no cuentan como avisos reales.' + (e.fechaSimulada ? ' Fecha simulada: ' + dLargaAnio(e.fechaSimulada) + '.' : '') + '</span></div>');
   if (e.archivosDesactualizados && e.archivosDesactualizados.length) {
     e.archivosDesactualizados.forEach(a => b.push('<div class="banner error">' + ico('error') + '<span>El archivo <b>' + esc(a.archivo) + '</b> del proyecto de Apps Script es de una versión anterior (le falta <b>' + esc(a.funcion) + '</b>). Reemplázalo con <b>' + esc(a.archivo) + '.gs</b> del repositorio, guarda y publica una nueva versión de la aplicación web.</span></div>'));
@@ -1525,6 +1526,11 @@ async function abrirCuota(key) {
 /* ─── Envío ────────────────────────────────────────────────────────────── */
 const fueraDeHorario = () => !!(S.cola && S.cola.ventana && !S.cola.ventana.abierta);
 function confirmarEnvio(keys) {
+  if (S.estado && S.estado.correosPausados) {
+    const velo1 = abrirModal({ titulo: 'Los correos están en pausa', cuerpo: '<p>Por ahora la plataforma no manda correos a los clientes. Los avisos siguen en la lista y el Chat funciona normal.</p><p style="margin-top:8px;color:var(--g600)">' + (can('config') ? 'Para reactivarlos: Configuración › Envío y Chat › Correos a los clientes.' : 'Para reactivarlos, pídelo a quien administra la plataforma.') + '</p>', pie: '<button class="btn principal" data-cerrar>Entendido</button>' });
+    $('[data-cerrar]', velo1).addEventListener('click', cerrarModal);
+    return;
+  }
   if (fueraDeHorario()) {
     const v = S.cola.ventana;
     const velo0 = abrirModal({ titulo: 'Ahora no se pueden enviar avisos', cuerpo: '<p>Los avisos solo salen entre las <b>' + v.desde + ':00</b> y las <b>' + v.hasta + ':00</b> horas, que es el horario permitido para contactar a los clientes.</p><p style="margin-top:8px;color:var(--g600)">Vuelve a intentarlo dentro de ese horario; los avisos pendientes siguen en la lista.</p>', pie: '<button class="btn principal" data-cerrar>Entendido</button>' });
@@ -2529,6 +2535,8 @@ const CONFIG_TABS = [
     { t: 'Modo prueba', n: 'Para ensayar sin molestar a los clientes: los correos llegan a un buzón interno y no cuentan como avisos reales.', prueba: true, p: [
       ['MODO_PRUEBA', 'Activar modo prueba', '', 'bool', 'c'],
       ['MODO_PRUEBA_DESTINO', 'Buzón que recibe los correos de prueba', 'Vacío usa la cuenta de quien envía.', 'txt', 'h']] },
+    { t: 'Correos a los clientes', n: 'Interruptor general. Apagado = pausa total: no sale ningún correo a clientes, ni desde el Centro de avisos ni solo. El Chat no se ve afectado.', p: [
+      ['CORREOS_ACTIVOS', 'Enviar correos a los clientes', 'Apágalo para pausar todos los correos. Al encenderlo vuelven a poder salir.', 'bool', 'c']] },
     { t: 'Envío automático', p: [
       ['ENVIO_AUTOMATICO', 'Enviar solos los avisos que salen hoy', 'Apagado: los avisos se mandan únicamente desde el Centro de avisos. Para que salgan solos en sábado y domingo debe estar encendido.', 'bool', 'c'],
       ['HORA_ENVIO_AUTOMATICO', 'Hora del envío automático', 'De 0 a 23. Por ejemplo 10 = 10:00 a. m. Debe ir después de los recordatorios, para que alcances a cargar los reportes.', 'num', 'c']] },

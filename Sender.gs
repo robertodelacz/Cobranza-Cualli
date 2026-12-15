@@ -63,6 +63,7 @@ function ejecutarEnvios_(keys, opts) {
   opts = opts || {};
   const origen = opts.origen || 'MANUAL';
   const esReenvio = origen === 'REENVIO';
+  if (!cfgBool_('CORREOS_ACTIVOS', true)) return { ok: false, codigo: 'CORREOS_PAUSADOS', error: 'El envío de correos está en pausa. Solo el administrador puede reactivarlo en Configuración › Envío y Chat › Correos a los clientes.' };
   const vent = ventanaContacto_();
   if (!vent.abierta) return { ok: false, codigo: 'FUERA_DE_HORARIO', ventana: vent, error: textoFueraDeHorario_(vent) };
   const lock = LockService.getScriptLock();
@@ -180,6 +181,7 @@ function envioAutomaticoDiario() {
 
 function envioAutomaticoDiario_() {
   if (!cfgBool_('ENVIO_AUTOMATICO', false)) return;
+  if (!cfgBool_('CORREOS_ACTIVOS', true)) return;   // pausa total de correos: el automático no hace nada
   const hoy = hoyKey_();
   // con días naturales los avisos también salen en sábado, domingo e inhábiles (con los reportes del último día hábil)
   if (!esHabil_(hoy) && !conteoNatural_()) return;
