@@ -1356,8 +1356,7 @@ function botonesGestion(i, grupo) {
   const an = ultimaAnotacion(i.linea, i.fechaNominal);
   const nota = an ? '<small class="sg-sub gest-nota">Anotado: ' + esc(an.tipoTxt) + ' · ' + esc(dCorta(an.fecha.slice(0, 10))) + '</small>' : '';
   if (!can('seguimiento')) return nota;
-  const b = (t, txt, p) => '<button class="btn chico' + (p ? ' principal' : '') + '" data-gest="' + t + '" data-key-g="' + esc(i.key) + '">' + txt + '</button>';
-  const fila = grupo === 'COMPLETA' ? b('PAGO', 'Ya pagó', true) + b('', 'Anotar otra cosa') : b('PAGO', 'Ya pagó', true) + b('NO_PAGO', 'No pagó') + b('PROMESA', 'Promesa de pago');
+  const fila = '<button class="btn chico principal" data-gest="" data-key-g="' + esc(i.key) + '">Agregar acción</button>';
   return '<div class="celda-acc gest-acc">' + fila + '</div>' + nota;
 }
 /* Agrupa en [clave, [items]] ordenado por clave */
@@ -2187,7 +2186,7 @@ function sgTabCobranza(s) {
 
 function sgTabPromesas(s) {
   const hoy = s.hoy, p = s.promesas;
-  if (!p.length) return sgFilaVacia(['No hay promesas de pago abiertas', 'Cuando alguien diga que va a pagar, regístralo desde "Registrar gestión" o al descartar un aviso con "Hay un acuerdo o promesa de pago". Aquí verás la fecha y te avisamos por Chat ese día.']);
+  if (!p.length) return sgFilaVacia(['No hay promesas de pago abiertas', 'Cuando alguien diga que va a pagar, regístralo desde "Agregar acción" o al descartar un aviso con "Hay un acuerdo o promesa de pago". Aquí verás la fecha y te avisamos por Chat ese día.']);
   const grupo = (ttl, sub, arr) => !arr.length ? '' : sgBloque(ttl + ' (' + arr.length + ')', sub, '<div class="panel sg-lista">' + arr.map(x => {
     const cuando = x.dias === 0 ? 'Hoy' : x.dias < 0 ? 'Hace ' + pl(-x.dias, 'día', 'días') : x.dias === 1 ? 'Mañana' : 'En ' + x.dias + ' días';
     return '<div class="sg-prom"><div class="sg-pq"><b>' + esc(x.cliente || 'Línea ' + x.linea) + '</b><small>Línea ' + esc(x.linea) + ' · prometió el ' + esc(dLarga(x.fechaRef)) + ' (' + cuando.toLowerCase() + ')' + (x.monto ? ' · ' + dinero(x.monto, x.moneda) : '') + '</small>' +
@@ -2252,7 +2251,7 @@ function sgDetalleHTML(d, det) {
   const evo = det && det.historialRep11.length > 1 ? '<h4 style="margin-top:14px">Cómo ha cambiado</h4><div class="sg-evo">' + det.historialRep11.slice(-6).map(e => '<span><b>' + esc(dCorta(e.fecha)) + '</b>' + pl(e.dias, 'día', 'días') + '<small>' + dineroC(e.vencido, mon) + '</small></span>').join('') + '</div>' : '';
   const av = det && det.avisos.length ? '<h4 style="margin-top:14px">Avisos enviados</h4><ul class="sg-av">' + det.avisos.slice(0, 4).map(a => '<li>Cuota del <b>' + esc(dCorta(a.venc)) + '</b>: ' + [a.previo ? 'primer aviso ' + esc(dCorta(a.previo)) : '', a.vispera ? 'segundo aviso ' + esc(dCorta(a.vispera)) : ''].filter(Boolean).join(' · ') + '</li>').join('') + '</ul>' : '';
   const anot = det ? (det.anotaciones.length ? det.anotaciones.slice(0, 6).map(x => sgAnotHTML(x, false)).join('') : '<p class="sg-nota">Todavía no hay anotaciones de este cliente.</p>') : '<p class="sg-nota"><span class="giro chico"></span> Leyendo…</p>';
-  const botones = '<div class="vc-acc">' + (can('seguimiento') ? (d.c && d.c.estado === 'PROBABLE_PAGO' ? '<button class="btn principal chico" data-sg-reg="PAGO">Anotar que pagó</button>' : '') + '<button class="btn ' + (d.c && d.c.estado === 'PROBABLE_PAGO' ? '' : 'principal ') + 'chico" data-sg-reg="">Registrar gestión</button>' : '') + '<button class="btn chico" data-vc-cli="' + esc(d.linea) + '">Ver cliente</button></div>';
+  const botones = '<div class="vc-acc">' + (can('seguimiento') ? (d.c && d.c.estado === 'PROBABLE_PAGO' ? '<button class="btn principal chico" data-sg-reg="PAGO">Anotar que pagó</button>' : '') + '<button class="btn ' + (d.c && d.c.estado === 'PROBABLE_PAGO' ? '' : 'principal ') + 'chico" data-sg-reg="">Agregar acción</button>' : '') + '<button class="btn chico" data-vc-cli="' + esc(d.linea) + '">Ver cliente</button></div>';
   return '<div class="sg-det"><div class="sg-cols">' + izq + '<div><h4>Qué se ha hecho</h4><div class="sg-ans">' + anot + '</div>' + av + evo + '</div></div>' + botones + '</div>';
 }
 async function sgLlenarDetalle(btn, k) {
@@ -2341,7 +2340,7 @@ function abrirConfirmarRep11(archivo, rows, val) {
 function abrirRegistroSeg(o) {
   const hoy = (S.seg && S.seg.hoy) || (S.cola && S.cola.hoy) || '';
   const velo = abrirModal({
-    titulo: 'Registrar gestión',
+    titulo: 'Agregar acción',
     cuerpo: '<p class="para" style="margin:0 0 4px"><b>' + esc(o.cliente || 'Línea ' + o.linea) + '</b> · línea ' + esc(o.linea) + (o.cuota ? ' · cuota del ' + esc(dCorta(o.cuota)) : '') + '</p>' +
       '<fieldset class="motivos-desc"><legend>¿Qué pasó?</legend>' + SG_TIPOS.map(t => '<label class="mo"><input type="radio" name="sg-tipo" value="' + t[0] + '"' + (o.tipo === t[0] ? ' checked' : '') + '><span class="mo-txt">' + esc(t[1]) + '</span></label>').join('') + '</fieldset>' +
       '<div class="sg-dos" id="sg-caja" hidden><div class="campo"><label for="sg-fecha" id="sg-fecha-lb">Fecha</label><input id="sg-fecha" type="date"></div><div class="campo"><label for="sg-monto">Monto <em>(opcional)</em></label><input id="sg-monto" type="text" inputmode="decimal" placeholder="0.00"></div></div>' +
