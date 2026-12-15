@@ -1851,7 +1851,7 @@ function pintarCartera() {
   const monedas = Object.keys(c.totales).sort();
   const kp = monedas.map(m => '<div class="kpi' + (m === monedas[0] ? ' dest' : '') + '"><div class="t">Cartera en ' + m + '</div><div class="v">' + dineroC(c.totales[m].saldoTotal, m) + '</div><div class="m">' + pl(c.totales[m].lineas, 'línea', 'líneas') + '</div></div>' +
     '<div class="kpi"><div class="t">Vencido en ' + m + '</div><div class="v ' + (c.totales[m].saldoVencido > 0.005 ? 'rojo' : '') + '">' + dineroC(c.totales[m].saldoVencido, m) + '</div><div class="m">' + pl(c.totales[m].conVencido, 'cliente', 'clientes') + ' con atraso</div></div>').join('');
-  raiz.innerHTML = '<div class="titulo-pag"><div><h2>Cartera de clientes</h2><p class="para">Todas las líneas con su saldo, lo vencido y su próxima cuota.</p><p class="lead">Todas las líneas del Rep9 con corte ' + esc(cuandoTxt(c.corte.fechaHora)) + '. Toca una para ver el detalle del cliente.</p></div></div>' +
+  raiz.innerHTML = '<div class="titulo-pag"><div><h2>Cartera de clientes</h2><p class="para">Todas las líneas con su saldo, lo vencido y su próxima cuota.</p><p class="lead">Todas las líneas del Rep9 con corte ' + esc(cuandoTxt(c.corte.fechaHora)) + '. Toca una para ver el detalle del cliente.</p></div>' + importarBoton() + '</div>' +
     '<div class="kpis">' + kp + '</div>' +
     '<div class="herramientas"><div class="pildoras">' + Object.keys(F).map(k => '<button aria-pressed="' + (S.filtroCartera === k) + '" data-fc="' + k + '">' + F[k][0] + '<b>' + base.filter(F[k][1]).length + '</b></button>').join('') + '</div><input class="buscar" type="search" placeholder="Buscar cliente o línea" value="' + esc(S.busqueda) + '" aria-label="Buscar"></div>' +
     (lista.length ? '<div class="tabla-wrap"><table class="tabla"><thead><tr><th>Cliente</th><th class="der">Saldo total</th><th class="der">Vencido</th><th class="oculta-m">Próxima cuota</th><th></th></tr></thead><tbody>' +
@@ -2286,6 +2286,103 @@ function abrirCerrarPromesa(id, modo) {
   });
 }
 
+
+/* ═══════════════════════ IMPORTAR TASAS, CUENTA STP Y CORREOS DESDE EXCEL ═══════════════════════
+   Plantilla: No. de línea | Nombre del cliente | Tasa | Clabe STP | Correo o correos.
+   Primero se revisa todo y se muestra qué cambiaría; solo se guarda cuando el usuario confirma. */
+const puedeImportar = () => can('tasas') || can('catalogo');
+const importarBoton = () => (puedeImportar() ? '<button class="btn" data-importar>' + ico('subir') + 'Importar desde Excel</button>' : '');
+document.addEventListener('click', e => { if (e.target.closest('[data-importar]')) abrirImportar(); });
+
+function descargarPlantillaImportar() {
+  try {
+    const ws = XLSX.utils.aoa_to_sheet([['No. de línea', 'Nombre del cliente', 'Tasa', 'Clabe STP', 'Correo o correos']]);
+    for (let r = 2; r <= 2001; r++) ['A', 'D'].forEach(c => { ws[c + r] = { t: 's', v: '', z: '@' }; });   // línea y cuenta en texto: Excel no las recorta ni les quita ceros
+    ws['!ref'] = 'A1:E2001'; ws['!cols'] = [{ wch: 14 }, { wch: 38 }, { wch: 10 }, { wch: 22 }, { wch: 48 }];
+    const ayuda = XLSX.utils.aoa_to_sheet([
+      ['Cómo llenar la plantilla'],
+      ['No. de línea', 'Obligatorio. El número de la línea de crédito.'],
+      ['Nombre del cliente', 'Opcional. Solo se usa al dar de alta una línea nueva.'],
+      ['Tasa', 'Opcional. Puede ir como 36, 36% o 0.36 (entre 0 y 150 %). Vacía = no cambia la tasa.'],
+      ['Clabe STP', 'Opcional. 18 dígitos. Vacía = no cambia la cuenta. Deja la columna en formato Texto.'],
+      ['Correo o correos', 'Opcional. Varios separados por coma. Vacío = no cambian los correos.'],
+      ['Línea nueva', 'Para dar de alta una línea en correos hacen falta el correo y la cuenta STP.']]);
+    ayuda['!cols'] = [{ wch: 20 }, { wch: 90 }];
+    const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Plantilla'); XLSX.utils.book_append_sheet(wb, ayuda, 'Cómo llenarla');
+    XLSX.writeFile(wb, 'Plantilla_tasas_STP_correos.xlsx');
+    toast('Plantilla descargada.');
+  } catch (e) { toast('No se pudo generar la plantilla: ' + e.message, 'error'); }
+}
+
+function abrirImportar(msgError) {
+  const velo = abrirModal({
+    titulo: 'Importar desde Excel',
+    cuerpo: '<p>Actualiza de una sola vez la <b>tasa</b>, la <b>cuenta STP</b> y los <b>correos</b> de varios clientes. Antes de guardar te mostramos qué va a cambiar.</p>' +
+      '<p style="margin-top:8px;color:var(--g600)">La primera fila debe decir: <b>No. de línea, Nombre del cliente, Tasa, Clabe STP, Correo o correos</b>. Lo que dejes vacío no se cambia.</p>' +
+      '<div style="margin:14px 0"><button class="btn" data-plantilla>Descargar la plantilla</button></div>' +
+      '<div class="zona chica" data-zona-imp tabindex="0" role="button" aria-label="Elegir el archivo de Excel"><span class="z-ic">' + ico('subir') + '</span><strong>Arrastra tu Excel aquí</strong><span>o haz clic para elegirlo (.xlsx)</span></div>' +
+      '<input type="file" accept=".xlsx,.xls" hidden data-archivo-imp>' +
+      '<div class="error" id="imp-err" ' + (msgError ? '' : 'hidden') + ' style="margin-top:12px">' + esc(msgError || '') + '</div>',
+    pie: '<button class="btn" data-cerrar>Cancelar</button>', ancho: false
+  });
+  $('[data-cerrar]', velo).addEventListener('click', cerrarModal);
+  $('[data-plantilla]', velo).addEventListener('click', descargarPlantillaImportar);
+  const z = $('[data-zona-imp]', velo), inp = $('[data-archivo-imp]', velo);
+  z.addEventListener('click', () => inp.click());
+  z.addEventListener('keydown', ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); inp.click(); } });
+  z.addEventListener('dragover', ev => { ev.preventDefault(); z.classList.add('arrastre'); });
+  z.addEventListener('dragleave', () => z.classList.remove('arrastre'));
+  z.addEventListener('drop', ev => { ev.preventDefault(); z.classList.remove('arrastre'); if (ev.dataTransfer.files.length) revisarImportar(ev.dataTransfer.files[0], velo); });
+  inp.addEventListener('change', () => { if (inp.files.length) revisarImportar(inp.files[0], velo); inp.value = ''; });
+}
+
+async function revisarImportar(file, velo) {
+  const err = $('#imp-err', velo), z = $('[data-zona-imp]', velo);
+  err.hidden = true;
+  if (!/\.(xlsx|xls)$/i.test(file.name)) { err.textContent = 'Usa un archivo de Excel (.xlsx o .xls).'; err.hidden = false; return; }
+  z.innerHTML = '<span class="giro"></span><strong>Revisando ' + esc(file.name) + '…</strong>';
+  try {
+    const rows = await parseXlsx(file);
+    const v = await api('validarImportacion', rows);
+    if (!v.ok) { cerrarModal(); abrirImportar(v.error); return; }
+    abrirResumenImportar(file.name, rows, v);
+  } catch (e) { cerrarModal(); abrirImportar(e.message || String(e)); }
+}
+
+function impValor(campo, x) {
+  if (x === '' || x === null || x === undefined) return '<i style="color:var(--g500)">vacío</i>';
+  return esc(campo === 'Tasa' ? (Math.round(x * 10000) / 100) + ' %' : String(x));
+}
+
+function abrirResumenImportar(archivo, rows, v) {
+  const s = v.resumen, aplicables = s.nuevas + s.cambian;
+  const cifra = (n, t, rojo) => '<div><b class="num"' + (rojo && n ? ' style="color:var(--ladrillo)"' : '') + '>' + n + '</b><span>' + t + '</span></div>';
+  const cambios = v.cambios.slice(0, 40).map(c => '<tr><td class="num">' + esc(c.linea) + '</td><td>' + esc(c.cliente || '') + '</td><td>' + c.cambios.map(x => '<div><small style="color:var(--g600)">' + esc(x.campo) + '</small> ' + impValor(x.campo, x.antes) + ' <b>→</b> <b>' + impValor(x.campo, x.despues) + '</b></div>').join('') + '</td></tr>').join('');
+  const errores = v.errores.slice(0, 12).map(e => '<li><b>Fila ' + e.n + (e.linea ? ' · línea ' + esc(e.linea) : '') + ':</b> ' + esc(e.errores.join(' ')) + '</li>').join('');
+  const velo = abrirModal({
+    titulo: 'Esto es lo que cambiaría',
+    cuerpo: '<p style="margin-bottom:10px;color:var(--g600)">Archivo: <b>' + esc(archivo) + '</b>. Todavía no se guardó nada.</p>' +
+      '<div class="conteos">' + cifra(s.nuevas, 'líneas nuevas') + cifra(s.cambian, 'cambian') + cifra(s.sinCambios, 'sin cambios') + cifra(s.conError, 'con error', true) + '</div>' +
+      (v.ignoradas.length ? '<p class="nota" style="margin-top:10px">No se importa: ' + v.ignoradas.map(esc).join('; ') + '.</p>' : '') +
+      (cambios ? '<div class="tabla-wrap" style="margin-top:14px;max-height:260px;overflow:auto"><table class="tabla"><thead><tr><th>Línea</th><th>Cliente</th><th>Qué cambia</th></tr></thead><tbody>' + cambios + '</tbody></table></div>' + (v.cambios.length > 40 || v.hayMasCambios ? '<p class="nota" style="margin-top:6px">Se muestran los primeros 40; se guardan todos los que no tienen error.</p>' : '') : '') +
+      (errores ? '<div style="margin-top:14px"><b style="color:var(--ladrillo)">Filas con error (no se guardan)</b><ul class="sg-av" style="margin:6px 0">' + errores + '</ul>' + (v.errores.length > 12 || v.hayMasErrores ? '<p class="nota">Se muestran las primeras 12.</p>' : '') + '<button class="btn chico" data-imp-errores>Descargar los errores en Excel</button></div>' : '') +
+      '<div class="error" id="imp-err2" hidden style="margin-top:12px"></div>',
+    pie: '<button class="btn" data-cerrar>Cancelar</button><button class="btn principal grande" data-imp-ok' + (aplicables ? '' : ' disabled') + '>' + (aplicables ? 'Guardar ' + pl(aplicables, 'línea', 'líneas') : 'No hay nada que guardar') + '</button>', ancho: true
+  });
+  $('[data-cerrar]', velo).addEventListener('click', cerrarModal);
+  const be = $('[data-imp-errores]', velo);
+  if (be) be.addEventListener('click', () => descargarExcel('Errores_importacion.xlsx', [{ nombre: 'Errores', filas: [['Fila', 'Línea', 'Cliente', 'Error']].concat(v.errores.map(e => [e.n, e.linea, e.cliente, e.errores.join(' ')])) }]));
+  $('[data-imp-ok]', velo).addEventListener('click', async ev => {
+    const r = await accion(ev.currentTarget, () => api('aplicarImportacion', rows), { cargando: 'Guardando…', listo: 'Guardado', espera: 300 });
+    if (!r || !r.ok) { const e2 = $('#imp-err2', velo); e2.textContent = (r && r.error) || 'No se pudo guardar.'; e2.hidden = false; return; }
+    cerrarModal();
+    toast(pl(r.guardadas, 'línea guardada', 'líneas guardadas') + (r.omitidas ? ' · ' + r.omitidas + ' con error se omitieron' : '') + '. Quedó registrado en Cambios_Catalogo.');
+    S.datos = null; S.cartera = null; S.hoja = null;
+    if (S.vista === 'datos') cargarDatos(); else if (S.vista === 'cartera') cargarCartera();
+    if (S.cola) cargarCola(true);
+  });
+}
+
 /* ─── Ficha del cliente ────────────────────────────────────────────────── */
 function histSaldosHTML(f) {
   const h = f.historial || [], m = f.moneda;
@@ -2511,7 +2608,7 @@ function filaDatosHTML(x, tipo) {
 
 function pintarDatos() {
   const raiz = $('#v-datos'), c = S.datos;
-  const cab = '<div class="titulo-pag"><div><h2>Datos faltantes</h2><p class="para">Clientes a los que les falta correo, cuenta STP o tasa para poder avisarles bien.</p></div></div>';
+  const cab = '<div class="titulo-pag"><div><h2>Datos faltantes</h2><p class="para">Clientes a los que les falta correo, cuenta STP o tasa para poder avisarles bien.</p></div>' + importarBoton() + '</div>';
   if (!c || !c.ok) { raiz.innerHTML = cab + '<div class="panel">' + vacioHTML('datos', 'No se pudo leer', esc(c && c.error)) + '</div>'; return; }
   const a = c.auditoria;
   if (!a.cartera) { raiz.innerHTML = cab + '<div class="panel">' + vacioHTML('reportes', 'Primero sube un Rep9', 'La revisión compara los catálogos contra la cartera del Rep9.', false, '<div style="margin-top:16px"><button class="btn principal" data-ir="reportes">Cargar los reportes</button></div>') + '</div>'; enlazarGeneral(raiz); return; }
