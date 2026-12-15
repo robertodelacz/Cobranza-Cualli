@@ -44,7 +44,7 @@ const log = []; const check = (n, ok, x) => { log.push((ok ? 'ok   - ' : 'FALLA 
   // ── Sin Rep 11
   await page.evaluate(() => irA('seg')); await page.waitForSelector('#v-seg .sg-rep'); await page.waitForTimeout(500);
   check('sin Rep 11 pide cargarlo con la fecha de mañana', /Rep 11/.test(await page.textContent('#v-seg .sg-rep')) && /jueves 27 de agosto/.test(await page.textContent('#v-seg .sg-rep')));
-  check('hay cuatro pestañas', (await page.$$('#v-seg .av-tab')).length === 4);
+  check('hay cinco pestañas (incluye "Qué cambió")', (await page.$$('#v-seg .av-tab')).length === 5);
   check('la pestaña por omisión es "Por confirmar" y muestra a los avisados', /Por confirmar/.test(await page.textContent('#v-seg .av-tab[aria-selected="true"]')) && (await page.$$('#v-seg .sg-item')).length === 4);
   check('dice que falta el Rep 11 para saber', /Falta el Rep 11 para saber/.test(await page.textContent('#v-seg')));
   await shot('sg1_sin_rep11', true);

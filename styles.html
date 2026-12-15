@@ -1470,6 +1470,29 @@ body {
   .sg-tr { font-size: 12px; padding: 6px 8px; gap: 4px; }
 }
 
+/* ── Qué cambió (comparativo entre cortes del Rep 11, dentro de Seguimiento) ── */
+.cv-barra { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin: 0 0 4px; }
+.cv-sel { display: inline-flex; align-items: center; gap: 10px; font-size: 14.5px; color: var(--g700); }
+.cv-sel select { padding: 8px 12px; border: 1px solid var(--g300); border-radius: 10px; background: #fff; font: inherit; color: var(--g900); }
+.cv-kpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 6px 0 16px; }
+.cv-kpi { display: flex; flex-direction: column; gap: 3px; padding: 14px 16px; background: #fff; border: 1.5px solid var(--g200); border-radius: 12px; }
+.cv-kpi span { font-size: 13px; color: var(--g600); }
+.cv-kpi b { font: 600 21px/1.15 var(--f-titulo); color: var(--g900); letter-spacing: -0.01em; }
+.cv-kpi small { font-size: 12.5px; color: var(--g500); }
+.cv-kpi.clave { background: #FFF8E1; border-color: var(--amarillo-fuerte); }
+.cv-sube { color: var(--ladrillo); font-weight: 600; }
+.cv-baja { color: var(--g700); font-weight: 600; }
+.cv-m-delta { display: none; font-weight: 400; font-size: 12px; }
+.cv-comps { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 10px; }
+.cv-comp { background: #fff; border: 1px solid #F0DFA6; border-radius: 9px; padding: 5px 10px; font-size: 13px; color: var(--g800); }
+.sg-tr.cv-tr { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) minmax(0, .7fr) minmax(0, 1.6fr); }
+.sg-tr.cv-tr span:nth-child(4) { text-align: left; }
+.sg-tr.cv-tr.apagado { color: var(--g500); font-style: italic; }
+.cv-sal { display: grid; grid-template-columns: minmax(0, 1fr) 130px 210px 160px auto; align-items: center; gap: 12px; padding: 11px 18px; border-bottom: 1px solid var(--g100); }
+.cv-sal:last-child { border-bottom: 0; }
+@media (max-width: 900px) { .cv-kpis { grid-template-columns: minmax(0, 1fr); } .cv-sal { grid-template-columns: minmax(0, 1fr) auto; } .cv-sal > :nth-child(n+3) { grid-column: 1 / -1; justify-self: start; } }
+@media (max-width: 640px) { .cv-m-delta { display: block; } .sg-tr.cv-tr { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .sg-tr.cv-tr span:nth-child(n+3) { display: none; } }
+
 /* ── Pestañas del módulo (el menú lateral tiene solo 4 módulos) ── */
 .mod-tabs { margin: -6px 0 18px; }
 .mod-tabs[hidden] { display: none; }

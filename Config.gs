@@ -48,6 +48,7 @@ const CONFIG_DEFAULTS = [
   ['CHAT_SEGUIMIENTO', true, 'TRUE = cada día hábil se publica en el Chat el seguimiento de cobranza: promesas de pago de hoy o vencidas, avisados que todavía no se sabe si pagaron y cuotas vencidas sin gestión.'],
   ['HORA_SEGUIMIENTO', 12, 'Hora (0-23) del aviso de seguimiento de cobranza en el Chat. Si la cambias, reinstala los triggers.'],
   ['SEGUIMIENTO_DIAS', 20, 'Cuántos días hacia atrás se vigilan los avisos enviados cuya cuota ya venció, para confirmar si pagaron.'],
+  ['CARTERA_DIAS_MIN', 2, 'En "Cartera vencida": desde cuántos días vencido cuenta un contrato. Con 2, lo que lleva 1 día vencido todavía no se cuenta (da tiempo de que el pago se refleje).'],
   ['SEGUIMIENTO_TOLERANCIA', 3, 'Días de margen al comparar la fecha de la cuota con los días vencidos del Rep 11 (cubre fines de semana y días inhábiles).'],
   ['ENVIAR_CON_REPORTES_VIEJOS', true, 'TRUE = si el Rep9 o el Rep1 ya no están al día, los avisos de hoy salen igual (con una advertencia) y tú decides si descartar o cargar el Rep9 de hoy. FALSE = no sale ningún aviso hasta cargar los reportes.'],
   ['TOPE_EDAD_REP9_DIAS_HABILES', 3, 'Con ENVIAR_CON_REPORTES_VIEJOS = TRUE: antigüedad máxima del Rep9 (días hábiles) para enviar con saldos viejos. Pasado el tope, los avisos se bloquean.'],

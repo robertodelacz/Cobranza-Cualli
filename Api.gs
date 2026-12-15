@@ -517,6 +517,7 @@ const VALIDADORES_CONFIG = {
   HORA_SEGUIMIENTO: v => /^\d+$/.test(v) && Number(v) <= 23,
   SEGUIMIENTO_DIAS: v => /^\d+$/.test(v) && Number(v) >= 3 && Number(v) <= 90,
   SEGUIMIENTO_TOLERANCIA: v => /^\d+$/.test(v) && Number(v) <= 10,
+  CARTERA_DIAS_MIN: v => /^\d+$/.test(v) && Number(v) <= 30,
   CHAT_RESUMEN_DIAS: v => /^\d+$/.test(v) && Number(v) >= 1 && Number(v) <= 14,
   ID_ARCHIVO_SHEETS: v => v === '' || /[A-Za-z0-9_-]{20,}/.test(v),
   ID_HOJA_GID: v => /^\d*$/.test(v),
@@ -638,6 +639,7 @@ function getCartera() { return envolver_(() => { requerir_('ver'); return armarC
 // ─── SEGUIMIENTO DE COBRANZA (Rep 11 y bitácora) ───────────────────────────
 
 function getSeguimiento() { return envolver_(() => { requerir_('ver'); return armarSeguimiento_(); }); }
+function getCarteraVencida(fecha) { return envolver_(() => { requerir_('ver'); return armarCarteraVencida_(String(fecha || '')); }); }
 function getSeguimientoLinea(linea) { return envolver_(() => { requerir_('ver'); return armarSeguimientoLinea_(linea); }); }
 
 function validarRep11(rows) { return envolver_(() => { requerir_('seguimiento'); return validarRep11_(rows); }); }

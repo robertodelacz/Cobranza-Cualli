@@ -2006,7 +2006,92 @@ async function cargarSeg() {
   if (!S.seg || !S.seg.ok) { raiz.innerHTML = sgCab() + '<div class="cargando"><span class="giro"></span>Leyendo el seguimiento…</div>'; S.seg = await api('getSeguimiento'); contadores(); }
   pintarSeg();
 }
-async function refrescarSeg() { S.seg = await api('getSeguimiento'); S.segDet = {}; contadores(); if (S.vista === 'seg') pintarSeg(); }
+async function refrescarSeg() { S.cv = null; S.seg = await api('getSeguimiento'); S.segDet = {}; contadores(); if (S.vista === 'seg') pintarSeg(); }
+/* ─── Cartera vencida: comparativo entre cortes del Rep 11 ─────────────── */
+const CV_EV = { NUEVA: ['oscuro', 'Entró este corte'], CRUZO: ['amarillo', 'Pasó a vencida'], PERMANECE: ['', ''] };
+const CV_COMP = [['nuevos', 'Contratos nuevos'], ['cruzaron', 'Pasaron a vencidos'], ['liquidados', 'Liquidados'], ['bajaron', 'Dejaron de contar'], ['cambioImporte', 'Cambio de importe']];
+const CV_CONTRATO = { NUEVO: 'Contrato nuevo', CRUZO: 'Pasó a vencido', CAMBIO: 'Cambió el importe', SIN_CAMBIO: 'Sin cambio', BAJO: 'Dejó de contar', LIQUIDADO: 'Ya no aparece (pagado)', NO_CUENTA: 'Aún no cuenta', CUENTA: '' };
+async function cargarCambios(fecha) {
+  if (S.cvCargando) return; S.cvCargando = true;
+  try { S.cv = await api('getCarteraVencida', fecha || ''); S.cvAbiertas = new Set(); S.cvMostrar = 60; } finally { S.cvCargando = false; }
+  if (S.vista === 'seg' && S.segTab === 'cambio') pintarSeg();
+}
+function cvSigno(n, mon) { return (n > 0 ? '+' : n < 0 ? '−' : '') + dinero(Math.abs(n), mon); }
+function cvFiltros(sinPrevio) {
+  return sinPrevio ? { todos: ['Todos', () => true] } : {
+    cambian: ['Cambiaron', l => l.deltaSaldo !== 0], suben: ['Subió', l => l.deltaSaldo > 0], bajan: ['Bajó', l => l.deltaSaldo < 0], nuevas: ['Nuevos vencidos', l => l.evento === 'NUEVA' || l.evento === 'CRUZO'], todos: ['Todos', () => true]
+  };
+}
+function cvDetalle(l) {
+  let cab = '';
+  if (l.componentes) {
+    const cajas = CV_COMP.filter(c => l.componentes[c[0]] && l.componentes[c[0]].n).map(c => '<span class="cv-comp">' + c[1] + ' (' + l.componentes[c[0]].n + '): <b>' + cvSigno(l.componentes[c[0]].monto, l.moneda) + '</b></span>').join('');
+    cab = '<div class="cv-comps"><span class="cv-comp">Antes ' + dinero(l.saldoPrevio, l.moneda) + ' → ahora <b>' + dinero(l.saldo, l.moneda) + '</b></span>' + (cajas || '<span class="cv-comp">Sin cambios en los contratos</span>') + '</div>' +
+      (l.cuadra ? '' : '<p class="sg-nota">Los componentes no cuadran con el cambio de esta línea. Revisa si hay contratos repetidos en alguno de los cortes.</p>');
+  }
+  const filas = l.detalle.map(c => '<div class="sg-tr cv-tr' + (c.cuenta ? '' : ' apagado') + '"><span>' + esc(c.contrato) + '</span><span class="num">' + dinero(c.vencido, l.moneda) + '</span><span class="num">' + pl(c.dias, 'día', 'días') + '</span><span>' + esc(c.evento === 'NO_CUENTA' ? 'Aún no cuenta (menos de ' + S.cv.diasMin + ' días)' : CV_CONTRATO[c.evento] || '') + '</span></div>').join('');
+  const g = l.promesa ? 'Prometió pagar el ' + dma(l.promesa.fechaRef) : l.ultimo ? 'Último movimiento: ' + l.ultimo.tipoTxt + ' · ' + dCorta(l.ultimo.fecha.slice(0, 10)) : 'Todavía no hay nada anotado de este cliente.';
+  return cab + '<div class="sg-tab"><div class="sg-tr cv-tr h"><span>Contrato</span><span class="num">Vencido</span><span class="num">Días</span><span>Qué pasó</span></div>' + filas + '</div>' +
+    '<p class="sg-nota">' + esc(g) + '</p><div class="vc-acc"><button class="btn chico" data-cv-ir="' + esc(l.linea) + '">Ver seguimiento</button><button class="btn chico" data-ficha="' + esc(l.linea) + '">Ficha del cliente</button></div>';
+}
+function cvFila(l) {
+  const k = l.linea, ab = S.cvAbiertas.has(k);
+  const ev = CV_EV[l.evento] && CV_EV[l.evento][1] ? '<span class="chip ' + CV_EV[l.evento][0] + '">' + CV_EV[l.evento][1] + '</span>' : '';
+  const delta = l.deltaSaldo === null ? '<small>Primer corte</small>' : l.deltaSaldo === 0 ? '<small>Sin cambio</small>' : '<b class="' + (l.deltaSaldo > 0 ? 'cv-sube' : 'cv-baja') + '">' + (l.deltaSaldo > 0 ? '▲ ' : '▼ ') + cvSigno(l.deltaSaldo, l.moneda) + '</b>';
+  const dd = l.deltaDias ? '<small class="sg-sub">' + (l.deltaDias > 0 ? '+' : '−') + pl(Math.abs(l.deltaDias), 'día', 'días') + '</small>' : '';
+  return '<div class="vc-item sg-item"><button class="vc-fila sg-fila" data-cv-fila="' + esc(k) + '" aria-expanded="' + ab + '"><span class="vc-q"><b title="' + esc(l.cliente) + '">' + esc(l.cliente) + '</b><small>' + (l.numCliente ? 'Cliente ' + esc(l.numCliente) + ' · ' : '') + 'Línea ' + esc(l.linea) + (l.contratos > 1 ? ' · ' + l.contratos + ' contratos' : '') + '</small></span>' +
+    '<span class="sg-c2 oculta-m">' + sgChipDias(l.dias, rangoDiasK(l.dias)) + ' ' + ev + dd + '</span><span class="vc-m tot num">' + dinero(l.saldo, l.moneda) + '</span><span class="sg-c4 oculta-m">' + delta + '</span><span class="av-chev vc-ch">' + ico('abajo') + '</span></button>' +
+    '<div class="vc-cuerpo sg-cuerpo" ' + (ab ? '' : 'hidden') + '>' + (ab ? '<div class="sg-det">' + cvDetalle(l) + '</div>' : '') + '</div></div>';
+}
+function rangoDiasK(d) { return d <= 30 ? 'r0' : d <= 60 ? 'r1' : d <= 90 ? 'r2' : d <= 180 ? 'r3' : 'r4'; }
+function cvHTML() {
+  const d = S.cv;
+  if (!d) { if (!S.cvCargando) cargarCambios(''); return '<div class="cargando"><span class="giro"></span>Comparando los cortes del Rep 11…</div>'; }
+  if (!d.ok) return '<div class="panel"><div class="vacio"><b>No se pudo comparar los cortes</b>' + esc(d.error || 'Intenta de nuevo.') + '</div></div>';
+  if (!d.hayDatos) return sgFilaVacia(['Todavía no hay cortes del Rep 11', 'Cada Rep 11 que cargues se guarda y aquí se compara contra el anterior.']);
+  if (!S.cvAbiertas) S.cvAbiertas = new Set(); if (!S.cvMostrar) S.cvMostrar = 60;
+  const monedas = Object.keys(d.monedas).sort((a, b) => a === 'MXN' ? -1 : b === 'MXN' ? 1 : a < b ? -1 : 1);
+  if (!monedas.length) return sgFilaVacia(['Nada vencido en este corte', 'Ningún contrato llega a ' + pl(d.diasMin, 'día', 'días') + ' vencido.']);
+  if (!S.cvMon || monedas.indexOf(S.cvMon) < 0) S.cvMon = monedas[0];
+  const t = d.monedas[S.cvMon], F = cvFiltros(d.sinPrevio);
+  if (!F[S.cvFiltro]) S.cvFiltro = d.sinPrevio ? 'todos' : 'cambian';
+  const q = S.busqueda.trim().toLowerCase();
+  const base = d.lineas.filter(l => l.moneda === S.cvMon && (!q || (l.linea + ' ' + l.cliente + ' ' + l.numCliente).toLowerCase().indexOf(q) >= 0));
+  const lista = base.filter(F[S.cvFiltro][1]);
+  const sel = '<label class="cv-sel">Corte del <select data-cv-corte aria-label="Corte a revisar">' + d.cortes.map(f => '<option value="' + f + '"' + (f === d.sel ? ' selected' : '') + '>' + esc(dLargaAnio(f)) + '</option>').join('') + '</select></label>';
+  const comp = d.prev ? 'Comparado contra el corte del <b>' + esc(dLargaAnio(d.prev)) + '</b>.' : 'Es el primer corte guardado: todavía no hay con qué compararlo.';
+  const nota = '<p class="sg-nota">' + comp + ' Solo cuentan los contratos con ' + pl(d.diasMin, 'día', 'días') + ' vencido o más.' + (d.repetidos ? ' Hay ' + d.repetidos + ' contrato(s) repetidos en los cortes; el comparativo puede no cuadrar.' : '') + '</p>';
+  const kp = (ttl, val, sub, clase) => '<div class="cv-kpi ' + (clase || '') + '"><span>' + ttl + '</span><b class="num">' + val + '</b><small>' + sub + '</small></div>';
+  const pil = monedas.length > 1 ? '<div class="pildoras" style="margin-bottom:10px">' + monedas.map(m => '<button aria-pressed="' + (S.cvMon === m) + '" data-cvm="' + m + '">' + (m === 'USD' ? 'Dólares' : m === 'MXN' ? 'Pesos' : m) + '</button>').join('') + '</div>' : '';
+  const kpis = '<div class="cv-kpis">' + kp('Saldo vencido', dinero(t.saldo, S.cvMon), pl(t.lineas, 'cliente', 'clientes') + ' con vencido', 'clave') +
+    (d.prev ? kp('Cambio contra el corte anterior', (t.delta > 0 ? '▲ ' : t.delta < 0 ? '▼ ' : '') + (t.delta === 0 ? 'Sin cambio' : cvSigno(t.delta, S.cvMon)), 'Antes: ' + dinero(t.saldoPrevio, S.cvMon)) +
+      kp('Entraron / salieron', t.entradas + ' / ' + t.salidas, 'Lo que salió tenía ' + dinero(t.saldoSalidas, S.cvMon)) : kp('Cambio contra el corte anterior', '—', 'Primer corte')) + '</div>';
+  const herr = '<div class="herramientas"><div class="pildoras">' + Object.keys(F).map(k => '<button aria-pressed="' + (S.cvFiltro === k) + '" data-cvf="' + k + '">' + F[k][0] + '<b>' + base.filter(F[k][1]).length + '</b></button>').join('') + '</div>' +
+    '<input class="buscar" type="search" placeholder="Buscar cliente, número o línea" value="' + esc(S.busqueda) + '" aria-label="Buscar cliente, número o línea"></div>';
+  const cuerpo = !lista.length ? sgFilaVacia(['Sin resultados', 'Cambia el filtro o la búsqueda.']) :
+    '<div class="panel sg-lista">' + sgEnc('Días vencido', 'Saldo vencido', 'Cambio') + lista.slice(0, S.cvMostrar).map(cvFila).join('') + '</div>' +
+    (lista.length > S.cvMostrar ? '<div style="text-align:center;margin-top:16px"><button class="btn" data-cv-mas>Mostrar más (' + (lista.length - S.cvMostrar) + ' restantes)</button></div>' : '');
+  const sal = d.salidas.filter(s => s.moneda === S.cvMon);
+  const salH = sal.length ? sgBloque('Salieron de la cartera vencida (' + sal.length + ')', 'Estaban vencidos en el corte anterior y ya no. Lo normal es que hayan pagado: confírmalo en Seguimiento.',
+    '<div class="panel sg-lista">' + sal.slice(0, 80).map(s => '<div class="cv-sal"><div class="vc-q"><b>' + esc(s.cliente) + '</b><small>Línea ' + esc(s.linea) + ' · tenía ' + pl(s.diasPrevios, 'día', 'días') + ' vencido</small></div><span class="num">' + dinero(s.saldoPrevio, s.moneda) + '</span><span class="chip ' + (s.motivo === 'NO_APARECE' ? 'oscuro' : '') + '">' + (s.motivo === 'NO_APARECE' ? 'Ya no aparece en el reporte' : 'Solo le quedan deudas recientes') + '</span>' + sgChipGest(s.gestion) + '<button class="btn chico" data-cv-ir="' + esc(s.linea) + '">Ver seguimiento</button></div>').join('') + '</div>') : '';
+  return '<div class="cv-barra">' + sel + '</div>' + nota + pil + kpis + herr + cuerpo + salH;
+}
+function cvIrASeguimiento(linea) { S.busqueda = linea; S.segTab = 'cobranza'; S.segGest = 'todos'; S.segRango = null; S.segMostrar = 60; pintarSeg(); window.scrollTo({ top: 0, behavior: 'smooth' }); }
+function enlazarCartv(raiz) {
+  const sel = $('[data-cv-corte]', raiz); if (sel) sel.addEventListener('change', () => { S.cv = null; S.busqueda = ''; S.cvFiltro = null; cargarCambios(sel.value); pintarSeg(); });
+  $$('[data-cvm]', raiz).forEach(b => b.addEventListener('click', () => { S.cvMon = b.dataset.cvm; S.cvMostrar = 60; pintarSeg(); }));
+  $$('[data-cvf]', raiz).forEach(b => b.addEventListener('click', () => { S.cvFiltro = b.dataset.cvf; S.cvMostrar = 60; pintarSeg(); }));
+  const mas = $('[data-cv-mas]', raiz); if (mas) mas.addEventListener('click', () => { S.cvMostrar += 120; pintarSeg(); });
+  const buscar = $('.buscar', raiz); if (buscar) buscar.addEventListener('input', () => { S.busqueda = buscar.value; S.cvMostrar = 60; pintarSeg(); });
+  $$('[data-cv-fila]', raiz).forEach(b => b.addEventListener('click', () => {
+    const k = b.dataset.cvFila, abrir = b.getAttribute('aria-expanded') !== 'true', cu = b.nextElementSibling;
+    b.setAttribute('aria-expanded', abrir ? 'true' : 'false');
+    if (abrir) { S.cvAbiertas.add(k); const l = S.cv.lineas.find(x => x.linea === k); cu.hidden = false; cu.innerHTML = '<div class="sg-det">' + cvDetalle(l) + '</div>'; enlazarGeneral(cu); $$('[data-cv-ir]', cu).forEach(x => x.addEventListener('click', () => cvIrASeguimiento(x.dataset.cvIr))); }
+    else { S.cvAbiertas.delete(k); cu.hidden = true; cu.innerHTML = ''; }
+  }));
+  $$('[data-cv-ir]', raiz).forEach(b => b.addEventListener('click', () => cvIrASeguimiento(b.dataset.cvIr)));
+}
+
 function sgCab() { return '<div class="titulo-pag"><div><h2>Seguimiento de cobranza</h2><p class="para">Qué pasó con los clientes que ya recibieron su aviso, cuántos días llevan vencidos y qué se ha hecho con cada uno.</p></div></div>'; }
 function sgChipGest(g) { const c = SG_GEST[g] || ['', g]; return '<span class="chip ' + c[0] + '">' + c[1] + '</span>'; }
 function sgChipDias(dias, rango) { return '<span class="chip ' + (SG_RANGO_CHIP[rango] || '') + '">' + pl(dias, 'día', 'días') + ' vencido</span>'; }
@@ -2120,14 +2205,15 @@ function pintarSeg() {
   if (!S.segMostrar) S.segMostrar = 60;
   const r = s.resumen;
   const tabs = [['confirmar', 'Por confirmar', 'Avisados que ya debieron pagar', r.porConfirmar, r.porConfirmar ? '' : ''], ['cobranza', 'Cobranza administrativa', 'Saldo vencido según el Rep 11', s.rep11.cargado ? r.lineas : 0, ''],
+    ['cambio', 'Qué cambió', 'Contra el corte anterior del Rep 11', S.cv && S.cv.ok && S.cv.hayDatos && !S.cv.sinPrevio ? S.cv.lineas.filter(l => l.deltaSaldo !== 0).length + S.cv.salidas.length : '·', ''],
     ['promesas', 'Promesas de pago', 'Quién dijo que pagaría y cuándo', s.promesas.length, r.promesasVencidas ? 'alerta' : ''], ['bitacora', 'Bitácora', 'Todo lo anotado', s.bitacora.length, '']];
   if (!S.segTab || !tabs.some(t => t[0] === S.segTab)) S.segTab = r.porConfirmar ? 'confirmar' : 'cobranza';
   const tabsH = '<div class="av-tabs" role="tablist" aria-label="Secciones del seguimiento">' + tabs.map(t => '<button class="av-tab ' + t[4] + '" role="tab" aria-selected="' + (S.segTab === t[0]) + '" data-sgtab="' + t[0] + '"><b class="num">' + t[3] + '</b><span class="tx"><strong>' + t[1] + '</strong><small>' + esc(t[2]) + '</small></span></button>').join('') + '</div>';
   const chat = can('seguimiento') ? '<div style="display:flex;justify-content:flex-end;margin:-6px 0 10px"><button class="btn chico" data-sg-chat>' + icoI('enviar') + 'Enviar el seguimiento al Chat</button></div>' : '';
-  const cuerpo = S.segTab === 'confirmar' ? sgTabConfirmar(s) : S.segTab === 'cobranza' ? sgTabCobranza(s) : S.segTab === 'promesas' ? sgTabPromesas(s) : sgTabBitacora(s);
+  const cuerpo = S.segTab === 'confirmar' ? sgTabConfirmar(s) : S.segTab === 'cobranza' ? sgTabCobranza(s) : S.segTab === 'cambio' ? cvHTML() : S.segTab === 'promesas' ? sgTabPromesas(s) : sgTabBitacora(s);
   const enfoque = document.activeElement && document.activeElement.classList.contains('buscar') ? document.activeElement.selectionStart : null;
   raiz.innerHTML = sgCab() + sgTarjetaRep(s) + chat + tabsH + '<div class="sg-cuerpo-tab">' + cuerpo + '</div>';
-  enlazarGeneral(raiz); enlazarSeg(raiz);
+  enlazarGeneral(raiz); enlazarSeg(raiz); if (S.segTab === 'cambio') enlazarCartv(raiz);
   if (enfoque !== null) { const n = $('.buscar', raiz); if (n) { n.focus(); n.setSelectionRange(enfoque, enfoque); } }
   S.segAbiertas.forEach(k => { const b = $('[data-sg-fila="' + k.replace(/"/g, '\\"') + '"]', raiz); if (b) sgLlenarDetalle(b, k); });
 }
@@ -2706,6 +2792,7 @@ const CONFIG_TABS = [
       ['CHAT_MENCION', 'A quién mencionar en el Chat', 'Escribe all para avisar a todo el espacio, o el ID de una persona (users/123…). Vacío = sin mencionar a nadie.', 'txt', 'h']] },
     { t: 'Seguimiento de cobranza', n: 'Cómo se vigila qué pasó con los clientes que ya recibieron su aviso.', p: [
       ['SEGUIMIENTO_DIAS', 'Días que se vigila un aviso', 'Cuántos días hacia atrás se revisan los avisos enviados cuya cuota ya venció, para confirmar si pagaron.', 'num', 'h'],
+      ['CARTERA_DIAS_MIN', 'Días mínimos para contar un vencido', 'En "Cartera vencida": un contrato cuenta desde este número de días vencido. Con 2, lo que lleva solo 1 día todavía no se cuenta.', 'num', 'h'],
       ['SEGUIMIENTO_TOLERANCIA', 'Margen de días contra el Rep 11', 'Al comparar la fecha de la cuota con los días vencidos del Rep 11. Cubre fines de semana y días inhábiles. Lo normal es 3.', 'num', 'h']] }] },
   { id: 'correo', t: 'Correo', n: 'Cómo se ve el aviso que recibe el cliente.', grupos: [
     { t: 'Remitente y firma', p: [

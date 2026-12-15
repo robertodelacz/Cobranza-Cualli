@@ -412,6 +412,139 @@ function armarSeguimientoLinea_(linea) {
   return { ok: true, linea: linea, anotaciones: anot, historialRep11: hist, avisos: av };
 }
 
+// ─── Cartera vencida: comparativo entre cortes del Rep 11 ─────────────────
+// Lee el histórico (Hist_Rep11): no pide ninguna carga nueva. Compara el corte elegido contra el anterior,
+// contrato por contrato, y explica el cambio de saldo de cada línea. Los importes de cada moneda van aparte.
+
+/** Cortes guardados, uno por fecha de reporte (si se cargó dos veces el mismo día, vale el último). */
+function cortesHistRep11_() {
+  const sh = spreadsheet_().getSheetByName(SHEETS.HIST_REP11);
+  if (!sh || sh.getLastRow() < 2) return { sh: sh, cortes: [] };
+  const n = sh.getLastRow() - 1;
+  const ab = sh.getRange(2, 1, n, 2).getValues();
+  const porFecha = new Map();
+  ab.forEach((r, i) => {
+    const id = String(r[0] || ''), F = String(r[1] instanceof Date ? Utilities.formatDate(r[1], TZ, 'yyyy-MM-dd') : r[1] || '').replace(/^'/, '').slice(0, 10);
+    if (!id || !/^\d{4}-\d{2}-\d{2}$/.test(F)) return;
+    const e = porFecha.get(F);
+    if (!e) porFecha.set(F, { fecha: F, id: id, desde: i + 2, hasta: i + 2 });
+    else if (e.id === id) e.hasta = i + 2;
+    else porFecha.set(F, { fecha: F, id: id, desde: i + 2, hasta: i + 2 });   // las cargas se agregan al final: si ese día se cargó dos veces, vale la última
+  });
+  const cortes = Array.from(porFecha.values()).sort((a, b) => a.fecha < b.fecha ? 1 : -1);
+  return { sh: sh, cortes: cortes };
+}
+
+function leerCorteHist_(sh, c) {
+  if (!c) return [];
+  return sh.getRange(c.desde, 1, c.hasta - c.desde + 1, HIST_REP11_HEADERS.length).getValues()
+    .filter(r => String(r[0]) === c.id && normLinea_(r[2]))
+    .map(r => ({ linea: normLinea_(r[2]), numCliente: String(r[3] || ''), cliente: String(r[4] || ''), contrato: String(r[5] || ''), moneda: String(r[6] || 'MXN').toUpperCase() || 'MXN',
+      vencido: round2_(num_(r[12])), dias: Math.max(0, Math.round(num_(r[13]))) }));
+}
+
+/** Foto de un corte: contratos por clave y líneas agrupadas. */
+function fotoCorte_(filas, diasMin) {
+  const contratos = new Map(), lineas = new Map(), datos = new Map();
+  let repetidos = 0;
+  filas.forEach(r => {
+    if (!datos.has(r.linea)) datos.set(r.linea, r);
+    const k = r.linea + '|' + r.contrato;
+    if (contratos.has(k)) repetidos++;
+    contratos.set(k, { linea: r.linea, contrato: r.contrato, moneda: r.moneda, cent: Math.round(r.vencido * 100), dias: r.dias, cuenta: r.dias >= diasMin });
+  });
+  contratos.forEach(c => {
+    let l = lineas.get(c.linea);
+    const f = datos.get(c.linea);
+    if (!l) { l = { linea: c.linea, numCliente: f.numCliente, cliente: f.cliente, moneda: c.moneda, cent: 0, dias: 0, contratos: 0, enReporte: true }; lineas.set(c.linea, l); }
+    if (c.cuenta) { l.cent += c.cent; l.contratos++; if (c.dias > l.dias) l.dias = c.dias; }
+  });
+  return { contratos: contratos, lineas: lineas, repetidos: repetidos };
+}
+
+function armarCarteraVencida_(fecha) {
+  const diasMin = Math.max(0, Math.round(cfgNum_('CARTERA_DIAS_MIN', 2)));
+  const { sh, cortes } = cortesHistRep11_();
+  if (!cortes.length) return { ok: true, hayDatos: false, diasMin: diasMin, cortes: [] };
+  let i = cortes.findIndex(c => c.fecha === fecha); if (i < 0) i = 0;
+  const sel = cortes[i], prev = cortes[i + 1] || null;
+  const act = fotoCorte_(leerCorteHist_(sh, sel), diasMin), pre = prev ? fotoCorte_(leerCorteHist_(sh, prev), diasMin) : null;
+  const hoy = hoyKey_();
+  const comp = new Map(), ev = new Map();
+  const C = linea => { let c = comp.get(linea); if (!c) { c = { nuevos: { n: 0, cent: 0 }, cruzaron: { n: 0, cent: 0 }, liquidados: { n: 0, cent: 0 }, bajaron: { n: 0, cent: 0 }, cambioImporte: { n: 0, cent: 0 } }; comp.set(linea, c); } return c; };
+  const suma = (o, cent) => { o.n++; o.cent += cent; };
+  act.contratos.forEach((a, k) => {
+    const p = pre ? pre.contratos.get(k) : null;
+    let e;
+    if (!pre) e = a.cuenta ? 'CUENTA' : 'NO_CUENTA';
+    else if (a.cuenta) {
+      if (!p) { e = 'NUEVO'; suma(C(a.linea).nuevos, a.cent); }
+      else if (!p.cuenta) { e = 'CRUZO'; suma(C(a.linea).cruzaron, a.cent); }
+      else if (p.cent !== a.cent) { e = 'CAMBIO'; suma(C(a.linea).cambioImporte, a.cent - p.cent); }
+      else e = 'SIN_CAMBIO';
+    } else if (p && p.cuenta) { e = 'BAJO'; suma(C(a.linea).bajaron, -p.cent); }
+    else e = 'NO_CUENTA';
+    ev.set(k, e);
+  });
+  const liquidados = new Map();
+  if (pre) pre.contratos.forEach((p, k) => {
+    if (!act.contratos.has(k) && p.cuenta) { suma(C(p.linea).liquidados, -p.cent); if (!liquidados.has(p.linea)) liquidados.set(p.linea, []); liquidados.get(p.linea).push(p); }
+  });
+  const seg = new Map();
+  leerSeguimiento_().forEach(x => { if (!x.linea) return; if (!seg.has(x.linea)) seg.set(x.linea, []); seg.get(x.linea).push(x); });
+  const pesos = o => { const r = {}; Object.keys(o).forEach(k => r[k] = { n: o[k].n, monto: o[k].cent / 100 }); return r; };
+
+  const lineas = [];
+  act.lineas.forEach(l => {
+    if (l.contratos === 0) return;                                   // ningún contrato llega al mínimo de días
+    const p = pre ? pre.lineas.get(l.linea) : null;
+    const prevCuenta = p && p.contratos > 0;
+    const c = comp.get(l.linea), tot = c ? Object.keys(c).reduce((s, k) => s + c[k].cent, 0) : 0;
+    const previoCent = prevCuenta ? p.cent : 0;
+    const g = estadoGestion_(seg.get(l.linea) || [], true, hoy);
+    const detalle = [];
+    act.contratos.forEach((x, k) => { if (x.linea === l.linea) detalle.push({ contrato: x.contrato, vencido: x.cent / 100, dias: x.dias, cuenta: x.cuenta, evento: ev.get(k) || '' }); });
+    (liquidados.get(l.linea) || []).forEach(x => detalle.push({ contrato: x.contrato, vencido: x.cent / 100, dias: x.dias, cuenta: true, evento: 'LIQUIDADO' }));
+    detalle.sort((a, b) => (a.cuenta === b.cuenta ? 0 : a.cuenta ? -1 : 1) || (a.contrato < b.contrato ? -1 : 1));
+    lineas.push({
+      linea: l.linea, numCliente: l.numCliente, cliente: l.cliente, moneda: l.moneda, saldo: l.cent / 100, dias: l.dias, contratos: l.contratos,
+      evento: !pre ? null : prevCuenta ? 'PERMANECE' : (p ? 'CRUZO' : 'NUEVA'),
+      saldoPrevio: pre ? previoCent / 100 : null, diasPrevios: prevCuenta ? p.dias : null,
+      deltaSaldo: pre ? (l.cent - previoCent) / 100 : null, deltaDias: prevCuenta ? l.dias - p.dias : null,
+      componentes: pre ? pesos(c || { nuevos: { n: 0, cent: 0 }, cruzaron: { n: 0, cent: 0 }, liquidados: { n: 0, cent: 0 }, bajaron: { n: 0, cent: 0 }, cambioImporte: { n: 0, cent: 0 } }) : null,
+      cuadra: !pre || tot === l.cent - previoCent, gestion: g.estado,
+      ultimo: g.ultimo ? { tipoTxt: g.ultimo.tipoTxt, fecha: g.ultimo.fecha, usuario: g.ultimo.usuario } : null,
+      promesa: g.promesa ? { fechaRef: g.promesa.fechaRef, monto: g.promesa.monto } : null,
+      detalle: detalle
+    });
+  });
+  lineas.sort((a, b) => b.saldo - a.saldo);
+
+  const salidas = [];
+  if (pre) pre.lineas.forEach(p => {
+    if (p.contratos === 0 || act.lineas.has(p.linea) && act.lineas.get(p.linea).contratos > 0) return;
+    const enAct = act.lineas.get(p.linea);
+    const g = estadoGestion_(seg.get(p.linea) || [], !!enAct, hoy);
+    salidas.push({ linea: p.linea, numCliente: p.numCliente, cliente: p.cliente, moneda: p.moneda, saldoPrevio: p.cent / 100, diasPrevios: p.dias,
+      motivo: enAct ? 'SOLO_RECIENTES' : 'NO_APARECE', gestion: g.estado, ultimo: g.ultimo ? { tipoTxt: g.ultimo.tipoTxt, fecha: g.ultimo.fecha } : null });
+  });
+  salidas.sort((a, b) => b.saldoPrevio - a.saldoPrevio);
+
+  // Totales por moneda (nunca se mezclan pesos con dólares)
+  const monedas = {};
+  const M = m => monedas[m] = monedas[m] || { saldo: 0, lineas: 0, saldoPrevio: pre ? 0 : null, lineasPrevias: pre ? 0 : null, entradas: 0, salidas: 0, saldoSalidas: 0, cuadra: true };
+  lineas.forEach(l => { const t = M(l.moneda); t.saldo = round2_(t.saldo + l.saldo); t.lineas++; if (l.evento === 'NUEVA' || l.evento === 'CRUZO') t.entradas++; if (!l.cuadra) t.cuadra = false; });
+  if (pre) pre.lineas.forEach(p => { if (p.contratos > 0) { const t = M(p.moneda); t.saldoPrevio = round2_(t.saldoPrevio + p.cent / 100); t.lineasPrevias++; } });
+  salidas.forEach(s => { const t = M(s.moneda); t.salidas++; t.saldoSalidas = round2_(t.saldoSalidas + s.saldoPrevio); });
+  Object.keys(monedas).forEach(m => { const t = monedas[m]; t.delta = pre ? round2_(t.saldo - t.saldoPrevio) : null; });
+
+  return {
+    ok: true, hayDatos: true, hoy: hoy, diasMin: diasMin, cortes: cortes.slice(0, 40).map(c => c.fecha), sel: sel.fecha, prev: prev ? prev.fecha : null,
+    monedas: monedas, lineas: lineas, salidas: salidas, repetidos: act.repetidos + (pre ? pre.repetidos : 0), sinPrevio: !pre,
+    lineasEnReporte: act.lineas.size
+  };
+}
+
 // ─── Chat: seguimiento de cobranza (12:00) ─────────────────────────────────
 
 function textoSeguimientoChat_() {
