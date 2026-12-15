@@ -31,13 +31,14 @@ const log = []; const check = (n, ok, x) => { log.push((ok ? 'ok   - ' : 'FALLA 
   await page.click('[data-nav="avisos"]'); await page.waitForSelector('#v-avisos .av-tabs'); await page.waitForTimeout(500);
   check('hay pestañas de clasificación', (await page.$$('#v-avisos .av-tab')).length >= 4);
   check('Listos para enviar viene agrupado por día de pago', (await page.$$('#v-avisos details.av-grupo')).length >= 1 && /Paga el/.test(await page.textContent('#v-avisos details.av-grupo h3')));
+  await shot('ds0_salen_hoy', true);
   await page.click('[data-avtab="atencion"]'); await page.waitForTimeout(300);
   const c1 = cola(), bl = c1.items.filter(i => i.estado === 'BLOQUEADA'), rv = c1.items.filter(i => i.estado === 'REVISAR');
   check('hay uno bloqueado y varios por revisar', bl.length === 1 && rv.length >= 2, bl.length + ' / ' + rv.length);
   const nBtn = (await page.$$('#v-avisos [data-descartar]')).length;
   check('cada aviso de "Revisa" y "No se pueden enviar" tiene su botón Descartar envío', nBtn === bl.length + rv.length, String(nBtn));
   check('hay "Descartar todos" en el grupo con varios', (await page.$$('#v-avisos [data-descartar-grupo="revisar"]')).length === 1);
-  check('el menú muestra cuántos por enviar', (await page.textContent('#cuenta-avisos')) === String(c1.stats.porEnviar));
+  check('el menú muestra los avisos que salen hoy (igual que la pestaña)', (await page.textContent('#cuenta-avisos')) === String(c1.stats.porEstado.LISTA || 0));
   await shot('ds1_avisos', true);
 
   // abrir y validar
@@ -56,7 +57,7 @@ const log = []; const check = (n, ok, x) => { log.push((ok ? 'ok   - ' : 'FALLA 
   check('el modal se cerró', (await page.$$('.modal')).length === 0);
   check('ya no aparece en "Revisa antes de enviar"', (await page.$$('#v-avisos [data-descartar="' + rv[0].key + '"]')).length === 0);
   check('aparece en Descartados con su motivo y quién', (await page.click('[data-avtab="descartados"]'), await page.waitForSelector('#sec-descartados'), true) && /no le escribamos/.test(await page.evaluate(() => document.getElementById('sec-descartados').textContent)));
-  check('el contador del menú bajó solo si era de los por enviar', (await page.textContent('#cuenta-avisos')) === String(cola().stats.porEnviar));
+  check('el contador del menú bajó solo si era de los por enviar', (await page.textContent('#cuenta-avisos')) === String(cola().stats.porEstado.LISTA || 0));
   await shot('ds4_descartados', true);
   await page.click('[data-avtab="atencion"]'); await page.waitForTimeout(300);
 
@@ -70,7 +71,9 @@ const log = []; const check = (n, ok, x) => { log.push((ok ? 'ok   - ' : 'FALLA 
   await page.click('#v-avisos [data-descartar="' + bl[0].key + '"]'); await page.waitForSelector('.motivos-desc');
   await page.click('.motivos-desc label:nth-child(4)'); await page.click('[data-ds-ok]'); await page.waitForTimeout(1200);
   check('el bloqueado también se descarta', cola().items.find(i => i.key === bl[0].key).estado === 'DESCARTADA');
-  check('ya no queda nada que "necesite atención"', (await page.$$('#v-avisos [data-descartar]')).length === 0);
+  check('ya no queda nada que "necesite atención"', cola().items.filter(i => i.estado === 'REVISAR' || i.estado === 'BLOQUEADA').length === 0);
+  // "Salen hoy" ahora tiene su propio botón "No enviar" en cada fila
+  check('Salen hoy tiene "No enviar" en cada fila', await page.evaluate(() => { const f = [...document.querySelectorAll('#v-avisos tr[data-key]')]; return f.length === 0 || f.every(r => r.querySelector('[data-descartar]')); }));
 
   // Inicio: sin pendientes de atención
   await page.click('[data-nav="hoy"]'); await page.waitForTimeout(700);

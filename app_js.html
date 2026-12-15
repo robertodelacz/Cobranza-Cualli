@@ -318,7 +318,15 @@ async function refrescarEstado() {
 
 function contadores() {
   const set = (id, n) => { const el = $('#' + id); el.textContent = n; el.classList.toggle('oculto', !(n > 0)); };
-  set('cuenta-avisos', S.cola && S.cola.ok ? S.cola.stats.porEnviar : 0);
+  set('cuenta-avisos', S.cola && S.cola.ok ? (S.cola.stats.porEstado || {}).LISTA || 0 : 0); // igual que la pestaña "Salen hoy"
+  { // el número de avisos listos es informativo (gris); solo lo que necesita atención va en rojo
+    const pe = S.cola && S.cola.ok ? (S.cola.stats.porEstado || {}).LISTA || 0 : 0;
+    const ep = S.cola && S.cola.ok ? S.cola.stats.porEstado || {} : {};
+    const at = (ep.REVISAR || 0) + (ep.BLOQUEADA || 0);
+    set('cuenta-aten', at);
+    $('#cuenta-avisos').title = pe ? pe + (pe === 1 ? ' aviso listo para salir hoy' : ' avisos listos para salir hoy') : '';
+    $('#cuenta-aten').title = at ? at + (at === 1 ? ' aviso necesita tu atención' : ' avisos necesitan tu atención') : '';
+  }
   set('cuenta-ajustes', S.ajustes && S.ajustes.ok ? S.ajustes.ajustes.filter(a => a.estado === 'PENDIENTE').length : 0);
   const a = S.datos && S.datos.ok ? S.datos.auditoria : null;
   set('cuenta-datos', a && a.cartera ? a.sinCorreo.length + a.sinStp.length + a.correoInvalido.length : 0);
@@ -1208,7 +1216,7 @@ function pintarAvisos() {
           '<span class="av-n">' + pl(its.length, 'aviso', 'avisos') + '</span><span class="av-monto num">' + esc(montosTxt(its)) + '</span></summary>' +
           '<div class="tabla-wrap"><table class="tabla"><tbody>' + its.map(i =>
             '<tr class="clic" data-key="' + esc(i.key) + '"><td class="col-tilde"><input type="checkbox" class="tilde" data-sel ' + (S.excl.has(i.key) ? '' : 'checked') + (puedeEnviar ? '' : ' disabled') + ' aria-label="Incluir ' + esc(i.cliente) + ' en el envío"></td><td>' + quienHTML(i) + '</td>' +
-            '<td class="oculta-m">' + chipAviso(i) + '<small class="av-nota">' + esc(notaAviso(i)) + '</small></td><td class="der monto num">' + dinero(i.total, i.moneda) + '</td><td class="der">' + FLECHA + '</td></tr>').join('') + '</tbody></table></div></details>';
+            '<td class="oculta-m">' + chipAviso(i) + '<small class="av-nota">' + esc(notaAviso(i)) + '</small></td><td class="der monto num">' + dinero(i.total, i.moneda) + '</td><td class="der">' + (puedeEnviar ? '<button class="btn texto chico" data-descartar="' + esc(i.key) + '">No enviar</button>' : '') + FLECHA + '</td></tr>').join('') + '</tbody></table></div></details>';
       });
     }
   }
