@@ -243,6 +243,12 @@ const RENDER = {
 };
 
 async function arrancar() {
+  try { await arrancar_(); } catch (err) {   // si algo falla al abrir, se dice qué y no se queda en "Cargando…"
+    console.error(err);
+    $('#v-hoy').innerHTML = '<div class="panel"><div class="vacio"><b>No se pudo terminar de abrir Inicio</b>' + esc(err && err.message ? err.message : String(err)) + '<br>Casi siempre es porque falta actualizar algún archivo del proyecto (index, app_js o styles). Actualízalos todos y recarga la página.<br><button class="btn principal" onclick="location.reload()">Recargar</button></div></div>';
+  }
+}
+async function arrancar_() {
   if (S.arrancado) return; S.arrancado = true;
   $('#v-hoy').innerHTML = '<div class="cargando"><span class="giro"></span>Cargando…</div>';
   const e = await api('getEstadoInicial');
@@ -318,15 +324,16 @@ async function refrescarEstado() {
 }
 
 function contadores() {
-  const set = (id, n) => { const el = $('#' + id); el.textContent = n; el.classList.toggle('oculto', !(n > 0)); };
+  const set = (id, n) => { const el = $('#' + id); if (!el) return; el.textContent = n; el.classList.toggle('oculto', !(n > 0)); };   // si falta el elemento (index.html desactualizado) no se rompe el arranque
   set('cuenta-avisos', S.cola && S.cola.ok ? (S.cola.stats.porEstado || {}).LISTA || 0 : 0); // igual que la pestaña "Salen hoy"
   { // el número de avisos listos es informativo (gris); solo lo que necesita atención va en rojo
     const pe = S.cola && S.cola.ok ? (S.cola.stats.porEstado || {}).LISTA || 0 : 0;
     const ep = S.cola && S.cola.ok ? S.cola.stats.porEstado || {} : {};
     const at = (ep.REVISAR || 0) + (ep.BLOQUEADA || 0);
     set('cuenta-aten', at);
-    $('#cuenta-avisos').title = pe ? pe + (pe === 1 ? ' aviso listo para salir hoy' : ' avisos listos para salir hoy') : '';
-    $('#cuenta-aten').title = at ? at + (at === 1 ? ' aviso necesita tu atención' : ' avisos necesitan tu atención') : '';
+    const ta = $('#cuenta-avisos'), tt = $('#cuenta-aten');
+    if (ta) ta.title = pe ? pe + (pe === 1 ? ' aviso listo para salir hoy' : ' avisos listos para salir hoy') : '';
+    if (tt) tt.title = at ? at + (at === 1 ? ' aviso necesita tu atención' : ' avisos necesitan tu atención') : '';
   }
   set('cuenta-seg', sgNum(S.seg));
   { const el = $('#cuenta-seg'); if (el) el.title = sgNum(S.seg) ? 'Hay clientes por confirmar o promesas de pago por revisar' : ''; }
@@ -1931,7 +1938,7 @@ const SG_TIPOS = [['PAGO', 'Pagó'], ['PROMESA', 'Prometió pagar'], ['SIN_RESPU
 const SG_RANGO_CHIP = { r0: '', r1: 'suave', r2: 'amarillo', r3: 'rojo', r4: 'rojo' };
 function sgRango(k) { return ((S.seg && S.seg.rangos) || []).find(r => r.k === k) || { t: k }; }
 function sgNum(s) { return s && s.ok ? s.resumen.porConfirmar + s.resumen.promesasHoy + s.resumen.promesasVencidas : 0; }
-function segFondo() { if (!can('ver')) return; api('getSeguimiento').then(r => { S.seg = r; contadores(); if (S.vista === 'seg') pintarSeg(); }); }
+function segFondo() { if (!can('ver')) return; api('getSeguimiento').then(r => { S.seg = r; contadores(); if (S.vista === 'seg') pintarSeg(); }).catch(() => {}); }
 async function cargarSeg() {
   const raiz = $('#v-seg');
   if (!S.seg || !S.seg.ok) { raiz.innerHTML = sgCab() + '<div class="cargando"><span class="giro"></span>Leyendo el seguimiento…</div>'; S.seg = await api('getSeguimiento'); contadores(); }
