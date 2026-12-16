@@ -30,7 +30,8 @@ const log = []; const check = (n, ok, x) => { log.push((ok ? 'ok   - ' : 'FALLA 
   const hero = await page.textContent('.hero2');
   check('Inicio: hoy (miércoles) solo toca descargar el Rep9', /Hoy toca descargar el Rep9\./.test(hero) && !/Rep1 y el Rep9/.test(hero), hero.replace(/\s+/g, ' ').slice(0, 400));
   check('Inicio: aclara que hoy no es día de Rep1 y cuándo es el siguiente', /no es día de Rep1/.test(hero) && /lunes y jueves/.test(hero) && /jueves 17 de diciembre/.test(hero));
-  check('Inicio: avisa aparte que sin Rep1 cargado no salen avisos', /Ojo: el Rep1 (todavía no está cargado|cargado ya no alcanza) y sin él hoy no sale ningún aviso/.test(hero));
+  check('Inicio: el filtro del Rep1 es el de la descarga del lunes 14 (15/12 al 21/12), como en la hoja del calendario', /descarga del lunes 14 de diciembre/.test(hero) && /15\/12\/2026 al 21\/12\/2026/.test(hero) && !/17\/12\/2026 al 21/.test(hero), hero.replace(/\s+/g, ' ').slice(0, 500));
+  check('Inicio: avisa aparte que sin el Rep1 de la descarga del lunes no sale ningún aviso', /Ojo: (falta el Rep1|el Rep1 cargado ya no alcanza).*descarga del lunes 14 de diciembre.*sin él hoy no sale ningún aviso/.test(hero));
   const paso = await page.textContent('.paso.activo, [data-paso].activo, .pasos');
   check('Inicio: el primer paso pide solo el Rep9', /Falta cargar el Rep9 de hoy\./.test(paso) && !/Falta cargar el Rep1/.test(paso), paso.replace(/\s+/g, ' ').slice(0, 200));
   await page.evaluate(() => irA('calendario')); await page.waitForSelector('.cal-dia'); await page.waitForTimeout(500);

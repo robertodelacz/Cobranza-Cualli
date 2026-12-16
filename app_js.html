@@ -469,10 +469,12 @@ function heroeBase() {
   const atr = atrasoRep1();
   if (atr && f9) {
     const sig = t.proxima ? ' El Rep1 se baja ' + diasRep1Txt(t) + '; el siguiente es el ' + dLarga(t.proxima.fecha) + '.' : '';
-    const aviso = ' Ojo: el Rep1 ' + (r1 === 'falta' ? 'todavía no está cargado' : 'cargado ya no alcanza') + ' y sin él hoy no sale ningún aviso. Si lo necesitas, bájalo con vencimientos del ' + dma(atr.nominalDesde) + ' al ' + dma(atr.nominalHasta) + '.';
-    return { h: 'Hoy toca descargar el Rep9.', s: 'Con corte de hoy y todas las líneas. Hoy no es día de Rep1.' + sig + aviso + (ult ? ' ' + ult : '') };
+    const de = t.descargaDeRef ? 'la descarga del ' + dLarga(t.descargaDeRef) : 'la descarga anterior';
+    const aviso = r1 === 'falta' ? ' Ojo: falta el Rep1 de ' + de + ' y sin él hoy no sale ningún aviso.' : ' Ojo: el Rep1 cargado ya no alcanza (debía ser el de ' + de + ') y sin él hoy no sale ningún aviso.';
+    const fil = ' Fíltralo con vencimientos del ' + dma(atr.nominalDesde) + ' al ' + dma(atr.nominalHasta) + '.';
+    return { h: 'Hoy toca descargar el Rep9.', s: 'Con corte de hoy y todas las líneas. Hoy no es día de Rep1.' + sig + aviso + fil + (ult ? ' ' + ult : '') };
   }
-  if (atr && f1) return { h: 'El Rep1 ya no cubre los avisos de hoy.', s: 'Hoy no es día de descarga del Rep1, pero el que tienes cargado no alcanza. Descárgalo con ' + rango + '.' };
+  if (atr && f1) return { h: 'El Rep1 ya no cubre los avisos de hoy.', s: 'Hoy no es día de descarga del Rep1, pero el que tienes cargado no alcanza. Fíltralo con ' + rango + (t.descargaDeRef ? ' (el de la descarga del ' + dLarga(t.descargaDeRef) + ').' : '.') };
   if (f1 && f9) return { h: 'Hoy toca descargar el Rep1 y el Rep9.', s: 'Rep1 con ' + rango + '. Rep9 con corte de hoy. Súbelos en las tarjetas de abajo y la plataforma calcula los avisos.' + (ult ? ' ' + ult : '') };
   if (f9) return { h: 'Falta el Rep9 de hoy.', s: 'Descárgalo con corte de hoy, todas las líneas, para que los avisos salgan con el saldo al día.' + (ult ? ' ' + ult : '') };
   return { h: r1 === 'falta' ? 'Falta subir el Rep1.' : 'El Rep1 ya no cubre los avisos de hoy.', s: 'Descárgalo con ' + rango + '. Si bajas más rango, vale más días.' };

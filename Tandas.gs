@@ -257,6 +257,20 @@ function lineaDeTiempo_(hoy, d0, vent, a1, a2) {
   return out;
 }
 
+/** ¿El Rep1 que hay cargado ya cubre los avisos de hoy? (con cortes dados o leyendo la hoja del Rep1) */
+function rep1CubreHoy_(cortes, hoy) {
+  let c1 = cortes && cortes.rep1, cub = c1 && c1.cubreHasta;
+  if (!c1) {
+    try {
+      const sh = spreadsheet_().getSheetByName(SHEETS.CACHE_REP1);
+      if (sh) { c1 = leerCorteMeta_(sh); cub = maxFechaRep1_(sh); }
+    } catch (e) { return false; }
+  }
+  if (!c1 || !c1.cargado || !c1.fechaKey || !cub) return false;
+  const ult = ultimoEnvioCubierto_(cub, c1.fechaKey);
+  return !!ult && ult >= hoy;
+}
+
 /** Estado completo de la descarga de hoy (lo consume el front). cortes (opcional): marca las descargas hechas. */
 function estadoTanda_(cortes) {
   const hoy = hoyKey_();
@@ -265,7 +279,14 @@ function estadoTanda_(cortes) {
   const dows = diasDescarga_();
   const L = longitudDesde_(d0);
   const anchor = cfgStr_('TANDA_ANCHOR_FECHA', '');
-  const vent = ventanaTanda_(d0, L, dias.a1, dias.a2);
+  let vent = ventanaTanda_(d0, L, dias.a1, dias.a2);
+  // Día hábil que NO es de descarga del Rep1: el Rep1 que sirve es el de la última descarga programada
+  // (misma regla del calendario: filtro desde el día siguiente a esa descarga). Si no se cargó, es el que falta.
+  let descargaDeRef = null;
+  if (dows && esHabil_(hoy) && !tocaDescargar_(hoy) && !rep1CubreHoy_(cortes, hoy)) {
+    const ant = diasDeDescargaEntre_(addDays_(hoy, -14), addDays_(hoy, -1), dows).pop();
+    if (ant) { vent = ventanaDescarga_(ant); descargaDeRef = ant; }
+  }
   const calendario = calendarioDescargas_(d0, 6, cortes);
   const proxima = calendario.find(c => c.fecha > hoy) || null;
   return {
@@ -280,6 +301,7 @@ function estadoTanda_(cortes) {
     inicioTanda: tocaDescargar_(hoy),
     sinAncla: !dows && L > 1 && (!anchor || !esHabil_(anchor)),
     ventana: vent,
+    descargaDeRef: descargaDeRef,        // fecha de la descarga programada a la que corresponde la ventana (solo en día sin descarga)
     calendario: calendario,
     coberturaRep1: cortes && cortes.rep1 && cortes.rep1.cubreHasta ? ultimoEnvioCubierto_(cortes.rep1.cubreHasta, cortes.rep1.fechaKey || hoy) : null,
     proxima: proxima ? Object.assign({ habilesFaltan: habilesEntre_(hoy, proxima.fecha) }, proxima) : null,

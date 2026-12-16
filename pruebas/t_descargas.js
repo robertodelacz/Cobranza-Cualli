@@ -141,7 +141,17 @@ t('día de descarga del Rep1 (jueves 10) sin cargar: recuerda y escala', () => {
 });
 t('atraso: el viernes 11 (no era día de descarga) con el Rep1 vencido avisa que no sale ningún aviso', () => {
   hoy('2026-12-11'); cubre('2026-12-16'); m.sheets.Cache_Rep9.grid[1][1] = "'2026-12-11 09:00:00";
-  assert.strictEqual(nuevos(() => m.run('recordatorioDescarga()')), 1); const p = ultimoChat(); assert.ok(p.includes('Atraso') && p.includes('12/12/2026'), p);
+  assert.strictEqual(nuevos(() => m.run('recordatorioDescarga()')), 1); const p = ultimoChat(); assert.ok(p.includes('Atraso') && p.includes('11/12/2026') && p.includes('18/12/2026'), p);
+});
+t('miércoles 16 (lunes y jueves) con el Rep1 sin cargar: el filtro es el de la descarga del lunes 14, como en la hoja del calendario', () => {
+  m.run("cfg_().CONTEO_DIAS_AVISO = 'NATURALES'"); hoy('2026-12-16'); cubre(null);
+  const e = m.plain(m.run('estadoTanda_()'));
+  assert.strictEqual(e.inicioTanda, false);
+  assert.strictEqual(e.descargaDeRef, '2026-12-14');
+  assert.deepStrictEqual([e.ventana.nominalDesde, e.ventana.nominalHasta], ['2026-12-15', '2026-12-21']);
+  hoy('2026-12-17'); const j = m.plain(m.run('estadoTanda_()'));
+  assert.deepStrictEqual([j.ventana.nominalDesde, j.ventana.nominalHasta], ['2026-12-18', '2026-12-25']);
+  m.run("cfg_().CONTEO_DIAS_AVISO = 'HABILES'");
 });
 t('Rep1 cargado de todo el mes: el jueves 10 solo falta el Rep9 (no insiste con el Rep1)', () => {
   hoy('2026-12-10'); cubre('2026-12-31'); m.sheets.Cache_Rep9.grid[1][1] = "'2026-12-09 09:00:00";
