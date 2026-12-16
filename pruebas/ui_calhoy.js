@@ -1,0 +1,48 @@
+// Inicio y Calendario dicen lo mismo cuando hoy no es día de descarga pero falta el Rep1.
+const path = require('path'), fs = require('fs');
+const ROOT = path.resolve(__dirname, '..');
+const NM = process.env.NODE_MODULES_EXTRA || '/opt/npm-tools/node_modules';
+const XLSX_DIR = process.env.XLSX_DIR || '/tmp/claude-0/-home-claude/6575ef0f-af4e-54d4-a831-ca08dafd1df5/scratchpad/ui/node_modules/xlsx';
+const { chromium } = require(NM + '/playwright');
+const XLSX = require(XLSX_DIR);
+const { build } = require('./mock');
+const inc = n => fs.readFileSync(ROOT + '/' + n + '.html', 'utf8');
+const html = inc('index').replace(/<\?!= include\('(\w+)'\); \?>/g, (_, n) => inc(n));
+const OUT = process.env.SHOTS || '/tmp/claude-0/shots'; fs.mkdirSync(OUT, { recursive: true });
+const TMP = fs.mkdtempSync(path.join(require('os').tmpdir(), 'sg-'));
+const m = build({ hoy: '2026-12-16', dias: '1,4', conteo: 'NATURALES' });
+m.run('inicializarV2()');
+const log = []; const check = (n, ok, x) => { log.push((ok ? 'ok   - ' : 'FALLA - ') + n + (x ? '  ' + x : '')); if (!ok) process.exitCode = 1; };
+
+(async () => {
+  const browser = await chromium.launch({ executablePath: '/opt/pw-browsers/chromium', args: ['--no-sandbox'] });
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } }); const page = await ctx.newPage();
+  const errs = []; page.on('pageerror', e => errs.push('pageerror: ' + e.message));
+  page.on('console', c => { if (c.type() === 'error' && !/ERR_FAILED|ERR_TUNNEL|ERR_NAME|ERR_INTERNET/.test(c.text())) errs.push('console: ' + c.text()); });
+  await page.route('**/xlsx.full.min.js', r => r.fulfill({ path: XLSX_DIR + '/dist/xlsx.full.min.js', contentType: 'application/javascript' }));
+  await page.route('https://fonts.googleapis.com/**', r => r.abort()); await page.route('https://fonts.gstatic.com/**', r => r.abort());
+  await ctx.route(/cualli\.mx|accounts\.google\.com/, r => r.abort());
+  await page.exposeFunction('__gs', (fn, args) => { try { return JSON.stringify(m.plain(m.run(fn + '(' + args.map(a => JSON.stringify(a === undefined ? null : a)).join(',') + ')'))); } catch (e) { return JSON.stringify({ ok: false, error: 'EXC ' + e.message }); } });
+  const mock = '<script>window.SPLASH_MS=0;</script>' + `<script>(function(){const mk=(ok,ko)=>new Proxy({},{get:(_,p)=>{if(p==='withSuccessHandler')return f=>mk(f,ko);if(p==='withFailureHandler')return f=>mk(ok,f);return (...a)=>{window.__gs(p,a).then(s=>ok&&ok(JSON.parse(s)),e=>ko&&ko(e));};}});window.google={script:{run:mk(null,null)}};})();</script>`;
+  await page.setContent(html.replace('<body>', '<body>' + mock), { waitUntil: 'load' });
+  await page.waitForSelector('#v-hoy h1, #v-hoy .hero2', { timeout: 8000 }); await page.waitForTimeout(800);
+  const shot = async n => page.screenshot({ path: OUT + '/' + n + '.png' });
+  const hero = await page.textContent('.hero2');
+  check('Inicio: dice que faltan Rep1 y Rep9 y que hoy no es día de descarga', /faltan el Rep1 y el Rep9/i.test(hero) && /no es día de descarga/.test(hero) && /17\/12\/2026 al 21\/12\/2026/.test(hero), hero.replace(/\s+/g, ' ').slice(0, 300));
+  check('Inicio: ya no dice "hoy toca descargar"', !/Hoy toca descargar/.test(hero));
+  check('Inicio: menciona la siguiente descarga programada', /siguiente descarga programada es el jueves 17/i.test(hero));
+  await page.evaluate(() => irA('calendario')); await page.waitForSelector('.cal-dia'); await page.waitForTimeout(500);
+  const hoyTxt = await page.textContent('.cal-dia.hoy');
+  check('Calendario: la celda de hoy marca el Rep1 pendiente', /Rep1 falta/.test(hoyTxt) && /Rep9/.test(hoyTxt), hoyTxt);
+  const det = await page.textContent('.cal-det');
+  check('Calendario: el detalle de hoy trae el mismo rango que Inicio', /falta el Rep1/.test(det) && /17\/12\/2026/.test(det) && /21\/12\/2026/.test(det), det.replace(/\s+/g, ' ').slice(0, 300));
+  check('Calendario: "¿Ya está cubierto?" no manda a la descarga del lunes', /Falta cargar el Rep1 de arriba/.test(det) && !/lunes 14/.test(det));
+  await shot('cal_hoy_atraso');
+  await page.click('[data-dia="2026-12-17"]'); await page.waitForTimeout(300);
+  const d17 = await page.textContent('.cal-det');
+  check('Calendario: el jueves 17 sigue siendo día programado de descarga', /Descarga el Rep1/.test(d17) && /18\/12\/2026/.test(d17), d17.replace(/\s+/g, ' ').slice(0, 200));
+  const t17 = await page.textContent('[data-dia="2026-12-17"]');
+  check('Calendario: el jueves 17 no se ve como atraso', /Rep1/.test(t17) && !/falta/.test(t17));
+  check('Sin errores en la consola', errs.length === 0, errs.join(' | '));
+  console.log(log.join('\n')); await browser.close(); process.exit(process.exitCode || 0);
+})();
