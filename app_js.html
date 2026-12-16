@@ -467,17 +467,22 @@ function heroeBase() {
   }
   const ult = ultimoRep9Txt(), f1 = r1 !== 'ok', f9 = r9 !== 'ok';
   const atr = atrasoRep1();
-  if (atr && f1) {
-    const sig = t.proxima ? ' La siguiente descarga programada es el ' + dLarga(t.proxima.fecha) + '.' : '';
-    const nota = ' Hoy no es día de descarga del Rep1, pero el que tienes cargado no cubre los avisos de hoy.' + sig;
-    if (f9) return { h: 'Hoy faltan el Rep1 y el Rep9.', s: 'Rep1 con ' + rango + '. Rep9 con corte de hoy.' + nota + (ult ? ' ' + ult : '') };
-    return { h: 'El Rep1 ya no cubre los avisos de hoy.', s: 'Descárgalo con ' + rango + '.' + nota };
+  if (atr && f9) {
+    const sig = t.proxima ? ' El Rep1 se baja ' + diasRep1Txt(t) + '; el siguiente es el ' + dLarga(t.proxima.fecha) + '.' : '';
+    const aviso = ' Ojo: el Rep1 ' + (r1 === 'falta' ? 'todavía no está cargado' : 'cargado ya no alcanza') + ' y sin él hoy no sale ningún aviso. Si lo necesitas, bájalo con vencimientos del ' + dma(atr.nominalDesde) + ' al ' + dma(atr.nominalHasta) + '.';
+    return { h: 'Hoy toca descargar el Rep9.', s: 'Con corte de hoy y todas las líneas. Hoy no es día de Rep1.' + sig + aviso + (ult ? ' ' + ult : '') };
   }
+  if (atr && f1) return { h: 'El Rep1 ya no cubre los avisos de hoy.', s: 'Hoy no es día de descarga del Rep1, pero el que tienes cargado no alcanza. Descárgalo con ' + rango + '.' };
   if (f1 && f9) return { h: 'Hoy toca descargar el Rep1 y el Rep9.', s: 'Rep1 con ' + rango + '. Rep9 con corte de hoy. Súbelos en las tarjetas de abajo y la plataforma calcula los avisos.' + (ult ? ' ' + ult : '') };
   if (f9) return { h: 'Falta el Rep9 de hoy.', s: 'Descárgalo con corte de hoy, todas las líneas, para que los avisos salgan con el saldo al día.' + (ult ? ' ' + ult : '') };
   return { h: r1 === 'falta' ? 'Falta subir el Rep1.' : 'El Rep1 ya no cubre los avisos de hoy.', s: 'Descárgalo con ' + rango + '. Si bajas más rango, vale más días.' };
 }
 
+function diasRep1Txt(t) {
+  const n = ['', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes'];
+  const d = (t.diasDescarga || []).map(x => n[x]).filter(Boolean);
+  return d.length ? 'los ' + d.join(' y ').replace(/, ([^,]*)$/, ' y $1').replace(/^los lunes/, 'los lunes') : 'solo en los días marcados';
+}
 function ultimoRep9Txt() {
   const c = S.estado && S.estado.cortes && S.estado.cortes.rep9;
   const k = S.cola && S.cola.ok && S.cola.frescura && S.cola.frescura.rep9 && S.cola.frescura.rep9.corte && S.cola.frescura.rep9.corte.fechaKey;
@@ -629,13 +634,13 @@ function pasosHoy() {
   const reportesOk = r1 === 'ok' && r9 === 'ok';
   const puedeEnviar = (['ok', 'corto'].indexOf(r1) >= 0 && r9 === 'ok') || viejosOk();
   const colaOk = !!(S.cola && S.cola.ok && puedeEnviar), aten = g.revisar.length + g.bloqueadas.length;
-  const faltan = [r1 !== 'ok' && r1 !== 'corto' ? 'el Rep1' : r1 === 'corto' ? 'más rango en el Rep1' : '', r9 !== 'ok' ? 'el Rep9 de hoy' : ''].filter(Boolean);
+  const faltan = [atrasoRep1() ? '' : r1 !== 'ok' && r1 !== 'corto' ? 'el Rep1' : r1 === 'corto' ? 'más rango en el Rep1' : '', r9 !== 'ok' ? 'el Rep9 de hoy' : ''].filter(Boolean);
   const salen = g.listos.length > 0;
   const p1 = reportesOk
     ? { est: 'hecho', badge: 'Listo', txt: 'Rep1 y Rep9 al día.' }
     : colaOk && salen
       ? { est: 'aviso', badge: 'Opcional', txt: r1 === 'corto' && r9 === 'ok' ? 'Falta más rango en el Rep1 para que los avisos del fin de semana salgan solos.' : (S.cola.frescura && !S.cola.frescura.rep9.ok ? 'Los saldos son del Rep9 del ' + dCorta(S.cola.frescura.rep9.corte.fechaKey) + '. Cargar el de hoy los actualiza.' : 'El Rep1 cargado ya no alcanza. Cárgalo de nuevo cuando puedas.') }
-      : { est: 'activo', badge: 'Ahora', txt: 'Falta cargar ' + faltan.join(' y ') + '.' };
+      : { est: 'activo', badge: 'Ahora', txt: 'Falta cargar ' + faltan.join(' y ') + '.' + (atrasoRep1() && faltan.length ? ' Hoy no es día de Rep1, pero el cargado ' + (r1 === 'falta' ? 'no existe todavía' : 'ya no alcanza') + ' y sin él no salen avisos.' : '') };
   const p2 = !colaOk ? { est: 'espera', badge: '', txt: 'Se revisa después de cargar los reportes.' }
     : aten ? { est: 'activo', badge: 'Ahora', txt: pl(aten, 'aviso necesita', 'avisos necesitan') + ' tu revisión.' }
     : { est: 'hecho', badge: 'Listo', txt: 'Ningún aviso con observaciones.' };
@@ -690,7 +695,7 @@ function coberturaHTML() {
     const ini = c.cubierto && !(ant && ant.cubierto), fin = c.cubierto && !(sig && sig.cubierto);
     const cls = ['cb-dia', c.esHoy ? 'hoy' : '', c.cubierto ? 'cub' : '', !c.habil ? 'inh' : '', c.descarga ? 'desc' : '', ini ? 'ini' : '', fin ? 'fin' : '', sel && sel.fecha === c.fecha ? 'sel' : ''].filter(Boolean).join(' ');
     return '<button class="' + cls + '" data-cbdia="' + c.fecha + '" aria-pressed="' + (sel && sel.fecha === c.fecha ? 'true' : 'false') + '" aria-label="' + esc(dLarga(c.fecha)) + (c.cubierto ? ', cubierto' : '') + (c.descarga ? ', se descargan el Rep1 y el Rep9' : c.rep9 ? ', se descarga el Rep9' : '') + (!c.habil ? ', ' + esc((c.motivo || 'inhábil').toLowerCase()) : '') + '">' +
-      '<span class="cb-in"><span class="d1">' + (dia === 1 ? MES[d.getUTCMonth()] : DOW[c.dow]) + '</span><span class="d2">' + dia + '</span><span class="d3">' + (c.descarga ? '<span class="tagr1">Rep1</span>' : (c.esHoy && c.habil && atrasoRep1() ? '<span class="tagr1 pend">Rep1</span>' : '')) + (c.rep9 ? '<span class="tagr9">Rep9</span>' : '') + '</span></span>' +
+      '<span class="cb-in"><span class="d1">' + (dia === 1 ? MES[d.getUTCMonth()] : DOW[c.dow]) + '</span><span class="d2">' + dia + '</span><span class="d3">' + (c.descarga ? '<span class="tagr1">Rep1</span>' : '') + (c.rep9 ? '<span class="tagr9">Rep9</span>' : '') + '</span></span>' +
       '<span class="cb-seg"></span>' + (fin && sig ? '<span class="cb-flag">cubierto hasta aquí</span>' : '') + '</button>';
   }).join('');
   const tit = hay ? 'Avisos cubiertos hasta el ' + dLarga(ult) : 'Próximos 14 días';
@@ -807,10 +812,7 @@ function detalleDiaHTML(c, r) {
   if (c.descarga) {
     const v = c.ventana;
     bajar = '<p>' + (pasado ? 'Se descargaba' : 'Descarga') + ' el <b>Rep1</b> con vencimientos del <span class="rango"><b>' + dma(v.desde) + '</b><button class="copiar" data-copiar="' + dma(v.desde) + '">copiar</button> al <b>' + dma(v.hasta) + '</b><button class="copiar" data-copiar="' + dma(v.hasta) + '">copiar</button></span>.</p><p>Y también el <b>Rep9</b> de saldos, con corte de ese día y todas las líneas.</p>';
-  } else if (c.esHoy && c.habil && atrasoRep1()) {
-    const v = atrasoRep1();
-    bajar = '<p>Hoy <b>falta el Rep1</b>: no es día de descarga, pero el que hay cargado no cubre los avisos de hoy. Descárgalo con vencimientos del <span class="rango"><b>' + dma(v.nominalDesde) + '</b><button class="copiar" data-copiar="' + dma(v.nominalDesde) + '">copiar</button> al <b>' + dma(v.nominalHasta) + '</b><button class="copiar" data-copiar="' + dma(v.nominalHasta) + '">copiar</button></span>.</p><p>Y también el <b>Rep9</b> de saldos, con corte de hoy y todas las líneas.</p>';
-  } else if (c.habil) bajar = '<p>Solo el <b>Rep9</b> de saldos, con corte de ese día y todas las líneas. No toca Rep1: el de la descarga anterior sigue valiendo.</p>';
+  } else if (c.habil) bajar = '<p>Solo el <b>Rep9</b> de saldos, con corte de ese día y todas las líneas. No toca Rep1.' + (c.esHoy && atrasoRep1() ? ' Ojo: el Rep1 que hay cargado no alcanza para los avisos de hoy.' : ' El de la descarga anterior sigue valiendo.') + '</p>';
   else bajar = '<p><b>Nada.</b> Es ' + esc((c.motivo || 'día inhábil').toLowerCase()) + '. ' + (nat ? 'Los avisos de ese día salen solos con los reportes del último día hábil.' : 'No sale ningún aviso.') + '</p>';
   const quien = a => 'a quienes ' + verbo + ' el <b>' + dLarga(a.vence) + '</b>' + (a.paga !== a.vence ? ' <span style="color:var(--g500)">(paga el ' + dLarga(a.paga) + ')</span>' : '');
   const avisos = c.a1.length || c.a2.length
@@ -819,8 +821,7 @@ function detalleDiaHTML(c, r) {
   let cob = '';
   if (c.fecha >= hoy) {
     const prev = r.celdas.filter(x => x.descarga && x.fecha <= c.fecha).pop();
-    const atr = c.esHoy && c.habil && !c.descarga && atrasoRep1();
-    cob = '<div class="bloque"><h4>¿Ya está cubierto?</h4><p>' + (c.cubierto ? ico('ok') + ' Sí, el Rep1 que ya cargaste alcanza para este día.' : atr ? 'Todavía no. Falta cargar el Rep1 de arriba.' : 'Todavía no.' + (prev ? ' Depende del Rep1 que se descarga el <b>' + dLarga(prev.fecha) + '</b>.' : '')) + '</p></div>';
+    cob = '<div class="bloque"><h4>¿Ya está cubierto?</h4><p>' + (c.cubierto ? ico('ok') + ' Sí, el Rep1 que ya cargaste alcanza para este día.' : 'Todavía no.' + (prev ? ' Depende del Rep1 que se descarga el <b>' + dLarga(prev.fecha) + '</b>.' : '')) + '</p></div>';
   }
   return '<div class="panel cal-det"><div class="panel-cab"><div><h3>' + dLarga(c.fecha) + '</h3><p>' + (c.esHoy ? 'Hoy' : c.habil ? 'Día hábil' : esc(c.motivo || 'Inhábil')) + '</p></div></div>' +
     '<div class="bloque"><h4>Qué se descarga' + ayudaBtn(c.descarga ? 'rep1' : 'rep9') + '</h4>' + bajar + '</div>' +
@@ -834,14 +835,14 @@ function pintarCalendario() {
   const sel = r.celdas.find(c => c.fecha === C.sel) || r.celdas.find(c => c.esHoy) || r.celdas.find(c => c.delMes);
   const dias = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'].map(x => '<div class="cal-dow">' + x + '</div>').join('');
   const celdas = r.celdas.map(c => '<button class="cal-dia ' + (c.delMes ? '' : 'fuera ') + (c.habil ? '' : 'inh ') + (c.esHoy ? 'hoy ' : '') + (c.cubierto ? 'cubre ' : '') + (sel && sel.fecha === c.fecha ? 'sel' : '') + '" data-dia="' + c.fecha + '" aria-label="' + esc(dLarga(c.fecha)) + (c.descarga ? ', se descargan el Rep1 y el Rep9' : c.rep9 ? ', se descarga el Rep9' : '') + '"><span class="n">' + Number(c.fecha.slice(8)) + '</span>' +
-    (c.descarga ? '<span class="t">Rep1</span>' : (c.esHoy && c.habil && atrasoRep1() ? '<span class="t t-pend">Rep1 falta</span>' : '')) + (c.rep9 && c.delMes ? '<span class="t9">Rep9</span>' : '') + (!c.habil && c.delMes ? '<span class="t2">' + esc(c.motivo || 'Inhábil') + '</span>' : '') + '</button>').join('');
+    (c.descarga ? '<span class="t">Rep1</span>' : '') + (c.rep9 && c.delMes ? '<span class="t9">Rep9</span>' : '') + (!c.habil && c.delMes ? '<span class="t2">' + esc(c.motivo || 'Inhábil') + '</span>' : '') + '</button>').join('');
   const prox = t.calendario.slice(0, 6).map(c => {
     const v = c.ventana, hoy = c.fecha === t.hoy;
     return '<div class="desc-card ' + (hoy ? 'hoy' : '') + '"><b class="f">' + dLarga(c.fecha) + '</b><div class="r">Rep1: vencimientos del <b>' + dma(v.nominalDesde) + '</b> al <b>' + dma(v.nominalHasta) + '</b> · y Rep9 de ese día<span>Cubre los avisos del ' + dCorta(c.enviosDesde) + ' al ' + dCorta(c.enviosHasta) + (c.hecha ? ' · ya cubierta' : hoy ? ' · toca hoy' : '') + '</span></div></div>';
   }).join('');
   raiz.innerHTML = cab +
     '<div class="cal-layout"><div><div class="cal-barra"><button class="nav-mes" data-mes="-1" aria-label="Mes anterior"><svg><use href="#i-izq"/></svg></button><h3>' + MES_L[C.mes - 1] + ' ' + C.anio + '</h3><button class="nav-mes" data-mes="1" aria-label="Mes siguiente"><svg><use href="#i-der"/></svg></button><button class="btn chico" data-mes="0">Hoy</button></div>' +
-    '<div class="panel cal-tabla"><div class="cal-grid">' + dias + celdas + '</div><div class="cal-leyenda"><span><i class="l-r1"></i>Rep1: solo en los días marcados' + (atrasoRep1() ? ' (con borde punteado: falta hoy)' : '') + '</span><span><i class="l-r9"></i>Rep9 de saldos: cada día hábil</span><span><i class="l-cub"></i>Ya cubierto por el Rep1 cargado' + ayudaBtn('cubre') + '</span><span><i class="l-inh"></i>Fin de semana o inhábil</span><span><i class="l-hoy"></i>Hoy</span></div></div></div>' +
+    '<div class="panel cal-tabla"><div class="cal-grid">' + dias + celdas + '</div><div class="cal-leyenda"><span><i class="l-r1"></i>Rep1: solo en los días marcados</span><span><i class="l-r9"></i>Rep9 de saldos: cada día hábil</span><span><i class="l-cub"></i>Ya cubierto por el Rep1 cargado' + ayudaBtn('cubre') + '</span><span><i class="l-inh"></i>Fin de semana o inhábil</span><span><i class="l-hoy"></i>Hoy</span></div></div></div>' +
     '<div>' + (sel ? detalleDiaHTML(sel, r) : '') + '</div></div>' +
     (prox ? '<div class="panel" style="margin-top:20px"><div class="panel-cab"><div><h3>Próximas descargas del Rep1</h3><p>El Rep9 se baja además cada día hábil. Cada Rep1 cubre los avisos hasta la siguiente' + ayudaBtn('cubre') + '</p></div>' + (can('config') ? '<button class="btn chico" data-ir="config">Cambiar días</button>' : '') + '</div><div class="cal-proximas">' + prox + '</div></div>' : '');
   enlazarGeneral(raiz);
