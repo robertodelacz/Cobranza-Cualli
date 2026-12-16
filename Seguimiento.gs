@@ -358,9 +358,13 @@ function armarSeguimiento_() {
     else if (!l || l.dias + tol < diffDays_(a.venc, F)) st = 'PROBABLE_PAGO';
     else st = 'VENCIDA';
     const g = estadoGestion_(ent, !!l, hoy);
+    // ¿Alguien anotó algo de ESTA cuota? (una anotación sin cuota cuenta si es de ese día de pago en adelante)
+    const deCuota = ent.filter(x => x.estado !== 'ANULADA' && (x.cuota === a.venc || (!x.cuota && x.fecha.slice(0, 10) >= pago)));
+    const ult = deCuota.length ? deCuota[deCuota.length - 1] : null;
     porConfirmar.push({ linea: a.linea, cliente: a.cliente || (l ? l.cliente : ''), cuota: a.venc, pagoDia: pago, total: a.total, previo: a.previo, vispera: a.vispera,
       estado: st, dias: l ? l.dias : null, rango: l ? l.rango : null, vencido: l ? l.vencido : null, moneda: l ? l.moneda : 'MXN', gestion: g.estado,
-      promesaFecha: g.promesa ? g.promesa.fechaRef : null });
+      promesaFecha: g.promesa ? g.promesa.fechaRef : null, diasDesdePago: diffDays_(pago, hoy), sinGestion: !ult,
+      accion: ult ? { tipo: ult.tipo, tipoTxt: ult.tipoTxt, fecha: ult.fecha, usuario: ult.usuario, comentario: ult.comentario } : null });
   });
   porConfirmar.sort((a, b) => a.cuota < b.cuota ? -1 : a.cuota > b.cuota ? 1 : 0);
 
@@ -381,7 +385,8 @@ function armarSeguimiento_() {
 
   const bit = seg.concat(descartesComoAnotaciones_()).sort((a, b) => a.fecha < b.fecha ? -1 : a.fecha > b.fecha ? 1 : 0).slice(-300).reverse();
   const resumen = {
-    porConfirmar: porConfirmar.length, probables: porConfirmar.filter(x => x.estado === 'PROBABLE_PAGO').length,
+    porConfirmar: porConfirmar.length, avisosSinGestion: porConfirmar.filter(x => x.sinGestion).length,
+    avisosSinGestionDesde: porConfirmar.filter(x => x.sinGestion).reduce((m, x) => !m || x.pagoDia < m ? x.pagoDia : m, ''), probables: porConfirmar.filter(x => x.estado === 'PROBABLE_PAGO').length,
     siguenVencidas: porConfirmar.filter(x => x.estado === 'VENCIDA').length, sinRep11: porConfirmar.filter(x => x.estado === 'SIN_REP11').length,
     promesasHoy: promesas.filter(p => p.fechaRef === hoy).length, promesasVencidas: promesas.filter(p => p.fechaRef && p.fechaRef < hoy).length,
     sinGestion: lista.filter(l => l.gestion === 'SIN_GESTION').length, lineas: lista.length
@@ -546,6 +551,50 @@ function armarCarteraVencida_(fecha) {
   };
 }
 
+// ─── Descargas para auditoría ──────────────────────────────────────────────
+
+const EXPORTE_MAX_ = 50000;
+
+/**
+ * Historial de envíos completo (las mismas columnas de la hoja Bitacora_Envios), para auditoría.
+ * f = { desde, hasta } en yyyy-mm-dd; sin fechas trae todo. Solo lee; no cambia nada.
+ */
+function armarExporteEnvios_(f) {
+  f = f || {};
+  const sh = spreadsheet_().getSheetByName(SHEETS.BITACORA);
+  const base = { ok: true, encabezados: BITACORA_HEADERS.slice(), filas: [], total: 0, desde: f.desde || '', hasta: f.hasta || '' };
+  if (!sh || sh.getLastRow() < 3) return base;
+  const esFecha = v => Object.prototype.toString.call(v) === '[object Date]' && !isNaN(v.getTime());
+  const fmtF = v => { const k = fechaKeyDeHoja_(v); return k ? fechaDMA_(k) : String(v || ''); };
+  const vals = sh.getRange(3, 1, sh.getLastRow() - 2, BITACORA_COLS).getValues();
+  const filas = [];
+  vals.forEach(r => {
+    if (r.every(c => c === '' || c === null)) return;
+    const dia = esFecha(r[0]) ? Utilities.formatDate(r[0], TZ, 'yyyy-MM-dd') : '';
+    if (f.desde && (!dia || dia < f.desde)) return;
+    if (f.hasta && (!dia || dia > f.hasta)) return;
+    filas.push([esFecha(r[0]) ? Utilities.formatDate(r[0], TZ, 'yyyy-MM-dd HH:mm:ss') : String(r[0] || ''), fmtF(r[1]), String(r[2] || ''), String(normLinea_(r[3]) || ''), String(r[4] || ''), String(r[5] || ''),
+      r[6] === '' ? '' : num_(r[6]), String(r[7] || ''), String(r[8] || ''), String(r[9] || ''), String(r[10] || ''), String(r[11] || ''), String(r[12] || ''), r[13] === '' ? '' : r[13],
+      r[14] === '' ? '' : num_(r[14]), r[15] === '' ? '' : num_(r[15]), r[16] === '' ? '' : num_(r[16]), String(r[17] || ''), String(r[18] || ''), fmtF(r[19])]);
+  });
+  base.total = filas.length;
+  if (filas.length > EXPORTE_MAX_) return { ok: false, error: 'Son ' + filas.length + ' registros, demasiados para una sola descarga. Elige un periodo más corto.' };
+  base.filas = filas;
+  return base;
+}
+
+/** Todo lo anotado en el seguimiento (pagos, promesas, llamadas y avisos que no se enviaron). */
+function armarExporteSeguimiento_(f) {
+  f = f || {};
+  const todo = leerSeguimiento_().concat(descartesComoAnotaciones_()).sort((a, b) => a.fecha < b.fecha ? -1 : a.fecha > b.fecha ? 1 : 0);
+  const d = k => k ? fechaDMA_(k) : '';
+  const filas = todo.filter(x => (!f.desde || x.fecha.slice(0, 10) >= f.desde) && (!f.hasta || x.fecha.slice(0, 10) <= f.hasta)).map(x => [
+    x.fecha, x.usuario, x.linea || '', x.cliente, x.tipoTxt, d(x.fechaRef), x.monto === null || x.monto === undefined ? '' : x.monto, x.comentario, x.origen,
+    d(x.cuota), x.estado === 'ANULADA' ? 'Anulada' : x.estado, x.cerro, x.fechaCierre, x.id]);
+  if (filas.length > EXPORTE_MAX_) return { ok: false, error: 'Son ' + filas.length + ' registros, demasiados para una sola descarga. Elige un periodo más corto.' };
+  return { ok: true, encabezados: ['Fecha y hora', 'Usuario', 'Línea', 'Cliente', 'Acción', 'Fecha (pago o promesa)', 'Monto', 'Comentario', 'Origen', 'Cuota (vencimiento)', 'Estado', 'Cerró', 'Fecha de cierre', 'ID'], filas: filas, total: filas.length, desde: f.desde || '', hasta: f.hasta || '' };
+}
+
 // ─── Chat: seguimiento de cobranza (12:00) ─────────────────────────────────
 
 function textoSeguimientoChat_() {
@@ -564,13 +613,22 @@ function textoSeguimientoChat_() {
     prVenc.slice(0, MAX).forEach(p => L.push('• ' + p.cliente + ' · línea ' + p.linea + ' — prometió el ' + fechaChat_(p.fechaRef) + (p.enRep11 && p.vencido ? ' · sigue vencido ' + $(p.vencido, p.moneda) : '')));
     cola(prVenc.length, MAX).forEach(x => L.push(x)); L.push('');
   }
-  const sig = s.porConfirmar.filter(x => x.estado === 'VENCIDA' && x.gestion !== 'PROMESA');
+  const sinG0 = s.porConfirmar.filter(x => x.sinGestion).sort((x, y) => x.pagoDia < y.pagoDia ? 1 : x.pagoDia > y.pagoDia ? -1 : 0);
+  if (sinG0.length) {
+    const cuando = x => x.diasDesdePago <= 1 ? 'venció ayer' : 'venció el ' + fechaChat_(x.pagoDia) + ' (hace ' + x.diasDesdePago + ' días)';
+    L.push('*Venció su pago y nadie ha anotado qué pasó* (' + sinG0.length + ')');
+    sinG0.slice(0, 8).forEach(x => L.push('• ' + x.cliente + ' · línea ' + x.linea + ' — ' + $(x.total, x.moneda) + ' · ' + cuando(x) + (x.estado === 'PROBABLE_PAGO' ? ' · parece que ya pagó, falta confirmarlo' : '')));
+    cola(sinG0.length, 8).forEach(x => L.push(x));
+    L.push('Anota qué pasó (pagó, no pagó, promesa) en Cobranza › Seguimiento.', '');
+  }
+  const sig = s.porConfirmar.filter(x => x.estado === 'VENCIDA' && x.gestion !== 'PROMESA' && !x.sinGestion);
   if (sig.length) {
     L.push('*Avisados que siguen sin pagar* (' + sig.length + ')');
     sig.slice().sort((a, b) => (b.dias || 0) - (a.dias || 0)).slice(0, MAX).forEach(x => L.push('• ' + x.cliente + ' · línea ' + x.linea + ' — ' + x.dias + ' días vencido' + (x.gestion === 'SIN_GESTION' ? ' · sin gestión' : '')));
     cola(sig.length, MAX).forEach(x => L.push(x)); L.push('');
   }
-  if (s.resumen.probables) L.push('Parece que ya pagaron ' + s.resumen.probables + ' cliente(s) avisados (ya no aparecen en el Rep 11). Falta confirmarlo en la plataforma.', '');
+  const probSG = s.porConfirmar.filter(x => x.estado === 'PROBABLE_PAGO' && !x.sinGestion).length;   // los que no tienen gestión ya salieron arriba
+  if (probSG) L.push('Parece que ya pagaron ' + probSG + ' cliente(s) avisados (ya no aparecen en el Rep 11). Falta confirmarlo en la plataforma.', '');
   if (s.resumen.sinRep11) L.push('Hay ' + s.resumen.sinRep11 + ' cuota(s) avisadas cuyo pago ya pasó y todavía no se sabe si pagaron: falta cargar el Rep 11 más reciente.', '');
   const sinG = s.lineas.filter(l => l.gestion === 'SIN_GESTION');
   if (sinG.length) {

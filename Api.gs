@@ -42,7 +42,7 @@ function archivosDesactualizados_() {
     ['Chat', () => typeof chatEnviar_ === 'function', 'chatEnviar_'],
     ['Setup', () => typeof inicializarV2 === 'function', 'inicializarV2'],
     ['Seguridad', () => typeof protegerHojasCriticas_ === 'function', 'protegerHojasCriticas_'],
-    ['Seguimiento', () => typeof armarSeguimiento_ === 'function', 'armarSeguimiento_'],
+    ['Seguimiento', () => typeof armarExporteEnvios_ === 'function', 'armarExporteEnvios_'],
     ['Importar', () => typeof aplicarImportacion === 'function', 'aplicarImportacion']
   ];
   return centinelas.filter(c => { try { return !c[1](); } catch (e) { return true; } }).map(c => ({ archivo: c[0], funcion: c[2] }));
@@ -640,6 +640,9 @@ function getCartera() { return envolver_(() => { requerir_('ver'); return armarC
 
 function getSeguimiento() { return envolver_(() => { requerir_('ver'); return armarSeguimiento_(); }); }
 function getCarteraVencida(fecha) { return envolver_(() => { requerir_('ver'); return armarCarteraVencida_(String(fecha || '')); }); }
+/** Descargas para auditoría. f = { desde, hasta } (yyyy-mm-dd), opcionales. */
+function exportarHistorialEnvios(f) { return envolver_(() => { requerir_('ver'); return armarExporteEnvios_(f || {}); }); }
+function exportarSeguimiento(f) { return envolver_(() => { requerir_('ver'); return armarExporteSeguimiento_(f || {}); }); }
 function getSeguimientoLinea(linea) { return envolver_(() => { requerir_('ver'); return armarSeguimientoLinea_(linea); }); }
 
 function validarRep11(rows) { return envolver_(() => { requerir_('seguimiento'); return validarRep11_(rows); }); }

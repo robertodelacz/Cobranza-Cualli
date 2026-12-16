@@ -385,7 +385,7 @@ function contadores() {
     if (tt) tt.title = at ? at + (at === 1 ? ' aviso necesita tu atención' : ' avisos necesitan tu atención') : '';
   }
   set('cuenta-seg', sgNum(S.seg));
-  { const el = $('#cuenta-seg'); if (el) el.title = sgNum(S.seg) ? 'Hay clientes por confirmar o promesas de pago por revisar' : ''; }
+  { const el = $('#cuenta-seg'); if (el) el.title = sgNum(S.seg) ? 'Hay avisos vencidos sin gestión o promesas de pago por revisar' : ''; }
   set('cuenta-ajustes', S.ajustes && S.ajustes.ok ? S.ajustes.ajustes.filter(a => a.estado === 'PENDIENTE').length : 0);
   const a = S.datos && S.datos.ok ? S.datos.auditoria : null;
   set('cuenta-datos', a && a.cartera ? a.sinCorreo.length + a.sinStp.length + a.correoInvalido.length : 0);
@@ -694,6 +694,16 @@ function pintarCobertura() {
   $$('[data-cbdia]', el).forEach(b => b.addEventListener('click', () => { S.cobSel = S.cobSel === b.dataset.cbdia ? null : b.dataset.cbdia; pintarCobertura(); const n = $('[data-cbdia="' + b.dataset.cbdia + '"]', el); if (n) n.focus({ preventScroll: true }); }));
 }
 
+/* Alerta en Inicio: avisos cuyo pago ya venció y nadie anotó qué pasó con ellos */
+function alertaSinGestionHTML() {
+  const sg = S.seg;
+  if (!sg || !sg.ok || !sg.resumen.avisosSinGestion || !vistaVisible('seg') || rolActual() === 'COBRANZA') return '';
+  const n = sg.resumen.avisosSinGestion, ayer = sg.porConfirmar.filter(x => x.sinGestion && x.diasDesdePago <= 1).length, desde = sg.resumen.avisosSinGestionDesde;
+  const t = n === 1 ? '1 aviso venció y nadie ha anotado qué pasó.' : n + ' avisos vencieron y nadie ha anotado qué pasó.';
+  return '<div class="banner alerta-gest" role="alert">' + ico('warn') + '<span><b>' + t + '</b> ' + (ayer ? (ayer === 1 ? '1 venció ayer. ' : ayer + ' vencieron ayer. ') : '') + (desde ? 'El más antiguo pagaba el ' + esc(dLarga(desde)) + '.' : '') + '</span>' +
+    '<button class="btn principal chico" data-sin-gestion>' + (can('seguimiento') ? 'Ver y anotar' : 'Ver') + '</button></div>';
+}
+
 function pintarHoy() {
   const raiz = $('#v-hoy'); if (!raiz || !S.estado) return;
   if (sinAcceso()) return pintarSinAcceso();
@@ -706,7 +716,7 @@ function pintarHoy() {
   const pasos = P.p.map(x => { const cl = x.est === 'activo' && x.n !== P.ahora ? 'pend' : x.est; return '<button class="paso ' + cl + '" data-ir="' + (x.n === 1 ? 'reportes' : 'avisos') + '"><div class="p-top"><span class="p-num">' + (x.est === 'hecho' ? '✓' : x.est === 'vacio' ? '–' : x.est === 'aviso' ? '!' : x.n) + '</span><span class="p-t">' + x.t + '</span><span class="p-badge">' + esc(x.badge || '') + '</span></div><span class="p-est">' + esc(x.txt) + '</span></button>'; }).join('');
   const masMontos = kpisHoyHTML();
   const masCargas = P.ahora === 1 ? '' : '<div class="cargas" data-cargas style="margin-bottom:18px">' + tarjetaCarga('rep1') + tarjetaCarga('rep9') + '</div>';
-  raiz.innerHTML =
+  raiz.innerHTML = alertaSinGestionHTML() +
     '<div class="hero2"><div class="hoja-cal" aria-hidden="true"><span class="mes">' + MES[d.getUTCMonth()] + '</span><span class="num">' + d.getUTCDate() + '</span><span class="dow">' + DOW_L[d.getUTCDay()] + '</span></div><div>' +
     '<h1>' + esc(tx.h) + '</h1><p class="sub">' + esc(tx.s) + '</p>' +
     (acc ? '<div class="brief-acc">' + acc + '</div>' : '') +
@@ -717,6 +727,7 @@ function pintarHoy() {
     '<details class="plegable"><summary>' + ico('info') + '<h3>Más detalles</h3><span class="cuantos">Montos, reportes cargados y cartera</span><span class="mas">Ver ' + ico('abajo') + '</span></summary><div class="panel-cuerpo">' + masMontos + masCargas + carteraResumenHTML() + '</div></details>';
   enlazarGeneral(raiz); enlazarCargas(raiz);
   const en = $('[data-enviar-listos]', raiz); if (en) en.addEventListener('click', () => confirmarEnvio(grupos().listos.map(i => i.key)));
+  const sgb = $('[data-sin-gestion]', raiz); if (sgb) sgb.addEventListener('click', () => { S.segTab = 'confirmar'; S.segVer = 'sin'; irA('seg'); });
   const vt = $('#ver-tutorial', raiz); if (vt) vt.addEventListener('click', () => abrirTour(0));
   pintarCobertura();
   if (!S.cob || S.cobRefrescar) cargarCobertura();
@@ -730,9 +741,9 @@ const GUIA_MOD = [
     hoy: 'Te dice qué paso sigue (cargar reportes, revisar o enviar) y hasta qué día llegan tus avisos.',
     reportes: 'Aquí subes el Rep 1 y el Rep 9 del día. Se revisan solos antes de guardarse.',
     avisos: 'Todos los avisos de cobro en un solo lugar. Revisa y envía los de hoy, atiende los que tienen observaciones y mira los que vienen. En "Ya atendidos", el botón Agregar acción sirve para anotar qué pasó con el cliente: pagó, no pagó, prometió pagar.',
-    historial: 'Registro de cada correo que salió, con quién lo mandó y a qué hora. Desde aquí también se reenvía un aviso.' } },
+    historial: 'Registro de cada correo que salió, con quién lo mandó y a qué hora. Desde aquí se reenvía un aviso y se descarga todo en Excel para auditoría.' } },
   { id: 'cobranza', p: 'Qué pasó con los clientes después del aviso y quién sigue vencido.', v: {
-    seg: 'El trabajo de cobranza. "Por confirmar": avisados cuyo pago ya pasó. "Cobranza administrativa": todos los vencidos del Rep 11, por días. "Qué cambió": lo que subió o bajó contra el corte anterior. "Promesas de pago" y "Bitácora": lo que se ha anotado de cada cliente. Aquí también se carga el Rep 11.',
+    seg: 'El trabajo de cobranza. "Sin atender": avisos cuyo día de pago ya pasó, separados por ese día, para anotar qué pasó con cada uno; se puede descargar en Excel. "Cobranza administrativa": todos los vencidos del Rep 11, por días. "Qué cambió": lo que subió o bajó contra el corte anterior. "Promesas de pago" y "Bitácora": lo que se ha anotado de cada cliente. Aquí también se carga el Rep 11.',
     venc: 'Qué cuotas vencen en los próximos días y cuánto debe pagar cada cliente, con el desglose de cada monto.',
     calendario: 'Qué días se descarga cada reporte y qué avisos salen cada día.' } },
   { id: 'clientes', p: 'Consultar a un cliente y mantener sus datos al día.', v: {
@@ -835,10 +846,10 @@ function pasosTour() {
     { vista: 'hoy', sel: '#nav', t: 'El menú tiene cuatro secciones', p: 'Hoy (lo del día), Cobranza (seguimiento de quien no pagó), Clientes y consulta (cartera y datos) y Administración (ajustes, accesos y reglas). Cada sección tiene pestañas en la parte de arriba.' },
     { vista: 'hoy', sel: '.pasos', t: 'Hoy: tu día en tres pasos', p: 'Cada día es igual: 1) cargas los reportes, 2) revisas lo que tenga observaciones y 3) envías. Inicio siempre te marca cuál paso sigue con la etiqueta "Ahora".' },
     { vista: 'hoy', sel: '#cobertura-root', t: 'Hasta dónde llegan tus avisos', p: 'La barra amarilla muestra los días que ya están cubiertos por el Rep1 que cargaste. Cuando se acerca el final, toca descargar uno nuevo. Toca cualquier día para ver qué se descarga y qué avisos salen.' },
-    { vista: 'hoy', sel: '#mod-tabs', t: 'Pestañas de Hoy', p: 'Inicio: qué sigue hoy. Cargar reportes: aquí subes el Rep 1 y el Rep 9. Centro de avisos: revisas y envías los avisos. Historial de envíos: todo lo que ya salió, con hora y quién lo mandó.' },
+    { vista: 'hoy', sel: '#mod-tabs', t: 'Pestañas de Hoy', p: 'Inicio: qué sigue hoy. Cargar reportes: aquí subes el Rep 1 y el Rep 9. Centro de avisos: revisas y envías los avisos. Historial de envíos: todo lo que ya salió, con hora y quién lo mandó; ahí mismo se descarga en Excel para auditoría.' },
     { vista: 'avisos', sel: '#v-avisos .av-tabs', t: 'Centro de avisos', p: 'Salen hoy: los que se envían ahora. Necesitan atención: les falta algo antes de enviarse. Más adelante: los que salen otro día. Ya atendidos: cuotas ya avisadas, que vencen hoy o ya vencieron; ahí el botón "Agregar acción" sirve para anotar qué pasó con el cliente (pagó, no pagó, prometió pagar).' },
     { vista: 'seg', mod: 'cobranza', sel: '#mod-tabs', t: 'Cobranza', p: 'Seguimiento: qué pasó con los clientes avisados y quién sigue vencido. Próximos vencimientos: cuánto paga cada cliente en los próximos días. Calendario: qué días se descarga cada reporte y qué avisos salen.' },
-    { vista: 'seg', mod: 'cobranza', sel: '#v-seg .av-tabs', t: 'Seguimiento, por partes', p: 'Por confirmar: avisados cuyo pago ya pasó. Cobranza administrativa: todos los vencidos del Rep 11, por días. Qué cambió: lo que subió o bajó contra el corte anterior. Promesas de pago: quién prometió pagar y cuándo. Bitácora: todo lo que se ha anotado.' },
+    { vista: 'seg', mod: 'cobranza', sel: '#v-seg .av-tabs', t: 'Seguimiento, por partes', p: 'Sin atender: los avisos que ya vencieron, separados por día de pago, con los que nadie ha anotado qué pasó (aparecen en rojo y también en Inicio y en el Chat). Cobranza administrativa: todos los vencidos del Rep 11, por días. Qué cambió: lo que subió o bajó contra el corte anterior. Promesas de pago: quién prometió pagar y cuándo. Bitácora: todo lo que se ha anotado.' },
     { vista: 'cartera', mod: 'clientes', sel: '#mod-tabs', t: 'Clientes y consulta', p: 'Cartera de clientes: saldo, vencido y próxima cuota de cada línea (y "Importar desde Excel" para actualizar tasas, cuentas STP y correos). Hoja de trabajo: cómo se calcula cada monto. Datos faltantes: clientes sin correo, STP o tasa.' },
     { vista: 'ajustes', mod: 'admin', sel: '#mod-tabs', t: 'Administración', p: 'Pagos y ajustes: pagos que llegaron después de bajar el Rep 9. Accesos: quién entra y con qué rol. Configuración: cada cuántos días se descarga, a quién se copia, Chat y días inhábiles.' },
     { vista: 'hoy', sel: '#ctx-reportes', t: 'Estado de tus reportes', p: 'Estas dos etiquetas avisan si el Rep1 y el Rep9 están al día. Si una se pone amarilla, toca cargarla.' },
@@ -1073,7 +1084,12 @@ async function verReporte(tp) {
 function descargarExcel(nombre, hojas) {
   try {
     const wb = XLSX.utils.book_new();
-    hojas.forEach(h => XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(h.filas), h.nombre));
+    hojas.forEach(h => {
+      const ws = XLSX.utils.aoa_to_sheet(h.filas);
+      const n = Math.max.apply(null, h.filas.map(f => f.length).concat([0]));
+      ws['!cols'] = Array.from({ length: n }, (_, c) => ({ wch: Math.min(48, Math.max(10, Math.max.apply(null, h.filas.slice(0, 200).map(f => String(f[c] === undefined || f[c] === null ? '' : f[c]).length))) + 2) }));
+      XLSX.utils.book_append_sheet(wb, ws, h.nombre);
+    });
     XLSX.writeFile(wb, nombre);
     toast('Archivo descargado: ' + nombre);
   } catch (e) { toast('No se pudo generar el archivo: ' + e.message, 'error'); }
@@ -2046,8 +2062,8 @@ const SG_GEST = {
 const SG_TIPOS = [['PAGO', 'Pagó'], ['NO_PAGO', 'No pagó'], ['PROMESA', 'Prometió pagar'], ['SIN_RESPUESTA', 'No contesta'], ['CONTACTO', 'Se habló con el cliente'], ['ACUERDO', 'Hay un acuerdo o convenio'], ['NOTA', 'Otra nota']];
 const SG_RANGO_CHIP = { r0: '', r1: 'suave', r2: 'amarillo', r3: 'rojo', r4: 'rojo' };
 function sgRango(k) { return ((S.seg && S.seg.rangos) || []).find(r => r.k === k) || { t: k }; }
-function sgNum(s) { return s && s.ok ? s.resumen.porConfirmar + s.resumen.promesasHoy + s.resumen.promesasVencidas : 0; }
-function segFondo() { if (!can('ver')) return; api('getSeguimiento').then(r => { S.seg = r; contadores(); if (S.vista === 'seg') pintarSeg(); }).catch(() => {}); }
+function sgNum(s) { return s && s.ok ? s.resumen.avisosSinGestion + s.resumen.promesasHoy + s.resumen.promesasVencidas : 0; }
+function segFondo() { if (!can('ver')) return; api('getSeguimiento').then(r => { S.seg = r; contadores(); if (S.vista === 'seg') pintarSeg(); else if (S.vista === 'hoy') pintarHoy(); }).catch(() => {}); }
 async function cargarSeg() {
   const raiz = $('#v-seg');
   if (!S.seg || !S.seg.ok) { raiz.innerHTML = sgCab() + '<div class="cargando"><span class="giro"></span>Leyendo el seguimiento…</div>'; S.seg = await api('getSeguimiento'); contadores(); }
@@ -2170,19 +2186,62 @@ function sgFila(k, nombre, sub, col2, monto, gest, abierta) {
 function sgEnc(c2, c3, c4) { return '<div class="sg-enc"><span>Cliente</span><span class="oculta-m">' + c2 + '</span><span>' + c3 + '</span><span class="oculta-m">' + c4 + '</span><span></span></div>'; }
 
 function sgTabConfirmar(s) {
-  const l = s.porConfirmar;
-  if (!l.length) return sgFilaVacia(['Todo al día', 'Ningún cliente avisado tiene su pago por confirmar. Cuando una cuota avisada llegue a su día de pago, aparecerá aquí.']);
-  const prob = l.filter(x => x.estado === 'PROBABLE_PAGO'), sig = l.filter(x => x.estado === 'VENCIDA'), sin = l.filter(x => x.estado === 'SIN_REP11');
+  const todos = s.porConfirmar;
+  if (!todos.length) return sgFilaVacia(['Todo al día', 'Ningún aviso ha llegado a su día de pago todavía. Cuando una cuota avisada llegue a su día de pago y nadie anote qué pasó, aparecerá aquí.']);
+  if (S.segVer !== 'todos') S.segVer = 'sin';
+  const sin = todos.filter(x => x.sinGestion), lista = S.segVer === 'sin' ? sin : todos;
+  const prob = todos.filter(x => x.estado === 'PROBABLE_PAGO');
+  const herr = '<div class="herramientas"><div class="pildoras"><button aria-pressed="' + (S.segVer === 'sin') + '" data-sgver="sin">Sin gestión<b>' + sin.length + '</b></button><button aria-pressed="' + (S.segVer === 'todos') + '" data-sgver="todos">Todos los avisados<b>' + todos.length + '</b></button></div>' +
+    '<button class="btn chico" data-sg-xls-conf>' + icoI('descarga') + 'Descargar Excel</button></div>';
+  const intro = '<p class="para" style="margin:0 2px 6px">Cuotas que ya avisaste y cuyo día de pago ya pasó, separadas por ese día. Toca un cliente para anotar qué pasó: pagó, no pagó, promesa de pago.</p>';
+  const probH = prob.length ? '<div class="banner" style="margin:0 0 10px">' + ico('info') + '<span><b>Parece que ya pagaron ' + prob.length + '.</b> Ya no aparecen en el Rep 11 del ' + esc(dma(s.rep11.fechaReporte)) + '. Confírmalo para cerrarlos.</span>' + (can('seguimiento') ? '<button class="btn principal chico" data-sg-confirmar>Confirmar los ' + prob.length + ' pagos</button>' : '') + '</div>' : '';
+  if (!lista.length) return intro + herr + probH + sgFilaVacia(['Nada sin atender', 'Todos los avisos vencidos ya tienen una acción anotada. Para verlos, elige “Todos los avisados”.']);
   const sub = x => 'Línea ' + esc(x.linea) + ' · cuota del ' + esc(dCorta(x.cuota)) + ' · avisos: ' + (x.previo ? '1.º ' + esc(dCorta(x.previo)) : '—') + (x.vispera ? ', 2.º ' + esc(dCorta(x.vispera)) : '');
-  const fila = (x, chip) => sgFila('c|' + x.linea + '|' + x.cuota, x.cliente || ('Línea ' + x.linea), sub(x), chip, dinero(x.total, x.moneda), sgChipGest(x.gestion), S.segAbiertas.has('c|' + x.linea + '|' + x.cuota));
-  let h = '';
-  if (prob.length) h += sgBloque('Parece que ya pagaron (' + prob.length + ')', 'Ya no aparecen en el Rep 11 del ' + esc(dma(s.rep11.fechaReporte)) + ' o su atraso es más reciente que esta cuota. Confírmalo para cerrarlos.' + (can('seguimiento') ? ' <button class="btn principal chico" data-sg-confirmar>Confirmar los ' + prob.length + ' pagos</button>' : ''),
-    sgEnc('¿Qué dice el Rep 11?', 'Monto del aviso', 'Gestión') + prob.map(x => fila(x, '<span class="chip oscuro">' + ico('ok') + 'Ya no aparece</span>')).join(''));
-  if (sig.length) h += sgBloque('Siguen vencidos (' + sig.length + ')', 'Ya pasó su día de pago y el Rep 11 todavía los muestra vencidos.',
-    sgEnc('¿Qué dice el Rep 11?', 'Monto del aviso', 'Gestión') + sig.map(x => fila(x, sgChipDias(x.dias, x.rango))).join(''));
-  if (sin.length) h += sgBloque('Falta el Rep 11 para saber (' + sin.length + ')', 'Su día de pago ya pasó, pero el Rep 11 cargado no es posterior a ese día. Carga el de hoy (con fecha de mañana).',
-    sgEnc('', 'Monto del aviso', 'Gestión') + sin.map(x => fila(x, '<span class="chip">Sin saber</span>')).join(''));
+  const chipRep = x => x.estado === 'PROBABLE_PAGO' ? '<span class="chip oscuro">' + ico('ok') + 'Ya no aparece</span>' : x.estado === 'VENCIDA' ? sgChipDias(x.dias, x.rango) : '<span class="chip">Sin saber</span>';
+  const gest = x => x.sinGestion ? '<span class="chip rojo">Sin gestión</span>' : sgChipGest(x.gestion) + '<small class="sg-sub">' + esc(x.accion.tipoTxt) + ' · ' + esc(dCorta(x.accion.fecha.slice(0, 10))) + '</small>';
+  const fila = x => sgFila('c|' + x.linea + '|' + x.cuota, x.cliente || ('Línea ' + x.linea), sub(x), chipRep(x), dinero(x.total, x.moneda), gest(x), S.segAbiertas.has('c|' + x.linea + '|' + x.cuota));
+  let h = intro + herr + probH;
+  agruparPor(lista, x => x.pagoDia).reverse().forEach(g => {
+    const its = g[1], d = its[0].diasDesdePago;
+    const ttl = (d <= 1 ? 'Venció ayer' : 'Venció el ' + dLarga(g[0])) + ' (' + its.length + ')';
+    const nSin = its.filter(x => x.sinGestion).length;
+    h += sgBloque(ttl, (d <= 1 ? esc(dLarga(g[0])) + ' · ' : 'Hace ' + pl(d, 'día', 'días') + ' · ') + esc(montosTxt(its)) + (S.segVer === 'todos' ? ' · ' + (nSin ? pl(nSin, 'sin gestión', 'sin gestión') : 'todos con gestión') : ''),
+      sgEnc('¿Qué dice el Rep 11?', 'Monto del aviso', 'Gestión') + its.map(fila).join(''));
+  });
   return h;
+}
+
+/* Excel de los avisos vencidos: una hoja con los que no tienen gestión y otra con todos los avisados */
+function descargarSinAtender() {
+  const s = S.seg; if (!s || !s.ok) return;
+  const rep = { PROBABLE_PAGO: 'Ya no aparece (parece que pagó)', VENCIDA: 'Sigue vencido', SIN_REP11: 'Falta un Rep 11 posterior al pago' };
+  const enc = ['Día de pago', 'Días desde el pago', 'Cliente', 'Línea', 'Cuota (vencimiento)', 'Moneda', 'Monto del aviso', 'Primer aviso', 'Segundo aviso', 'Qué dice el Rep 11', 'Días vencido', 'Saldo vencido (Rep 11)', 'Gestión', 'Última acción', 'Fecha de la acción', 'Quién la anotó', 'Comentario'];
+  const filas = l => [enc].concat(l.slice().sort((a, b) => a.pagoDia < b.pagoDia ? -1 : 1).map(x => [dma(x.pagoDia), x.diasDesdePago, x.cliente, x.linea, dma(x.cuota), x.moneda, x.total, x.previo ? dma(x.previo) : '', x.vispera ? dma(x.vispera) : '', rep[x.estado] || '',
+    x.dias === null || x.dias === undefined ? '' : x.dias, x.vencido === null || x.vencido === undefined ? '' : x.vencido, x.sinGestion ? 'Sin gestión' : 'Con gestión', x.accion ? x.accion.tipoTxt : '', x.accion ? dma(x.accion.fecha.slice(0, 10)) : '', x.accion ? (x.accion.usuario || '') : '', x.accion ? x.accion.comentario : '']));
+  descargarExcel('Avisos_vencidos_sin_gestion_' + s.hoy + '.xlsx', [{ nombre: 'Sin gestión', filas: filas(s.porConfirmar.filter(x => x.sinGestion)) }, { nombre: 'Todos los avisados', filas: filas(s.porConfirmar) }]);
+}
+
+/* Descarga para auditoría: se elige el periodo, se trae todo del servidor y se arma el Excel */
+function abrirDescargaAuditoria(o) {
+  const hoy = S.estado.tanda.hoy, y = +hoy.slice(0, 4), m = +hoy.slice(5, 7), k = d => d.toISOString().slice(0, 10);
+  const per = { todo: ['', ''], mes: [hoy.slice(0, 8) + '01', hoy], pasado: [k(new Date(Date.UTC(y, m - 2, 1))), k(new Date(Date.UTC(y, m - 1, 0)))], d90: [k(new Date(Date.parse(hoy + 'T00:00:00Z') - 90 * 864e5)), hoy] };
+  const velo = abrirModal({ titulo: o.titulo, cuerpo: '<p class="para" style="margin:0 0 14px">' + esc(o.texto) + '</p><div class="campo"><label for="au-per">Periodo</label><select id="au-per"><option value="todo">Todo el historial</option><option value="mes">Este mes</option><option value="pasado">El mes pasado</option><option value="d90">Los últimos 90 días</option><option value="rango">Un rango de fechas</option></select></div>' +
+    '<div class="form-grid" id="au-rango" style="margin-top:12px;display:none"><div class="campo"><label for="au-d">Desde</label><input id="au-d" type="date" value="' + per.mes[0] + '"></div><div class="campo"><label for="au-h">Hasta</label><input id="au-h" type="date" value="' + hoy + '"></div></div>',
+    pie: '<button class="btn" data-cerrar>Cancelar</button><button class="btn principal" data-au-bajar>' + icoI('descarga') + 'Descargar Excel</button>' });
+  $('[data-cerrar]', velo).addEventListener('click', cerrarModal);
+  const sel = $('#au-per', velo); sel.addEventListener('change', () => { $('#au-rango', velo).style.display = sel.value === 'rango' ? '' : 'none'; });
+  const bt = $('[data-au-bajar]', velo);
+  bt.addEventListener('click', async () => {
+    const rg = sel.value === 'rango', f = rg ? [$('#au-d', velo).value, $('#au-h', velo).value] : per[sel.value];
+    if (rg && f[0] && f[1] && f[0] > f[1]) { toast('La fecha “Desde” va antes que “Hasta”.', 'error'); return; }
+    const r = await accion(bt, () => api(o.api, { desde: f[0], hasta: f[1] }), { cargando: 'Preparando…', listo: 'Listo', espera: 300 });
+    if (!r || !r.ok) { toast((r && r.error) || 'No se pudo preparar el archivo.', 'error'); return; }
+    if (!r.total) { toast('No hay registros en ese periodo.'); return; }
+    cerrarModal();
+    const ahora = new Date(), pTxt = f[0] || f[1] ? (f[0] ? dma(f[0]) : 'el inicio') + ' a ' + (f[1] ? dma(f[1]) : 'hoy') : 'Todo el historial';
+    descargarExcel(o.archivo + '_' + hoy + '.xlsx', [{ nombre: o.hoja, filas: [r.encabezados].concat(r.filas) },
+      { nombre: 'Datos de la descarga', filas: [['Reporte', o.titulo], ['Periodo', pTxt], ['Registros', r.total], ['Descargado por', S.estado.usuario.email], ['Fecha y hora de descarga', ahora.toLocaleString('es-MX', { timeZone: 'America/Mexico_City' })]] }]);
+  });
 }
 
 function sgKpis(s) {
@@ -2229,7 +2288,7 @@ function sgTabPromesas(s) {
 function sgTabBitacora(s) {
   const q = S.busqueda.trim().toLowerCase();
   const l = s.bitacora.filter(x => !q || (x.linea + ' ' + x.cliente + ' ' + x.comentario + ' ' + x.usuario).toLowerCase().indexOf(q) >= 0);
-  const herr = '<div class="herramientas"><span class="para" style="margin:0">Todo lo que se ha anotado, lo más reciente primero.</span><input class="buscar" type="search" placeholder="Buscar cliente, línea o comentario" value="' + esc(S.busqueda) + '" aria-label="Buscar en la bitácora"></div>';
+  const herr = '<div class="herramientas"><span class="para" style="margin:0">Todo lo que se ha anotado, lo más reciente primero.</span><button class="btn chico" data-sg-xls-bit>' + icoI('descarga') + 'Descargar Excel</button><input class="buscar" type="search" placeholder="Buscar cliente, línea o comentario" value="' + esc(S.busqueda) + '" aria-label="Buscar en la bitácora"></div>';
   if (!s.bitacora.length) return sgFilaVacia(['Todavía no hay anotaciones', 'Lo que se registre de cada cliente (pagos, promesas, llamadas) quedará aquí con quién y cuándo.']);
   if (!l.length) return herr + sgFilaVacia(['Sin resultados', 'Prueba con otra búsqueda.']);
   return herr + '<div class="panel sg-lista">' + l.slice(0, 120).map(x => sgAnotHTML(x, true)).join('') + '</div>';
@@ -2251,7 +2310,7 @@ function pintarSeg() {
   if (!S.segAbiertas) S.segAbiertas = new Set();
   if (!S.segMostrar) S.segMostrar = 60;
   const r = s.resumen;
-  const tabs = [['confirmar', 'Por confirmar', 'Avisados que ya debieron pagar', r.porConfirmar, r.porConfirmar ? '' : ''], ['cobranza', 'Cobranza administrativa', 'Saldo vencido según el Rep 11', s.rep11.cargado ? r.lineas : 0, ''],
+  const tabs = [['confirmar', 'Sin atender', 'Venció su pago y nadie anotó qué pasó', r.avisosSinGestion, r.avisosSinGestion ? 'alerta' : ''], ['cobranza', 'Cobranza administrativa', 'Saldo vencido según el Rep 11', s.rep11.cargado ? r.lineas : 0, ''],
     ['cambio', 'Qué cambió', 'Contra el corte anterior del Rep 11', S.cv && S.cv.ok && S.cv.hayDatos && !S.cv.sinPrevio ? S.cv.lineas.filter(l => l.deltaSaldo !== 0).length + S.cv.salidas.length : '·', ''],
     ['promesas', 'Promesas de pago', 'Quién dijo que pagaría y cuándo', s.promesas.length, r.promesasVencidas ? 'alerta' : ''], ['bitacora', 'Bitácora', 'Todo lo anotado', s.bitacora.length, '']];
   if (!S.segTab || !tabs.some(t => t[0] === S.segTab)) S.segTab = r.porConfirmar ? 'confirmar' : 'cobranza';
@@ -2320,6 +2379,9 @@ function enlazarSeg(raiz) {
     b.setAttribute('aria-expanded', abrir ? 'true' : 'false'); abrir ? S.segAbiertas.add(k) : S.segAbiertas.delete(k);
     if (abrir) sgLlenarDetalle(b, k); else { cu.hidden = true; cu.innerHTML = ''; }
   }));
+  $$('[data-sgver]', raiz).forEach(b => b.addEventListener('click', () => { S.segVer = b.dataset.sgver; pintarSeg(); }));
+  const xc = $('[data-sg-xls-conf]', raiz); if (xc) xc.addEventListener('click', descargarSinAtender);
+  const xb = $('[data-sg-xls-bit]', raiz); if (xb) xb.addEventListener('click', () => abrirDescargaAuditoria({ titulo: 'Bitácora de seguimiento', texto: 'Trae todo lo que se ha anotado de cobranza: pagos, promesas, llamadas y avisos que no se enviaron, con quién y cuándo.', api: 'exportarSeguimiento', hoja: 'Bitácora de seguimiento', archivo: 'Bitacora_de_seguimiento' }));
   const bc = $('[data-sg-confirmar]', raiz);
   if (bc) bc.addEventListener('click', async () => {
     const items = S.seg.porConfirmar.filter(x => x.estado === 'PROBABLE_PAGO').map(x => ({ linea: x.linea, cuota: x.cuota }));
@@ -2612,7 +2674,7 @@ function pintarHistorial() {
   const tipo = { PREVENTIVO: 'Primer aviso', VISPERA: 'Segundo aviso', REENVIO: 'Reenvío', 'T-5': 'Primer aviso', 'T-1': 'Segundo aviso', 'T+0': 'Segundo aviso' };
   const chip = s => ({ ENVIADO: '<span class="chip oscuro">Enviado</span>', ENVIADO_PRUEBA: '<span class="chip suave">Prueba</span>', ERROR: '<span class="chip rojo">Error</span>', OMITIDO: '<span class="chip">Omitido</span>' })[s] || '<span class="chip">' + esc(s) + '</span>';
   let h = '<div class="titulo-pag"><div><h2>Historial de envíos</h2><p class="para">Registro de cada correo enviado, con quién lo mandó. Aquí también se reenvía.</p><p class="lead">Cada intento queda registrado con el corte de los reportes que se usó. Se muestran los últimos ' + b.registros.length + ' movimientos.</p></div></div>' +
-    '<div class="herramientas"><div class="pildoras">' + sts.map(s => '<button aria-pressed="' + (f.status === s[0]) + '" data-st="' + s[0] + '">' + s[1] + '</button>').join('') + '</div><input class="buscar" type="search" placeholder="Buscar cliente, línea o correo" value="' + esc(f.texto) + '" aria-label="Buscar"></div>';
+    '<div class="herramientas"><div class="pildoras">' + sts.map(s => '<button aria-pressed="' + (f.status === s[0]) + '" data-st="' + s[0] + '">' + s[1] + '</button>').join('') + '</div><button class="btn chico" data-hist-xls>' + icoI('descarga') + 'Descargar Excel para auditoría</button><input class="buscar" type="search" placeholder="Buscar cliente, línea o correo" value="' + esc(f.texto) + '" aria-label="Buscar"></div>';
   if (!regs.length) h += '<div class="panel"><div class="vacio"><b>Sin movimientos</b>Aquí aparecerán los envíos.</div></div>';
   let dia = '', abierto = false;
   const cierra = () => { if (abierto) h += '</tbody></table></div>'; };
@@ -2627,6 +2689,7 @@ function pintarHistorial() {
   cierra();
   raiz.innerHTML = h;
   $$('[data-st]', raiz).forEach(x => x.addEventListener('click', () => { S.filtroHist.status = x.dataset.st; pintarHistorial(); }));
+  const hx = $('[data-hist-xls]', raiz); if (hx) hx.addEventListener('click', () => abrirDescargaAuditoria({ titulo: 'Historial de envíos', texto: 'Trae todos los envíos con las mismas columnas de la hoja de bitácora: quién los mandó, a qué hora, a qué correos, con qué corte de reportes y si salieron bien. Incluye pruebas y errores.', api: 'exportarHistorialEnvios', hoja: 'Historial de envíos', archivo: 'Historial_de_envios' }));
   const buscar = $('.buscar', raiz);
   buscar.addEventListener('input', () => { S.filtroHist.texto = buscar.value; const p = buscar.selectionStart; pintarHistorial(); const n = $('.buscar', $('#v-historial')); n.focus(); n.setSelectionRange(p, p); });
   $$('[data-reenv]', raiz).forEach(x => x.addEventListener('click', async () => {

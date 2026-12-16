@@ -226,8 +226,9 @@ const tx = J(m2.run('textoSeguimientoChat_()'));
 t('el aviso de las 12:00 dice quién prometió pagar hoy, quién sigue sin pagar y quién parece haber pagado', () => {
   assert.ok(tx.ok && !tx.vacio); assert.ok(/\*Seguimiento de cobranza\*/.test(tx.texto), tx.texto);
   assert.ok(/\*Prometieron pagar hoy\* \(1\)/.test(tx.texto) && /CLIENTE 212 · línea 101402/.test(tx.texto) && /Paga hoy/.test(tx.texto), tx.texto);
-  assert.ok(/\*Avisados que siguen sin pagar\* \(1\)/.test(tx.texto) && /línea 100977 — 129 días vencido/.test(tx.texto), tx.texto);
-  assert.ok(/ya pagaron 1 cliente/.test(tx.texto), tx.texto); assert.ok(/Con saldo vencido y sin ninguna gestión/.test(tx.texto));
+  assert.ok(/\*Venció su pago y nadie ha anotado qué pasó\* \(2\)/.test(tx.texto) && /línea 100977 — \$1,000\.00 MXN · venció el jue 20-ago \(hace 6 días\)/.test(tx.texto), tx.texto);
+  assert.ok(/línea 101999 .* parece que ya pagó, falta confirmarlo/.test(tx.texto), tx.texto);
+  assert.ok(!/Avisados que siguen sin pagar/.test(tx.texto) && !/ya pagaron 1 cliente/.test(tx.texto), 'no se repite lo que ya salió arriba'); assert.ok(/Con saldo vencido y sin ninguna gestión/.test(tx.texto));
   assert.ok(!/Mañana/.test(tx.texto)); assert.ok(tx.texto.length <= 4000);
 });
 t('una promesa cuya fecha ya pasó sale como "ya pasó la fecha prometida"', () => {

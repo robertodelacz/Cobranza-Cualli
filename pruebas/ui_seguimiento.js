@@ -45,8 +45,8 @@ const log = []; const check = (n, ok, x) => { log.push((ok ? 'ok   - ' : 'FALLA 
   await page.evaluate(() => irA('seg')); await page.waitForSelector('#v-seg .sg-rep'); await page.waitForTimeout(500);
   check('sin Rep 11 pide cargarlo con la fecha de mañana', /Rep 11/.test(await page.textContent('#v-seg .sg-rep')) && /jueves 27 de agosto/.test(await page.textContent('#v-seg .sg-rep')));
   check('hay cinco pestañas (incluye "Qué cambió")', (await page.$$('#v-seg .av-tab')).length === 5);
-  check('la pestaña por omisión es "Por confirmar" y muestra a los avisados', /Por confirmar/.test(await page.textContent('#v-seg .av-tab[aria-selected="true"]')) && (await page.$$('#v-seg .sg-item')).length === 4);
-  check('dice que falta el Rep 11 para saber', /Falta el Rep 11 para saber/.test(await page.textContent('#v-seg')));
+  check('la pestaña por omisión es "Sin atender" y muestra a los avisados sin gestión', /Sin atender/.test(await page.textContent('#v-seg .av-tab[aria-selected="true"]')) && (await page.$$('#v-seg .sg-item')).length === 4);
+  check('separa por día de pago y dice que falta el Rep 11 para saber', /Venció el/.test(await page.textContent('#v-seg')) && /Sin saber/.test(await page.textContent('#v-seg')));
   await shot('sg1_sin_rep11', true);
 
   // ── Cargar el Rep 11 desde el archivo de Excel
@@ -62,7 +62,7 @@ const log = []; const check = (n, ok, x) => { log.push((ok ? 'ok   - ' : 'FALLA 
 
   // ── Por confirmar
   const t1 = await page.textContent('#v-seg');
-  check('separa "Parece que ya pagaron" de "Siguen vencidos"', /Parece que ya pagaron \(2\)/.test(t1) && /Siguen vencidos \(2\)/.test(t1), t1.replace(/\s+/g, ' ').slice(300, 700));
+  check('avisa "Parece que ya pagaron 2" y marca los que siguen vencidos', /Parece que ya pagaron 2\./.test(t1) && (await page.$$('#v-seg .sg-item .chip.oscuro')).length === 2 && /2\d\d días vencido|\d+ días vencido/.test(t1), t1.replace(/\s+/g, ' ').slice(300, 700));
   await shot('sg3_por_confirmar', true);
   const fila = await page.$('[data-sg-fila="c|100977|2026-08-20"]'); await fila.click(); await page.waitForSelector('.sg-det .sg-tab'); await page.waitForTimeout(700);
   check('abrir una fila muestra lo que debe por antigüedad (3 contratos y total)', (await page.$$('.sg-det .sg-tr')).length >= 5 && /129 días/.test(await page.textContent('.sg-det')));
@@ -72,8 +72,8 @@ const log = []; const check = (n, ok, x) => { log.push((ok ? 'ok   - ' : 'FALLA 
   check('"Confirmar los pagos" anota los probables y desaparecen de la lista', !/Parece que ya pagaron/.test(await page.textContent('#v-seg')) && m.plain(m.run('leerSeguimiento_()')).filter(x => x.origen === 'Rep 11').length === 2);
 
   // ── Registrar gestión: promesa
-  await page.click('[data-sg-fila="c|101402|2026-08-10"]'); await page.waitForSelector('[data-sg-reg]'); await page.waitForTimeout(500);
-  await page.click('.sg-det [data-sg-reg=""]'); await page.waitForSelector('input[name=sg-tipo]');
+  await page.click('[data-sg-fila="c|101402|2026-08-10"]'); await page.waitForSelector('[data-sg-fila="c|101402|2026-08-10"] + .sg-cuerpo [data-sg-reg]'); await page.waitForTimeout(500);
+  await page.click('[data-sg-fila="c|101402|2026-08-10"] + .sg-cuerpo [data-sg-reg=""]'); await page.waitForSelector('input[name=sg-tipo]');
   await page.click('.motivos-desc input[value=PROMESA]'); await page.waitForTimeout(200);
   check('"Prometió pagar" pide el día', /prometió pagar/i.test(await page.textContent('#sg-fecha-lb')) && !(await page.inputValue('#sg-fecha')));
   await page.click('[data-sg-ok]'); await page.waitForTimeout(200);
