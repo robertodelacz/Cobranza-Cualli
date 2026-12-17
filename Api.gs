@@ -522,6 +522,7 @@ const VALIDADORES_CONFIG = {
   ID_ARCHIVO_SHEETS: v => v === '' || /[A-Za-z0-9_-]{20,}/.test(v),
   ID_HOJA_GID: v => /^\d*$/.test(v),
   ID_COL_LINEA: v => /^[A-Za-z]{1,2}$/.test(v),
+  CALC_PENA_PORCENTAJE: v => v !== '' && !isNaN(Number(v)) && Number(v) >= 0 && Number(v) <= 10,
   ID_COL_ID: v => /^[A-Za-z]{1,2}$/.test(v),
   HORA_ENVIO_AUTOMATICO: v => /^\d+$/.test(v) && Number(v) <= 23,
   TOPE_EDAD_REP9_DIAS_HABILES: v => /^\d+$/.test(v) && Number(v) >= 1 && Number(v) <= 10,
@@ -727,6 +728,10 @@ function enviarSeguimientoChat() { return envolver_(() => { requerir_('seguimien
 function getIdsClientes(forzar) { return envolver_(() => { requerir_('ver'); return leerIdsClientes_(!!forzar); }); }
 /** Publica en el Chat el resumen de próximos vencimientos (botón de la plataforma). */
 function enviarResumenVencimientos() { return envolver_(() => { requerir_('enviar'); return resumenVencimientosChat_(true); }); }
+/** Calculadora de saldos (asistente): líneas para buscar, datos de la línea elegida y el cálculo. */
+function getCalcLineas() { return envolver_(() => { requerir_('ver'); return calcLineas_(); }); }
+function calcPreparar(linea) { return envolver_(() => { requerir_('ver'); return calcPreparar_(linea); }); }
+function calcSaldo(payload) { return envolver_(() => { requerir_('ver'); return calcSaldo_(payload || {}); }); }
 function getFichaCliente(linea) { return envolver_(() => { requerir_('ver'); return armarFichaCliente_(linea); }); }
 function calcularSaldoAFecha(linea, fecha) { return envolver_(() => { requerir_('ver'); return calcularSaldoAFecha_(linea, String(fecha || '')); }); }
 function getResumenInicio() { return envolver_(() => { requerir_('ver'); return armarResumenInicio_(); }); }

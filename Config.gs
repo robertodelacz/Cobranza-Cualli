@@ -44,6 +44,7 @@ const CONFIG_DEFAULTS = [
   ['ID_ARCHIVO_SHEETS', '1QdhZO6I575sja1FcaipM7h_bDqei_M-7iW3kjsc9Su0', 'Archivo de Google Sheets (ID o enlace) del que se toma el ID de cada cliente para Próximos vencimientos y el Chat. Debe estar compartido con quien instaló la plataforma.'],
   ['ID_HOJA_GID', '1105318301', 'Número de la pestaña del archivo de IDs (lo que va después de gid= en el enlace). Vacío = la primera pestaña.'],
   ['ID_COL_LINEA', 'H', 'Columna del archivo de IDs donde viene el número de línea de crédito.'],
+  ['CALC_PENA_PORCENTAJE', 1, 'Calculadora de saldos: porcentaje mensual de pena por pago tardío que propone el asistente cuando eliges que sí aplica (sobre el capital vigente). 1 = 1 %.'],
   ['ID_COL_ID', 'O', 'Columna del archivo de IDs donde viene el ID del cliente.'],
   ['CHAT_SEGUIMIENTO', true, 'TRUE = cada día hábil se publica en el Chat el seguimiento de cobranza: promesas de pago de hoy o vencidas, avisados que todavía no se sabe si pagaron y cuotas vencidas sin gestión.'],
   ['HORA_SEGUIMIENTO', 12, 'Hora (0-23) del aviso de seguimiento de cobranza en el Chat. Si la cambias, reinstala los triggers.'],

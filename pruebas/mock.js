@@ -85,7 +85,7 @@ function build(opts) {
     __HOY__: opts.hoy || '',
     __HORA__: opts.hora === undefined ? 12 : opts.hora
   });
-  loadGs(ctx, ['Config.gs', 'Calendario.gs', 'Tandas.gs', 'Datos.gs', 'Motor.gs', 'Email.gs', 'Sender.gs', 'Chat.gs', 'Setup.gs', 'Seguridad.gs', 'Cartera.gs', 'Seguimiento.gs', 'Importar.gs', 'Api.gs']);
+  loadGs(ctx, ['Config.gs', 'Calendario.gs', 'Tandas.gs', 'Datos.gs', 'Motor.gs', 'Email.gs', 'Sender.gs', 'Chat.gs', 'Setup.gs', 'Seguridad.gs', 'Cartera.gs', 'CalculadoraSaldos.gs', 'Seguimiento.gs', 'Importar.gs', 'Api.gs']);
   const run = s => require('vm').runInContext(s, ctx);
   return { ctx, run, sheets, mails, fetches, triggers, props, ss, destinos, setTz: z => { tz = z; }, plain: o => JSON.parse(JSON.stringify(o)) };
 }
