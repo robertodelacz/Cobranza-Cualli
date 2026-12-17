@@ -177,7 +177,7 @@ async function abrir(browser, m, ancho) {
   const c10 = await abrir(browser, m10);
   await c10.page.waitForSelector('#v-seg', { state: 'visible', timeout: 8000 }); await c10.page.waitForTimeout(800);
   const mods = await c10.page.$$eval('#nav [data-mod]', els => els.map(e => e.dataset.mod));
-  check('Cobranza: el menú solo tiene Cobranza y Clientes', mods.join(',') === 'cobranza,clientes', mods.join(','));
+  check('Cobranza: el menú solo tiene Cobranza, Clientes y Calculadora', mods.join(',') === 'cobranza,clientes,calculadora', mods.join(','));
   check('Cobranza: abre directo en Seguimiento', await c10.page.evaluate(() => S.vista === 'seg'));
   check('Cobranza: las pestañas son Seguimiento y Próximos vencimientos (sin Calendario)', await c10.page.evaluate(() => { const t = document.getElementById('mod-tabs').textContent; return /Seguimiento/.test(t) && /Próximos vencimientos/.test(t) && !/Calendario/.test(t); }));
   check('Cobranza: no puede ir a Cargar reportes ni a Configuración', await c10.page.evaluate(() => { irA('reportes'); const a = S.vista; irA('config'); return a === 'seg' && S.vista === 'seg'; }));

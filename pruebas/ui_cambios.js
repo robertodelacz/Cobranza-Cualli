@@ -35,7 +35,7 @@ const log = []; const check = (n, ok, x) => { log.push((ok ? 'ok   - ' : 'FALLA 
   await page.setContent(html.replace('<body>', '<body>' + mock), { waitUntil: 'load' });
   await page.waitForSelector('#v-hoy h1, #v-hoy .hero2', { timeout: 8000 }); await page.waitForTimeout(800);
   const shot = async n => page.screenshot({ path: OUT + '/' + n + '.png' });
-  check('el menú sigue con 4 módulos y Cobranza no tiene una pestaña aparte para esto', (await page.$$('#nav [data-mod]')).length === 4 && !(await page.$('#v-cartv')));
+  check('el menú sigue con 5 módulos y Cobranza no tiene una pestaña aparte para esto', (await page.$$('#nav [data-mod]')).length === 5 && !(await page.$('#v-cartv')));
   await page.evaluate(() => irA('seg')); await page.waitForSelector('#v-seg [data-sgtab]'); await page.waitForTimeout(500);
   const tabs = await page.$$eval('#v-seg [data-sgtab]', e => e.map(x => x.dataset.sgtab));
   check('Seguimiento tiene la pestaña "Qué cambió"', tabs.includes('cambio'), tabs.join(','));

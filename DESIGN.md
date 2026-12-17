@@ -91,12 +91,12 @@ Sección propia (solo Administración) en el grupo Ajustes. Tabla de personas co
 
 **Centro de avisos** concentra todos los avisos (listos, atención, más adelante, atendidos y descartados); **Historial de envíos** es solo el registro de lo que ya salió. Cuando faltan reportes, cada aviso dice exactamente qué falta y de qué fecha es lo cargado.
 
-## Calculadora de saldos (chat)
+## Calculadora de saldos (formulario)
 
-Pestaña de *Clientes y consulta*. Es un hilo de conversación: el asistente pregunta cliente → fecha de pago → si lleva pena, y responde con una tarjeta de resultado.
+Módulo propio del menú (Calculadora). Una sola pantalla con tres pasos numerados que siempre se pueden cambiar: 1 Cliente (buscador con sugerencias; "Elegir otro cliente" y las otras líneas del mismo cliente), 2 Fecha de pago (teclas de atajo o fecha libre), 3 Pena (selector No lleva / Sí lleva, con su porcentaje). El botón "Calcular saldo" muestra debajo la tarjeta de resultado.
 
-- Burbujas: la de la calculadora es blanca con una marca oscura de sumadora (esquina superior izquierda cortada a 3 px); la de la persona es amarilla `#FDB913`, alineada a la derecha.
-- Respuestas rápidas: teclas (`.calc-rap`) con borde inferior de 3 px que se hunde al pulsar, igual que los botones.
-- La barra de captura (`.calc-pie`) queda pegada al borde inferior de la pantalla con una regla negra arriba.
-- Tarjeta de resultado (`.cr-*`): cabecera amarilla con el total en Poppins 34 px y un anillo translúcido (el mismo recurso que la portada), mosaico vigente/vencido (vencido en ladrillo), tabla de libro contable con regla negra sobre el total, avisos en cajas amarillo tenue y dos desplegables ("¿Cómo se calculó?" y "Si no paga ese día").
+- Números de paso: tecla oscura con el número en amarillo (la misma que los botones y la marca de sumadora).
+- Cliente elegido: caja amarillo tenue con regla amarilla a la izquierda (tasa, ID, Rep9 usado).
+- Teclas de atajo (`.calc-rap`): borde inferior de 3 px que se hunde al pulsar. Selector de pena (`.calc-seg`): opción activa en amarillo.
+- Tarjeta de resultado (`.cr-*`): cabecera amarilla con el total en Poppins 34 px y un anillo translúcido (el recurso de la portada), mosaico vigente/vencido (vencido en ladrillo), tabla de libro contable con regla negra sobre el total, avisos en cajas amarillo tenue y dos desplegables ("¿Cómo se calculó?" y "Si no paga ese día").
 - Sin la palabra "tanda" ni "cola de envío" en ningún texto.

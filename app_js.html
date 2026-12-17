@@ -239,10 +239,11 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') { if ($('#mo
 const MODULOS = [
   { id: 'hoy', n: 'Hoy', s: 'Reportes, avisos e historial de envíos', ic: 'hoy', vistas: ['hoy', 'reportes', 'avisos', 'historial'] },
   { id: 'cobranza', n: 'Cobranza', s: 'Seguimiento y próximos pagos', ic: 'seg', vistas: ['seg', 'venc', 'calendario'] },
-  { id: 'clientes', n: 'Clientes y consulta', s: 'Cartera, cálculos y datos faltantes', ic: 'cartera', vistas: ['cartera', 'calc', 'hoja', 'datos'] },
+  { id: 'clientes', n: 'Clientes y consulta', s: 'Cartera, cálculos y datos faltantes', ic: 'cartera', vistas: ['cartera', 'hoja', 'datos'] },
+  { id: 'calculadora', n: 'Calculadora', s: 'Cuánto paga un cliente en una fecha', ic: 'calc', vistas: ['calc'] },
   { id: 'admin', n: 'Administración', s: 'Pagos, accesos y reglas', ic: 'config', vistas: ['ajustes', 'accesos', 'config'] }
 ];
-const TAB_TXT = { hoy: 'Inicio', reportes: 'Cargar reportes', avisos: 'Centro de avisos', seg: 'Seguimiento', venc: 'Próximos vencimientos', calendario: 'Calendario', cartera: 'Cartera de clientes', hoja: 'Hoja de trabajo', calc: 'Calculadora de saldos', historial: 'Historial de envíos', datos: 'Datos faltantes', ajustes: 'Pagos y ajustes', accesos: 'Accesos', config: 'Configuración' };
+const TAB_TXT = { hoy: 'Inicio', reportes: 'Cargar reportes', avisos: 'Centro de avisos', seg: 'Seguimiento', venc: 'Próximos vencimientos', calendario: 'Calendario', cartera: 'Cartera de clientes', hoja: 'Hoja de trabajo', calc: 'Calculadora', historial: 'Historial de envíos', datos: 'Datos faltantes', ajustes: 'Pagos y ajustes', accesos: 'Accesos', config: 'Configuración' };
 const TAB_SUB = { hoy: 'Qué sigue hoy, paso a paso', reportes: 'Sube el Rep1 y el Rep9', avisos: 'Todos los avisos: hoy, pendientes y descartados', seg: 'Qué pasó con los avisados', venc: 'Cuánto paga cada cliente', calendario: 'Cuándo descargar y qué sale', cartera: 'Saldos y cuotas por cliente', hoja: 'Cómo se calcula cada monto', calc: 'Cuánto debe pagar un cliente en una fecha', historial: 'Lo que ya salió, con hora', datos: 'Correos, cuentas y tasas', ajustes: 'Pagos que llegaron después', accesos: 'Quién entra y con qué rol', config: 'Reglas, correo y Chat' };
 const TAB_IC = { hoy: 'hoy', reportes: 'reportes', avisos: 'avisos', seg: 'seg', venc: 'venc', calendario: 'calendario', cartera: 'cartera', hoja: 'hoja', calc: 'calc', historial: 'historial', datos: 'datos', ajustes: 'ajustes', accesos: 'persona', config: 'config' };
 const SOLO_COBRANZA = ['seg', 'venc', 'cartera', 'calc'];   // el rol Cobranza ve únicamente su trabajo
@@ -807,9 +808,10 @@ const GUIA_MOD = [
     calendario: 'Qué días se descarga cada reporte y qué avisos salen cada día.' } },
   { id: 'clientes', p: 'Consultar a un cliente y mantener sus datos al día.', v: {
     cartera: 'Todas las líneas con su saldo, lo vencido y su próxima cuota. Toca una para ver su ficha. Con "Importar desde Excel" actualizas la tasa, la cuenta STP y los correos de varios clientes a la vez.',
-    calc: 'Un chat que te pregunta el cliente, la fecha de pago y si lleva pena, y te dice cuánto debe pagar ese día, con el desglose de cómo salió.',
     hoja: 'La hoja de cálculo de siempre, dentro de la plataforma: ve cómo sale el saldo a pagar de cada cuota.',
     datos: 'Clientes a los que les falta correo, cuenta STP o tasa para poder avisarles bien. Se completan uno por uno o con "Importar desde Excel".' } },
+  { id: 'calculadora', p: 'Cuánto debe pagar un cliente en la fecha que tú elijas.', v: {
+    calc: 'Elige al cliente, la fecha de pago y si lleva pena, y te dice cuánto debe pagar ese día, con el desglose de cómo salió. Puedes cambiar cualquier dato y volver a calcular.' } },
   { id: 'admin', p: 'Ajustes de saldo, accesos y reglas de la plataforma.', v: {
     ajustes: 'Si un cliente pagó o dispuso después de bajar el Rep 9, regístralo aquí y el monto del aviso se corrige.',
     accesos: 'Quién puede entrar a la plataforma y qué puede hacer cada persona.',
@@ -1848,11 +1850,8 @@ function copiarTexto(texto, aviso) {
 }
 
 function calcNuevo(lineas, penaPct, corte) {
-  S.calc = { lineas: lineas, penaPct: penaPct, corte: corte, msgs: [], paso: 'cliente', q: '', sel: null, prep: null, fecha: null, pena: null, res: null, ocupado: false, tasaManual: null };
-  calcBot('Hola, soy la calculadora de saldos. <b>¿De qué cliente quieres calcular el saldo?</b><br><span class="calc-sub">Búscalo por nombre, número de línea o ID.</span>');
+  S.calc = { lineas: lineas, penaPct: penaPct, corte: corte, q: '', sel: null, prep: null, cargando: false, fecha: '', penaSi: false, pct: String(penaPct), cubierta: '', tasaTxt: '', res: null, ctx: null, ocupado: false, error: '' };
 }
-const calcBot = html => S.calc.msgs.push({ de: 'bot', html: html });
-const calcYo = html => S.calc.msgs.push({ de: 'yo', html: html });
 
 async function cargarCalc() {
   const raiz = $('#v-calc');
@@ -1869,13 +1868,7 @@ async function cargarCalc() {
   pintarCalc();
 }
 function calcCabHTML() {
-  return '<div class="titulo-pag"><div><h2>Calculadora de saldos</h2><p class="para">Dime el cliente, la fecha en que va a pagar y si lleva pena. El resto lo calculo con los reportes que ya están cargados.</p></div></div>';
-}
-
-function calcMsgHTML(m) {
-  if (m.de === 'yo') return '<div class="cm yo"><div class="cb">' + m.html + '</div></div>';
-  if (m.tipo === 'res') return '<div class="cm bot ancho"><span class="cv">' + icoI('calc') + '</span><div class="cb res">' + calcResHTML(m.res, m.ctx) + '</div></div>';
-  return '<div class="cm bot"><span class="cv">' + icoI('calc') + '</span><div class="cb">' + m.html + '</div></div>';
+  return '<div class="titulo-pag"><div><h2>Calculadora de saldos</h2><p class="para">Elige al cliente, la fecha en que va a pagar y si lleva pena. El cálculo sale de los reportes que ya están cargados.</p></div></div>';
 }
 
 function calcResHTML(r, c) {
@@ -1911,38 +1904,37 @@ function calcResumenTxt(r, c) {
     (rs.pagosPorAplicar ? '\nPagos por aplicar: ' + dinero(rs.pagosPorAplicar, mon) : '') + '\nCálculo con el Rep9 del ' + dma(c.corte9) + '.';
 }
 
-function pintarCalc() {
-  const raiz = $('#v-calc'), C = S.calc; if (!C) return;
-  raiz.innerHTML = calcCabHTML() + '<div class="panel calc"><div class="calc-hilo" id="calc-hilo" role="log" aria-live="polite">' + C.msgs.map(calcMsgHTML).join('') +
-    (C.ocupado ? '<div class="cm bot"><span class="cv">' + icoI('calc') + '</span><div class="cb pensando" aria-label="Calculando"><i></i><i></i><i></i></div></div>' : '') + '</div><div class="calc-pie" id="calc-pie">' + calcPieHTML() + '</div></div>';
-  enlazarCalc(raiz);
-  const ult = $$('#calc-hilo .cm').pop();
-  if (ult && C.msgs.length > 1) { try { ult.scrollIntoView({ block: ult.classList.contains('ancho') ? 'start' : 'center', behavior: sinMovimiento() ? 'auto' : 'smooth' }); } catch (e) { /* sin scroll */ } }
+
+function calcFormHTML() {
+  const C = S.calc, P = C.prep, h = hoyK(), min = P ? (P.corte9 > h ? P.corte9 : h) : h;
+  let cli;
+  if (C.cargando) cli = '<div class="calc-sel cargando-p"><span class="giro chico"></span> Leyendo los datos de la línea…</div>';
+  else if (P) {
+    const id = idLin(P.linea);
+    cli = '<div class="calc-sel"><div class="cs-info"><b>' + esc(P.cliente) + '</b><span>' + (id ? 'ID ' + esc(id) + ' · ' : '') + 'línea ' + esc(P.linea) + ' · ' + esc(P.moneda) + '</span>' +
+      '<span>' + (P.tasa ? 'Tasa <b>' + pct(P.tasa) + ' anual</b> (' + esc(P.tasaOrigen) + ')' : '<b class="mal">Sin tasa en el catálogo</b>') + ' · Rep9 del ' + esc(dma(P.corte9)) + (P.corte9 < h ? ' <em>(no es de hoy)</em>' : '') + '</span>' +
+      (P.moneda !== 'MXN' ? '<span class="mal">Esta línea está en ' + esc(P.moneda) + ' y la calculadora asume pesos.</span>' : '') + '</div><button class="btn chico" data-calc-quitar>Elegir otro cliente</button></div>' +
+      (P.otrasLineas.length ? '<div class="calc-otras"><span class="calc-sub">Otras líneas de este cliente:</span>' + P.otrasLineas.map(l => '<button class="calc-rap" data-calc-sel="' + esc(l) + '">Línea ' + esc(l) + '</button>').join('') + '</div>' : '');
+  } else cli = '';
+  const tasaCampo = P && !P.tasa ? '<div class="campo"><label for="calc-tasa">Tasa ordinaria anual (%)</label><input id="calc-tasa" type="number" step="0.01" min="0" max="200" inputmode="decimal" placeholder="Ej. 36" value="' + esc(C.tasaTxt) + '">' +
+    '<small>' + (P.tasaSugerida ? 'Con el Rep1 y el Rep9 la estimé en ' + pct(P.tasaSugerida.tasa) + '. <button class="btn texto chico" data-calc-usar-tasa="' + P.tasaSugerida.tasa * 100 + '">Usar esa</button>' : 'Esa línea no tiene tasa en el catálogo.' + (P.tasaMotivo ? ' ' + esc(P.tasaMotivo) : '')) + '</small></div>' : '';
+  const cubierta = P && P.comisionRep9 > 0 ? '<div class="campo"><label for="calc-cubierta">Comisión que ya trae el Rep9: ' + dinero(P.comisionRep9, P.moneda) + ' <em>(opcional)</em></label><input id="calc-cubierta" type="date" value="' + esc(C.cubierta) + '"><small>Si sabes hasta qué fecha cubre esa comisión, la pena nueva cuenta solo desde ahí.</small></div>' : '';
+  const atajos = [['Hoy', 0], ['Mañana', 1], ['En 3 días', 3], ['En una semana', 7]].map(o => { const k = sumaDiasK(min, o[1]); return '<button class="calc-rap' + (C.fecha === k ? ' activa' : '') + '" data-calc-fecha="' + k + '">' + o[0] + '<small>' + esc(dCorta(k)) + '</small></button>'; }).join('');
+  return '<div class="calc-form">' +
+    '<div class="calc-paso"><div class="cp-n">1</div><div class="cp-c"><h3>Cliente</h3>' +
+      '<div class="calc-busca"><span class="ic">' + icoI('buscar') + '</span><input class="buscar" id="calc-q" type="search" autocomplete="off" placeholder="Nombre, línea o ID del cliente" aria-label="Buscar cliente" value="' + esc(C.q) + '"></div><div class="calc-sug" id="calc-sug">' + (C.q ? calcSugHTML() : '') + '</div>' + cli + tasaCampo + '</div></div>' +
+    '<div class="calc-paso"><div class="cp-n">2</div><div class="cp-c"><h3>Fecha de pago</h3><div class="calc-rapidas">' + atajos + '</div>' +
+      '<div class="calc-fila"><div class="campo"><label for="calc-fecha">O elige otra fecha</label><input id="calc-fecha" type="date" min="' + min + '" value="' + esc(C.fecha) + '"></div></div></div></div>' +
+    '<div class="calc-paso"><div class="cp-n">3</div><div class="cp-c"><h3>Pena por pago tardío</h3><div class="calc-seg" role="radiogroup" aria-label="Pena por pago tardío"><button role="radio" aria-checked="' + !C.penaSi + '" data-calc-pena="no">No lleva pena</button><button role="radio" aria-checked="' + C.penaSi + '" data-calc-pena="si">Sí lleva pena</button></div>' +
+      (C.penaSi ? '<div class="calc-fila"><div class="campo"><label for="calc-pct">Pena mensual sobre el capital vigente (%)</label><input id="calc-pct" type="number" step="0.01" min="0" max="10" inputmode="decimal" value="' + esc(C.pct) + '"></div>' + cubierta + '</div>' : '') + '</div></div>' +
+    '<div class="calc-acciones"><button class="btn principal grande" data-calc-calcular' + (C.ocupado || C.cargando ? ' disabled' : '') + '>' + (C.ocupado ? 'Calculando…' : 'Calcular saldo') + '</button><button class="btn" data-calc-limpiar>Limpiar</button></div>' +
+    (C.error ? '<div class="calc-nota" role="alert" style="margin-top:12px">' + ico('warn') + '<span>' + esc(C.error) + '</span></div>' : '') + '</div>';
 }
 
-function calcPieHTML() {
-  const C = S.calc;
-  if (C.ocupado) return '<div class="calc-esp">Un momento…</div>';
-  if (C.paso === 'cliente') return '<div class="calc-busca"><span class="ic">' + icoI('buscar') + '</span><input class="buscar" id="calc-q" type="search" autocomplete="off" placeholder="Nombre, línea o ID del cliente" aria-label="Buscar cliente" value="' + esc(C.q) + '"></div><div class="calc-sug" id="calc-sug">' + calcSugHTML() + '</div>';
-  if (C.paso === 'tasa') {
-    const s = C.prep.tasaSugerida;
-    return '<div class="calc-rapidas">' + (s ? '<button class="calc-rap" data-calc-tasa="' + s.tasa + '">Usar la estimada: ' + pct(s.tasa) + '</button>' : '') + '</div><div class="calc-fila"><div class="campo"><label for="calc-tasa">Tasa ordinaria anual (%)</label><input id="calc-tasa" type="number" step="0.01" min="0" max="200" inputmode="decimal" placeholder="Ej. 36"></div><button class="btn principal" data-calc-tasa-ok>Seguir</button></div>';
-  }
-  if (C.paso === 'fecha') {
-    const h = hoyK(), min = C.prep.corte9 > h ? C.prep.corte9 : h;
-    const ops = [['Hoy', 0], ['Mañana', 1], ['En 3 días', 3], ['En una semana', 7], ['En 15 días', 15]].map(o => { const k = sumaDiasK(min, o[1]); return '<button class="calc-rap" data-calc-fecha="' + k + '">' + o[0] + '<small>' + esc(dCorta(k)) + '</small></button>'; }).join('');
-    return '<div class="calc-rapidas">' + ops + '</div><div class="calc-fila"><div class="campo"><label for="calc-fecha">O elige otra fecha</label><input id="calc-fecha" type="date" min="' + min + '" value="' + (C.fecha || '') + '"></div><button class="btn principal" data-calc-fecha-ok>Seguir</button></div>';
-  }
-  if (C.paso === 'pena') {
-    const cubierta = C.prep.comisionRep9 > 0 ? '<div class="campo"><label for="calc-cubierta">Comisión que ya trae el Rep9: ' + dinero(C.prep.comisionRep9, C.prep.moneda) + ' <em>(opcional)</em></label><input id="calc-cubierta" type="date" max="' + C.fecha + '"><small>Si sabes hasta qué fecha cubre esa comisión, la pena nueva cuenta solo desde ahí.</small></div>' : '';
-    return '<div class="calc-rapidas"><button class="calc-rap" data-calc-pena="no">No lleva pena</button><button class="calc-rap" data-calc-pena="si">Sí lleva pena</button></div>' +
-      '<div class="calc-fila calc-pena-form" id="calc-pena-form" hidden><div class="campo"><label for="calc-pct">Pena mensual sobre el capital vigente (%)</label><input id="calc-pct" type="number" step="0.01" min="0" max="10" value="' + esc(C.penaPct) + '" inputmode="decimal"></div>' + cubierta + '<button class="btn principal" data-calc-pena-ok>Calcular</button></div>';
-  }
-  if (C.paso === 'res') {
-    const otras = (C.prep.otrasLineas || []).map(l => '<button class="calc-rap" data-calc-lin="' + esc(l) + '">Línea ' + esc(l) + '</button>').join('');
-    return '<div class="calc-rapidas"><button class="calc-rap" data-calc-act="fecha">Cambiar la fecha</button><button class="calc-rap" data-calc-act="pena">Cambiar la pena</button><button class="calc-rap" data-calc-act="otro">Otro cliente</button>' + otras + '</div>';
-  }
-  return '';
+function pintarCalc() {
+  const raiz = $('#v-calc'), C = S.calc; if (!C) return;
+  raiz.innerHTML = calcCabHTML() + '<div class="panel calc"><div class="panel-cuerpo">' + calcFormHTML() + '</div></div>' + (C.res ? '<div class="panel calc-res" id="calc-res">' + calcResHTML(C.res, C.ctx) + '</div>' : '');
+  enlazarCalc(raiz);
 }
 
 function calcSugHTML() {
@@ -1955,80 +1947,66 @@ function calcSugHTML() {
     (hits.length > 8 ? '<p class="calc-sub">Hay ' + (hits.length - 8) + ' más. Escribe un poco más para afinar.</p>' : '');
 }
 
+/* Lo que se escribió en los campos se guarda en S.calc antes de repintar, para no perderlo. */
+function calcLeerCampos() {
+  const C = S.calc, v = id => { const e = $(id); return e ? e.value : null; };
+  const f = v('#calc-fecha'); if (f !== null) C.fecha = f;
+  const p = v('#calc-pct'); if (p !== null) C.pct = p;
+  const cb = v('#calc-cubierta'); if (cb !== null) C.cubierta = cb;
+  const t = v('#calc-tasa'); if (t !== null) C.tasaTxt = t;
+}
+
 function enlazarCalc(raiz) {
   const C = S.calc;
   $$('[data-ir]', raiz).forEach(b => b.addEventListener('click', () => irA(b.dataset.ir)));
   const q = $('#calc-q', raiz);
   if (q) {
-    q.addEventListener('input', () => { C.q = q.value; $('#calc-sug').innerHTML = calcSugHTML(); enlazarSug(); });
+    q.addEventListener('input', () => { C.q = q.value; $('#calc-sug').innerHTML = C.q ? calcSugHTML() : ''; enlazarSug(); });
     q.addEventListener('keydown', e => { if (e.key === 'Enter') { const p = $('#calc-sug [data-calc-sel]'); if (p) { e.preventDefault(); calcElegir(p.dataset.calcSel); } } });
-    q.focus();
     enlazarSug();
   }
-  const cp = $('[data-calc-copiar]', raiz);
-  if (cp) { const u = C.msgs.filter(m => m.tipo === 'res').pop(); cp.addEventListener('click', () => copiarTexto(calcResumenTxt(u.res, u.ctx), 'Resumen copiado')); }
-  $$('[data-calc-fecha]', raiz).forEach(b => b.addEventListener('click', () => calcFecha(b.dataset.calcFecha)));
-  const fok = $('[data-calc-fecha-ok]', raiz); if (fok) fok.addEventListener('click', () => { const v = $('#calc-fecha').value; if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) { toast('Elige una fecha.', 'error'); return; } calcFecha(v); });
-  const ff = $('#calc-fecha', raiz); if (ff) ff.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); fok.click(); } });
-  $$('[data-calc-tasa]', raiz).forEach(b => b.addEventListener('click', () => calcTasa(Number(b.dataset.calcTasa))));
-  const tok = $('[data-calc-tasa-ok]', raiz); if (tok) tok.addEventListener('click', () => { const v = Number($('#calc-tasa').value); if (!(v > 0 && v <= 200)) { toast('Escribe la tasa anual en porcentaje, por ejemplo 36.', 'error'); return; } calcTasa(v / 100); });
-  $$('[data-calc-pena]', raiz).forEach(b => b.addEventListener('click', () => {
-    if (b.dataset.calcPena === 'no') { calcCalcular({ aplica: false }); return; }
-    $('#calc-pena-form').hidden = false; $$('[data-calc-pena]', raiz).forEach(x => x.classList.toggle('activa', x === b)); const p = $('#calc-pct'); if (p) p.focus();
-  }));
-  const pok = $('[data-calc-pena-ok]', raiz); if (pok) pok.addEventListener('click', () => {
-    const v = Number($('#calc-pct').value); if (!(v > 0 && v <= 10)) { toast('Escribe el porcentaje mensual de la pena, por ejemplo 1.', 'error'); return; }
-    const cb = $('#calc-cubierta'); calcCalcular({ aplica: true, porcentaje: v / 100, comisionCubiertaHasta: cb && cb.value ? cb.value : null });
-  });
-  $$('[data-calc-lin]', raiz).forEach(b => b.addEventListener('click', () => calcElegir(b.dataset.calcLin, 'Ahora la línea ' + b.dataset.calcLin)));
-  $$('[data-calc-act]', raiz).forEach(b => b.addEventListener('click', () => {
-    const a = b.dataset.calcAct;
-    if (a === 'otro') { calcNuevo(C.lineas, C.penaPct, C.corte); calcBot('Va. <b>¿De qué otro cliente?</b>'); }
-    else if (a === 'fecha') { calcYo('Quiero cambiar la fecha'); C.paso = 'fecha'; calcBot('¿Para qué otra fecha?'); }
-    else { calcYo('Quiero cambiar la pena'); C.paso = 'pena'; calcBot('¿Lleva pena por pago tardío?'); }
-    pintarCalc();
-  }));
+  $$('[data-calc-sel]', $('.calc-otras', raiz) || document.createElement('i')).forEach(b => b.addEventListener('click', () => calcElegir(b.dataset.calcSel)));
+  const quitar = $('[data-calc-quitar]', raiz); if (quitar) quitar.addEventListener('click', () => { calcLeerCampos(); C.prep = null; C.sel = null; C.res = null; C.error = ''; C.q = ''; C.tasaTxt = ''; pintarCalc(); const n = $('#calc-q'); if (n) n.focus(); });
+  $$('[data-calc-fecha]', raiz).forEach(b => b.addEventListener('click', () => { calcLeerCampos(); C.fecha = b.dataset.calcFecha; pintarCalc(); }));
+  $$('[data-calc-pena]', raiz).forEach(b => b.addEventListener('click', () => { calcLeerCampos(); C.penaSi = b.dataset.calcPena === 'si'; pintarCalc(); }));
+  const ut = $('[data-calc-usar-tasa]', raiz); if (ut) ut.addEventListener('click', () => { calcLeerCampos(); C.tasaTxt = String(Math.round(Number(ut.dataset.calcUsarTasa) * 100) / 100); pintarCalc(); });
+  const ok = $('[data-calc-calcular]', raiz); if (ok) ok.addEventListener('click', () => { calcLeerCampos(); calcCalcular(); });
+  const lim = $('[data-calc-limpiar]', raiz); if (lim) lim.addEventListener('click', () => { calcNuevo(C.lineas, C.penaPct, C.corte); pintarCalc(); const n = $('#calc-q'); if (n) n.focus(); });
+  $$('#calc-fecha, #calc-pct, #calc-cubierta, #calc-tasa', raiz).forEach(i => i.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); calcLeerCampos(); calcCalcular(); } }));
+  const cp = $('[data-calc-copiar]', raiz); if (cp) cp.addEventListener('click', () => copiarTexto(calcResumenTxt(C.res, C.ctx), 'Resumen copiado'));
 }
 function enlazarSug() { $$('#calc-sug [data-calc-sel]').forEach(b => b.addEventListener('click', () => calcElegir(b.dataset.calcSel))); }
 
-async function calcElegir(linea, dicho) {
-  const C = S.calc, l = C.lineas.find(x => x.linea === linea); if (!l || C.ocupado) return;
-  calcYo(esc(dicho || l.cliente)); C.ocupado = true; C.q = ''; pintarCalc();
+async function calcElegir(linea) {
+  const C = S.calc, l = C.lineas.find(x => x.linea === linea); if (!l) return;
+  calcLeerCampos(); C.sel = l; C.prep = null; C.res = null; C.error = ''; C.q = ''; C.tasaTxt = ''; C.cargando = true; pintarCalc();
   const p = await api('calcPreparar', linea);
-  C.ocupado = false;
-  if (!p.ok) { calcBot('No pude preparar esa línea: ' + esc(p.error)); C.paso = 'cliente'; pintarCalc(); return; }
-  C.prep = p; C.sel = l; C.fecha = null; C.tasaManual = null; C.res = null;
-  const id = idLin(p.linea);
-  let t = 'Listo: <b>' + esc(p.cliente) + '</b><br><span class="calc-sub">' + (id ? 'ID ' + esc(id) + ' · ' : '') + 'línea ' + esc(p.linea) + ' · ' + esc(p.moneda) + '. Calculo con el <b>Rep9 del ' + esc(dma(p.corte9)) + '</b>' + (p.corte9 < hoyK() ? ' (no es de hoy: los pagos de después no están reflejados)' : '') + '.</span>';
-  if (p.moneda !== 'MXN') t += '<br><span class="calc-sub">Ojo: esta línea está en ' + esc(p.moneda) + ' y la calculadora asume pesos.</span>';
-  if (p.otrasLineas.length) t += '<br><span class="calc-sub">Este cliente tiene otras líneas: ' + p.otrasLineas.map(esc).join(', ') + '. Abajo puedes cambiar a ellas al terminar.</span>';
-  if (p.tasa) { t += '<br><span class="calc-sub">Su tasa es <b>' + pct(p.tasa) + ' anual</b> (' + esc(p.tasaOrigen) + ').</span>'; calcBot(t); C.paso = 'fecha'; calcBot('<b>¿Para qué fecha va a pagar?</b>'); }
-  else {
-    t += '<br><b>Esa línea no tiene tasa en el catálogo.</b> ' + (p.tasaSugerida ? 'Con el Rep1 y el Rep9 la estimé en <b>' + pct(p.tasaSugerida.tasa) + '</b>. ¿La uso o capturas otra?' : 'Escríbela abajo (en porcentaje anual).' + (p.tasaMotivo ? '<br><span class="calc-sub">' + esc(p.tasaMotivo) + '</span>' : ''));
-    calcBot(t); C.paso = 'tasa';
+  if (C.sel !== l) return;   // eligió otro mientras tanto
+  C.cargando = false;
+  if (!p.ok) { C.sel = null; C.error = 'No pude preparar esa línea: ' + (p.error || 'error desconocido'); pintarCalc(); return; }
+  C.prep = p; if (!p.tasa && p.tasaSugerida) C.tasaTxt = ''; pintarCalc();
+}
+
+async function calcCalcular() {
+  const C = S.calc; if (C.ocupado || C.cargando) return;
+  C.error = '';
+  if (!C.prep) { C.error = 'Primero elige al cliente.'; pintarCalc(); return; }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(C.fecha || '')) { C.error = 'Elige la fecha en que va a pagar.'; pintarCalc(); return; }
+  if (C.fecha < C.prep.corte9) { C.error = 'La fecha no puede ser anterior al corte del Rep9 (' + dma(C.prep.corte9) + ').'; pintarCalc(); return; }
+  let tasa = null;
+  if (!C.prep.tasa) { const t = Number(C.tasaTxt); if (!(t > 0 && t <= 200)) { C.error = 'Escribe la tasa anual de esta línea en porcentaje, por ejemplo 36.'; pintarCalc(); return; } tasa = t / 100; }
+  let pena = { aplica: false };
+  if (C.penaSi) {
+    const v = Number(C.pct); if (!(v > 0 && v <= 10)) { C.error = 'Escribe el porcentaje mensual de la pena, por ejemplo 1.'; pintarCalc(); return; }
+    pena = { aplica: true, porcentaje: v / 100, comisionCubiertaHasta: C.cubierta || null };
   }
-  pintarCalc();
-}
-function calcTasa(t) {
-  const C = S.calc; C.tasaManual = t; calcYo('Usar tasa de ' + pct(t) + ' anual'); C.paso = 'fecha'; calcBot('Anotada. <b>¿Para qué fecha va a pagar?</b>'); pintarCalc();
-}
-function calcFecha(k) {
-  const C = S.calc;
-  if (k < C.prep.corte9) { toast('La fecha no puede ser anterior al corte del Rep9 (' + dma(C.prep.corte9) + ').', 'error'); return; }
-  C.fecha = k; calcYo('Paga el ' + esc(dLargaAnio(k))); C.paso = 'pena';
-  calcBot('<b>¿Lleva pena por pago tardío?</b><br><span class="calc-sub">Es una comisión de ' + esc(C.penaPct) + '% mensual sobre el capital vigente, que se suma al saldo.</span>');
-  pintarCalc();
-}
-async function calcCalcular(pena) {
-  const C = S.calc; if (C.ocupado) return;
-  calcYo(pena.aplica ? 'Sí, con pena de ' + pct(pena.porcentaje) + ' mensual' + (pena.comisionCubiertaHasta ? ' (comisión cubierta hasta el ' + esc(dma(pena.comisionCubiertaHasta)) + ')' : '') : 'No lleva pena');
-  C.pena = pena; C.ocupado = true; pintarCalc();
-  const r = await api('calcSaldo', { linea: C.prep.linea, fechaPromesa: C.fecha, tasa: C.tasaManual || undefined, tasaOrigen: C.tasaManual ? (C.prep.tasaSugerida && Math.abs(C.prep.tasaSugerida.tasa - C.tasaManual) < 1e-9 ? 'Estimada con Rep1 y Rep9' : 'Captura manual') : undefined, pena: pena });
+  C.ocupado = true; pintarCalc();
+  const r = await api('calcSaldo', { linea: C.prep.linea, fechaPromesa: C.fecha, tasa: tasa || undefined, tasaOrigen: tasa ? (C.prep.tasaSugerida && Math.abs(C.prep.tasaSugerida.tasa - tasa) < 1e-9 ? 'Estimada con Rep1 y Rep9' : 'Captura manual') : undefined, pena: pena });
   C.ocupado = false;
-  if (!r.ok) { calcBot('No pude calcular: ' + esc(r.error || 'error desconocido') + '<br><span class="calc-sub">Puedes cambiar la fecha o la pena y volver a intentar.</span>'); C.paso = 'res'; pintarCalc(); return; }
-  C.res = r; C.paso = 'res';
-  C.msgs.push({ de: 'bot', tipo: 'res', res: r, ctx: { moneda: C.prep.moneda, corte9: C.prep.corte9 } });
+  if (!r.ok) { C.res = null; C.error = 'No pude calcular: ' + (r.error || 'error desconocido'); pintarCalc(); return; }
+  C.res = r; C.ctx = { moneda: C.prep.moneda, corte9: C.prep.corte9 };
   pintarCalc();
+  const e = $('#calc-res'); if (e) { try { e.scrollIntoView({ block: 'start', behavior: sinMovimiento() ? 'auto' : 'smooth' }); } catch (x) { /* sin scroll */ } }
 }
 
 function sumaCol(filas, k) { return Math.round(filas.reduce((a, f) => a + (Number(f[k]) || 0), 0) * 100) / 100; }

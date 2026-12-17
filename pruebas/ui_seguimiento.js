@@ -37,7 +37,7 @@ const log = []; const check = (n, ok, x) => { log.push((ok ? 'ok   - ' : 'FALLA 
   const seg = () => m.plain(m.run('armarSeguimiento_()'));
 
   // ── Menú
-  check('el menú tiene 4 módulos y Seguimiento va dentro de Cobranza', (await page.$$('#nav [data-mod]')).length === 4 && (await page.$$('#nav [data-nav]')).length === 0);
+  check('el menú tiene 5 módulos y Seguimiento va dentro de Cobranza', (await page.$$('#nav [data-mod]')).length === 5 && (await page.$$('#nav [data-nav]')).length === 0);
   const cuentaAv = await page.evaluate(() => { const e = document.querySelector('#cuenta-avisos'); return e ? getComputedStyle(e).backgroundColor : ''; });
   check('el contador de Centro de avisos ya no es rojo', !/rgb\(1[6-9]\d, 3\d, 3\d\)|rgb\(179, 38, 30\)/.test(cuentaAv), cuentaAv);
 

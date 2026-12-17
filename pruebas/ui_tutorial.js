@@ -44,7 +44,7 @@ const log = []; const check = (n, ok, x) => { log.push((ok ? 'ok   - ' : 'FALLA 
   // Ayuda
   await page.click('#btn-ayuda2'); await page.waitForSelector('.ayuda-mod');
   const ay = await page.textContent('.modal');
-  check('la ayuda explica cada sección por módulo', (await page.$$('.ayuda-mod')).length === 4 && /Historial de envíos/.test(ay) && /Qué cambió/.test(ay) && /Agregar acción/.test(ay) && /Importar desde Excel/.test(ay));
+  check('la ayuda explica cada sección por módulo', (await page.$$('.ayuda-mod')).length === 5 && /Historial de envíos/.test(ay) && /Qué cambió/.test(ay) && /Agregar acción/.test(ay) && /Importar desde Excel/.test(ay));
   check('el Historial de envíos aparece dentro de Hoy', await page.evaluate(() => { const m = document.querySelector('.ayuda-mod'); return /Historial de envíos/.test(m.textContent); }));
   await page.waitForTimeout(700); await shot('tu3_ayuda');
   await page.click('.ayuda-mod [data-ir-ayuda="seg"]'); await page.waitForTimeout(500);
@@ -53,7 +53,7 @@ const log = []; const check = (n, ok, x) => { log.push((ok ? 'ok   - ' : 'FALLA 
   await page.evaluate(() => { S.estado.usuario.rol = 'COBRANZA'; });
   await page.evaluate(() => abrirAyuda()); await page.waitForSelector('.ayuda-mod');
   const mods = await page.$$eval('.ayuda-mod .am-cab b', e => e.map(x => x.textContent));
-  check('con rol Cobranza la ayuda solo muestra lo suyo', mods.length === 2 && !mods.includes('Hoy') && !mods.includes('Administración'), mods.join(','));
+  check('con rol Cobranza la ayuda solo muestra lo suyo', mods.length === 3 && !mods.includes('Hoy') && !mods.includes('Administración'), mods.join(','));
   await page.evaluate(() => cerrarModal());
   await page.setViewportSize({ width: 390, height: 800 }); await page.evaluate(() => abrirAyuda()); await page.waitForSelector('.ayuda-mod'); await page.waitForTimeout(300);
   check('en celular no hay desplazamiento horizontal', await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
