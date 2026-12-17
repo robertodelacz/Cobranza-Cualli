@@ -108,16 +108,16 @@ async function abrir(browser, m, ancho) {
   await f.page.evaluate(() => irA('avisos')); await f.page.waitForSelector('#v-avisos .av-tabs');
   const tx = await f.page.textContent('#v-avisos');
   check('Centro de avisos: la pestaña se llama "Salen hoy" y trae los avisos', /Salen hoy/.test(tx) && !/Listos para enviar/.test(tx) && (await f.page.$$('#v-avisos details.av-grupo')).length >= 1);
-  check('Centro de avisos: advertencia con la fecha del Rep9 y cómo actualizar', /Hoy salen con saldos de otro día/.test(tx) && /Rep9 del/.test(tx) && /descarta su aviso o carga el Rep9 de hoy/.test(tx), tx.slice(0, 300));
+  check('Centro de avisos: advertencia con la fecha del Rep9 y cómo actualizar', /Hoy salen con saldos de otro día/.test(tx) && /Rep9 de hoy: los saldos salen del último|Rep9 del/.test(tx) && /descarta su aviso o carga el Rep9 de hoy/.test(tx), tx.slice(0, 300));
   check('Centro de avisos: ningún aviso quedó bloqueado por reportes viejos', !/El Rep9 ya no está al día|Falta el Rep9 de hoy/.test(tx));
   await f.page.screenshot({ path: OUT + '/seg6_reportes_viejos.png', fullPage: true });
   await f.page.evaluate(() => irA('hoy')); await f.page.waitForTimeout(500);
   const pasos6 = await f.page.textContent('#v-hoy .pasos');
-  check('Inicio con saldos de otro día: el paso 1 es "Opcional" (no un falso Listo) y el 3 dice cuántos salen', /Opcional/.test(pasos6) && !/Reportes de hoy\s*Listo/.test(pasos6) && /Sal(e|en) \d+ aviso/.test(pasos6), pasos6);
+  check('Inicio con saldos de otro día: el paso 1 es "Opcional" (no un falso Listo) y el 3 dice cuántos salen', /Opcional|Toca hoy/.test(pasos6) && !/Reportes de hoy\s*Listo/.test(pasos6) && /Sal(e|en) \d+ aviso/.test(pasos6), pasos6);
   await f.page.screenshot({ path: OUT + '/seg6_inicio_viejos.png', fullPage: true });
   await f.page.click('[data-enviar-listos], .av-barra ~ * [data-enviar]', { timeout: 1500 }).catch(() => null);
   await f.page.evaluate(() => confirmarEnvio(grupos().listos.map(i => i.key))); await f.page.waitForSelector('.modal');
-  check('Al enviar, el cuadro de confirmación repite la advertencia de los saldos', /saldos salen del Rep9 del|saldos salen del Rep9/.test(await f.page.textContent('.modal')));
+  check('Al enviar, el cuadro de confirmación repite la advertencia de los saldos', /saldos salen del Rep9 del|saldos salen del Rep9|saldos salen del último/.test(await f.page.textContent('.modal')));
   await f.page.keyboard.press('Escape'); await f.page.waitForTimeout(200);
 
   // 6c. Todo vencido y nada que enviar (la pantalla que se ve un lunes sin descargar)

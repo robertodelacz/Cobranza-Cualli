@@ -1732,5 +1732,13 @@ body { background: var(--fondo); background-image: none; }
 .cfg-tab { border-radius: 6px; }
 .cfg-tab[aria-selected="true"] { background: var(--g900); color: var(--amarillo); box-shadow: none; }
 
+/* ── "Toca hoy": rutina de la mañana, tono de pendiente y no de alarma ── */
+.ctx-rep.toca { background: #fff; border-color: var(--tecla-borde); }
+.ctx-rep.toca svg { color: var(--g600); }
+.ctx-rep.toca span { color: var(--g600); }
+.chip svg { width: 15px; height: 15px; }
+.carga-aviso.toca { background: var(--g50); border: 1px solid var(--borde); color: var(--g800); }
+.carga-aviso.toca b svg { color: var(--g600); }
+
 @media (prefers-reduced-motion: reduce) { .btn, .av-tab { transition: none; } }
 </style>

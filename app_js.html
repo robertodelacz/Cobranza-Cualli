@@ -318,8 +318,11 @@ function pintarCtx() {
   $('#ctx-tanda').textContent = t.esHabil && t.modo === 'semana' && !t.inicioTanda && t.proxima ? 'Próxima descarga de reportes: ' + dCorta(t.proxima.fecha) : t.esHabil ? 'El Rep1 de hoy cubre vencimientos del ' + dma(t.ventana.nominalDesde) + ' al ' + dma(t.ventana.nominalHasta) : t.dias.natural ? 'Hoy es ' + t.motivoInhabil.toLowerCase() + ': salen los avisos que tocan, con los reportes del último día hábil' : 'Hoy es ' + t.motivoInhabil.toLowerCase() + ': no sale ningún aviso';
   const est = ['rep1', 'rep9'].map(tp => ({ tp: tp, c: e.cortes[tp], st: estadoReporte(tp) }));
   const todos = est.every(x => x.st === 'ok');
-  $('#ctx-reportes').innerHTML = '<button class="ctx-rep ' + (todos ? 'ok' : 'aviso') + '" data-ctx-rep title="' + esc(est.map(x => REP[x.tp].n + ': ' + (x.st === 'falta' ? 'sin cargar' : (x.st === 'vencido' ? (x.tp === 'rep9' ? 'no es de hoy, ' : 'ya no cubre hoy, ') : '') + cuandoTxt(x.c.fechaHora))).join(' · ')) + '">' +
-    est.map(x => ico(x.st === 'ok' ? 'ok' : (x.st === 'vencido' || x.st === 'corto') ? 'warn' : 'vacio') + '<b>' + REP[x.tp].n + '</b>' + (x.st === 'ok' ? '' : '<span>' + (x.st === 'falta' ? 'sin cargar' : x.st === 'vencido' ? (x.tp === 'rep9' ? 'no es de hoy' : 'ya no cubre') : 'incompleto') + '</span>')).join('') + '</button>';
+  const rut = x => x.st === 'vencido' && esRutina(x.tp);
+  const hayAlarma = est.some(x => x.st !== 'ok' && !rut(x));
+  const txtEst = x => x.st === 'falta' ? 'sin cargar' : rut(x) ? 'toca hoy' : x.st === 'vencido' ? (x.tp === 'rep9' ? 'no es de hoy' : 'ya no cubre') : 'incompleto';
+  $('#ctx-reportes').innerHTML = '<button class="ctx-rep ' + (todos ? 'ok' : hayAlarma ? 'aviso' : 'toca') + '" data-ctx-rep title="' + esc(est.map(x => REP[x.tp].n + ': ' + (x.st === 'falta' ? 'sin cargar' : rut(x) ? 'toca descargarlo hoy (el último es ' + cuandoTxt(x.c.fechaHora) + ')' : (x.st === 'vencido' ? (x.tp === 'rep9' ? 'no es de hoy, ' : 'ya no cubre hoy, ') : '') + cuandoTxt(x.c.fechaHora))).join(' · ')) + '">' +
+    est.map(x => ico(x.st === 'ok' ? 'ok' : rut(x) ? 'reloj' : (x.st === 'vencido' || x.st === 'corto') ? 'warn' : 'vacio') + '<b>' + REP[x.tp].n + '</b>' + (x.st === 'ok' ? '' : '<span>' + txtEst(x) + '</span>')).join('') + '</button>';
   $$('[data-ctx-rep]').forEach(b => b.addEventListener('click', () => irA('reportes')));
   pintarLadoDia();
 }
@@ -419,6 +422,23 @@ function atrasoRep1() {
   const r = estadoReporte('rep1');
   return (r === 'falta' || r === 'vencido') ? t.ventana : null;
 }
+/* "Toca hoy": el reporte solo está atrasado porque todavía no se hace la descarga de hoy
+   (lo normal al empezar la jornada). No es una falla: se avisa en tono de pendiente, no de alarma.
+   Rep9: va un solo día hábil detrás de lo permitido. Rep1: hoy es día de descarga. */
+function esRutina(tp) {
+  const e = S.estado, t = e && e.tanda, c = e && e.cortes && e.cortes[tp];
+  if (!t || !c || !c.cargado || c.ok !== false || !t.esHabil) return false;
+  if (tp === 'rep9') return typeof c.edad === 'number' && c.edad <= (c.max || 0) + 1;
+  // Rep1: hoy es día de descarga y lo cargado es de la descarga anterior (no uno olvidado de hace semanas)
+  const prev = descargaAnterior();
+  return !!t.inicioTanda && !!prev && !!c.fechaKey && c.fechaKey >= prev;
+}
+function descargaAnterior() {
+  const t = S.estado.tanda, ds = t.diasDescarga || []; if (!ds.length) return null;
+  const d = pk(t.hoy);
+  for (let i = 0; i < 7; i++) { d.setUTCDate(d.getUTCDate() - 1); if (ds.indexOf(d.getUTCDay()) >= 0) return d.toISOString().slice(0, 10); }
+  return null;
+}
 function estadoReporte(t) {
   const c = S.estado.cortes[t]; if (!c || !c.cargado) return 'falta'; if (c.ok === false) return 'vencido';
   // Rep1 que sirve para hoy pero no alcanza para el fin de semana (no se descarga en sábado ni domingo)
@@ -476,7 +496,9 @@ function heroeBase() {
   }
   if (atr && f1) return { h: 'El Rep1 ya no cubre los avisos de hoy.', s: 'Hoy no es día de descarga del Rep1, pero el que tienes cargado no alcanza. Fíltralo con ' + rango + (t.descargaDeRef ? ' (el de la descarga del ' + dLarga(t.descargaDeRef) + ').' : '.') };
   if (f1 && f9) return { h: 'Hoy toca descargar el Rep1 y el Rep9.', s: 'Rep1 con ' + rango + '. Rep9 con corte de hoy. Súbelos en las tarjetas de abajo y la plataforma calcula los avisos.' + (ult ? ' ' + ult : '') };
+  if (f9 && esRutina('rep9')) return { h: 'Hoy toca descargar el Rep9.', s: 'Con corte de hoy y todas las líneas, para que los avisos salgan con el saldo al día.' + (ult ? ' ' + ult : '') };
   if (f9) return { h: 'Falta el Rep9 de hoy.', s: 'Descárgalo con corte de hoy, todas las líneas, para que los avisos salgan con el saldo al día.' + (ult ? ' ' + ult : '') };
+  if (r1 !== 'falta' && esRutina('rep1')) return { h: 'Hoy toca descargar el Rep1.', s: 'Con ' + rango + '. El que tienes cargado es el de la descarga anterior; el nuevo trae los avisos de hoy en adelante.' };
   return { h: r1 === 'falta' ? 'Falta subir el Rep1.' : 'El Rep1 ya no cubre los avisos de hoy.', s: 'Descárgalo con ' + rango + '. Si bajas más rango, vale más días.' };
 }
 
@@ -641,8 +663,8 @@ function pasosHoy() {
   const p1 = reportesOk
     ? { est: 'hecho', badge: 'Listo', txt: 'Rep1 y Rep9 al día.' }
     : colaOk && salen
-      ? { est: 'aviso', badge: 'Opcional', txt: r1 === 'corto' && r9 === 'ok' ? 'Falta más rango en el Rep1 para que los avisos del fin de semana salgan solos.' : (S.cola.frescura && !S.cola.frescura.rep9.ok ? 'Los saldos son del Rep9 del ' + dCorta(S.cola.frescura.rep9.corte.fechaKey) + '. Cargar el de hoy los actualiza.' : 'El Rep1 cargado ya no alcanza. Cárgalo de nuevo cuando puedas.') }
-      : { est: 'activo', badge: 'Ahora', txt: 'Falta cargar ' + faltan.join(' y ') + '.' + (atrasoRep1() && faltan.length ? ' Hoy no es día de Rep1, pero el cargado ' + (r1 === 'falta' ? 'no existe todavía' : 'ya no alcanza') + ' y sin él no salen avisos.' : '') };
+      ? { est: 'aviso', rutina: esRutina('rep9') || esRutina('rep1'), badge: esRutina('rep9') || esRutina('rep1') ? 'Toca hoy' : 'Opcional', txt: r1 === 'corto' && r9 === 'ok' ? 'Falta más rango en el Rep1 para que los avisos del fin de semana salgan solos.' : (S.cola.frescura && !S.cola.frescura.rep9.ok ? (esRutina('rep9') ? 'Hoy toca descargar el Rep9; mientras tanto los saldos son del ' : 'Los saldos son del Rep9 del ') + dCorta(S.cola.frescura.rep9.corte.fechaKey) + (esRutina('rep9') ? '.' : '. Cargar el de hoy los actualiza.') : esRutina('rep1') ? 'Hoy toca descargar el Rep1 para los avisos de hoy en adelante.' : 'El Rep1 cargado ya no alcanza. Cárgalo de nuevo cuando puedas.') }
+      : { est: 'activo', badge: 'Ahora', txt: (faltan.length && ['rep1', 'rep9'].every(k => estadoReporte(k) === 'ok' || estadoReporte(k) === 'corto' || esRutina(k)) ? 'Hoy toca descargar ' + faltan.join(' y ').replace('el Rep9 de hoy', 'el Rep9') + '.' : 'Falta cargar ' + faltan.join(' y ') + '.') + (atrasoRep1() && faltan.length ? ' Hoy no es día de Rep1, pero el cargado ' + (r1 === 'falta' ? 'no existe todavía' : 'ya no alcanza') + ' y sin él no salen avisos.' : '') };
   const p2 = !colaOk ? { est: 'espera', badge: '', txt: 'Se revisa después de cargar los reportes.' }
     : aten ? { est: 'activo', badge: 'Ahora', txt: pl(aten, 'aviso necesita', 'avisos necesitan') + ' tu revisión.' }
     : { est: 'hecho', badge: 'Listo', txt: 'Ningún aviso con observaciones.' };
@@ -701,7 +723,7 @@ function coberturaHTML() {
       '<span class="cb-seg"></span>' + (fin && sig ? '<span class="cb-flag">cubierto hasta aquí</span>' : '') + '</button>';
   }).join('');
   const tit = hay ? 'Avisos cubiertos hasta el ' + dLarga(ult) : 'Próximos 14 días';
-  const sub = hay ? 'Con el Rep1 que ya cargaste salen solos los avisos hasta ese día.' : 'El Rep1 cargado ya no alcanza: carga uno nuevo para que salgan los avisos de estos días.';
+  const sub = hay ? 'Con el Rep1 que ya cargaste salen solos los avisos hasta ese día.' : (prox && prox.fecha === hoy ? 'Hoy toca descargar el Rep1 nuevo; con él quedan cubiertos los avisos de los próximos días.' : 'El Rep1 cargado ya no alcanza: carga uno nuevo para que salgan los avisos de estos días.');
   const proxTxt = prox ? '<div class="cb-prox">' + icoI('calendario') + '<span>' + (prox.fecha === hoy ? 'Hoy toca descargar' : 'Próxima descarga: <b>' + esc(dLarga(prox.fecha)) + '</b>') + ' · Rep1 con vencimientos del <b>' + dma(prox.ventana.desde) + '</b> al <b>' + dma(prox.ventana.hasta) + '</b>, y el Rep9 de ese día</span></div>' : '';
   return '<div class="panel cobertura"><div class="panel-cab"><div><h3>' + esc(tit) + ayudaBtn('cubre') + '</h3><p>' + esc(sub) + '</p></div><button class="btn chico" data-ir="calendario">Abrir el calendario</button></div>' +
     '<div class="cb-escala" role="group" aria-label="Los próximos 14 días">' + celdas + '</div>' +
@@ -749,7 +771,7 @@ function pintarHoy() {
   else if (!P.reportesOk && can('cargar')) acc = '<button class="btn principal grande" data-bajar="#paso-det">' + icoI('reportes') + 'Cargar los reportes</button>' + (P.aten ? '<button class="btn grande" data-av-ir="atencion">Ver ' + pl(P.aten, 'pendiente', 'pendientes') + '</button>' : '');
   else if (P.aten) acc = '<button class="btn oscuro grande" data-av-ir="atencion">Revisar ' + pl(P.aten, 'pendiente', 'pendientes') + '</button>';
   const d = pk(t.hoy);
-  const pasos = P.p.map(x => { const cl = x.est === 'activo' && x.n !== P.ahora ? 'pend' : x.est; return '<button class="paso ' + cl + '" data-ir="' + (x.n === 1 ? 'reportes' : 'avisos') + '"><div class="p-top"><span class="p-num">' + (x.est === 'hecho' ? '✓' : x.est === 'vacio' ? '–' : x.est === 'aviso' ? '!' : x.n) + '</span><span class="p-t">' + x.t + '</span><span class="p-badge">' + esc(x.badge || '') + '</span></div><span class="p-est">' + esc(x.txt) + '</span></button>'; }).join('');
+  const pasos = P.p.map(x => { const cl = x.est === 'activo' && x.n !== P.ahora ? 'pend' : x.est; return '<button class="paso ' + cl + '" data-ir="' + (x.n === 1 ? 'reportes' : 'avisos') + '"><div class="p-top"><span class="p-num">' + (x.est === 'hecho' ? '✓' : x.est === 'vacio' ? '–' : x.est === 'aviso' ? (x.rutina ? '↓' : '!') : x.n) + '</span><span class="p-t">' + x.t + '</span><span class="p-badge">' + esc(x.badge || '') + '</span></div><span class="p-est">' + esc(x.txt) + '</span></button>'; }).join('');
   const masMontos = kpisHoyHTML();
   const masCargas = P.ahora === 1 ? '' : '<div class="cargas" data-cargas style="margin-bottom:18px">' + tarjetaCarga('rep1') + tarjetaCarga('rep9') + '</div>';
   raiz.innerHTML = alertaSinGestionHTML() +
@@ -957,7 +979,7 @@ function filtroAyudaHTML(tp) {
 
 function tarjetaCarga(tp) {
   const e = S.estado, R = REP[tp], c = e.cortes[tp], st = estadoReporte(tp), it = S.carga[tp];
-  const chip = st === 'ok' ? '<span class="chip oscuro">' + ico('ok') + 'Al día</span>' : st === 'vencido' ? '<span class="chip amarillo">' + (tp === 'rep9' ? 'No es de hoy' : 'Ya no cubre hoy') + '</span>' : st === 'corto' ? '<span class="chip amarillo">Falta rango</span>' : '<span class="chip">Sin cargar</span>';
+  const chip = st === 'ok' ? '<span class="chip oscuro">' + ico('ok') + 'Al día</span>' : st === 'vencido' && esRutina(tp) ? '<span class="chip">' + ico('reloj') + 'Toca hoy</span>' : st === 'vencido' ? '<span class="chip amarillo">' + (tp === 'rep9' ? 'No es de hoy' : 'Ya no cubre hoy') + '</span>' : st === 'corto' ? '<span class="chip amarillo">Falta rango</span>' : '<span class="chip">Sin cargar</span>';
   const permitido = can('cargar');
   let cuerpo;
   if (it && (it.estado === 'leyendo' || it.estado === 'validando' || it.estado === 'guardando')) {
@@ -980,7 +1002,8 @@ function tarjetaCarga(tp) {
     cuerpo = '<div class="cc-datos"><div><b>' + esc(cuandoTxt(c.fechaHora)) + '</b><span>Cargado por ' + esc((c.usuario || '').split('@')[0] || 'desconocido') + '</span></div>' +
       '<div><b>' + pl(c.filas, R.unidad[0], R.unidad[1]) + '</b><span>' + (tp === 'rep1' && rango ? 'Vencimientos ' + esc(rango.replace(' a ', ' al ')) : 'en el archivo cargado') + '</span></div></div>' +
       (c.archivo ? '<p class="nota">Archivo: ' + esc(c.archivo) + '</p>' : '') +
-      (st === 'vencido' ? '<div class="carga-aviso"><b>' + ico('warn') + (tp === 'rep1' && c.cubreEnviosHasta !== undefined && c.cubreHasta ? 'Ya no cubre los avisos de hoy</b><p style="font-size:14px;margin-top:4px">Lo cargado llega hasta los vencimientos del ' + dma(c.cubreHasta) + '. Descarga uno que llegue más lejos.</p></div>' : 'Ya no está al día</b><p style="font-size:14px;margin-top:4px">Tiene ' + pl(c.edad, 'día hábil', 'días hábiles') + ' y el máximo permitido es ' + c.max + '.</p></div>') : '') +
+      (st === 'vencido' && esRutina(tp) ? '<div class="carga-aviso toca"><b>' + ico('reloj') + (tp === 'rep9' ? 'Toca descargar el Rep9 de hoy</b><p style="font-size:14px;margin-top:4px">Lo que tienes cargado es de ' + (c.fechaHora ? esc(cuandoTxt(c.fechaHora)) : 'el último día hábil') + '. Es lo normal al empezar la jornada: bájalo con corte de hoy y los saldos se actualizan.</p></div>' : 'Hoy toca descargar el Rep1</b><p style="font-size:14px;margin-top:4px">Lo que tienes cargado es el de la descarga anterior' + (c.cubreHasta ? ' (llega a los vencimientos del ' + dma(c.cubreHasta) + ')' : '') + '. Es lo normal: descarga el nuevo con el rango de abajo para los avisos de hoy en adelante.</p></div>') : '') +
+      (st === 'vencido' && !esRutina(tp) ? '<div class="carga-aviso"><b>' + ico('warn') + (tp === 'rep1' && c.cubreEnviosHasta !== undefined && c.cubreHasta ? 'Ya no cubre los avisos de hoy</b><p style="font-size:14px;margin-top:4px">Lo cargado llega hasta los vencimientos del ' + dma(c.cubreHasta) + '. Descarga uno que llegue más lejos.</p></div>' : 'Ya no está al día</b><p style="font-size:14px;margin-top:4px">Tiene ' + pl(c.edad, 'día hábil', 'días hábiles') + ' y el máximo permitido es ' + c.max + '.</p></div>') : '') +
       (st === 'corto' ? '<div class="carga-aviso"><b>' + ico('warn') + 'No alcanza para el fin de semana</b><p style="font-size:14px;margin-top:4px">Cubre los avisos hasta el ' + dLarga(c.cubreEnviosHasta) + '. Hoy hay que cargar uno con más rango para que sábado y domingo salgan solos.</p></div>' : '') +
       (st === 'ok' && tp === 'rep1' && c.cubreEnviosHasta ? '<p class="nota">Cubre los avisos hasta el ' + dLarga(c.cubreEnviosHasta) + '.</p>' : '') +
       (st !== 'ok' ? filtroAyudaHTML(tp) : '') +
@@ -1247,14 +1270,17 @@ function reportesViejos() { const f = S.cola && S.cola.ok && S.cola.frescura; re
 /* Advertencia que acompaña a los avisos de hoy cuando los saldos no son de hoy */
 function textoViejos(c) {
   const f = c.frescura, p = [];
-  if (!f.rep9.ok) p.push('Los saldos salen del Rep9 del ' + (f.rep9.corte && f.rep9.corte.fechaKey ? dCorta(f.rep9.corte.fechaKey) : 'último corte') + ', no del de hoy. Si algún cliente ya pagó o su saldo cambió, descarta su aviso o carga el Rep9 de hoy para actualizar los montos antes de enviar.');
-  if (!f.rep1.ok) p.push(f.rep1.cubreHasta ? 'El Rep1 cargado llega hasta el ' + dCorta(f.rep1.cubreHasta) + ': puede faltar algún aviso de hoy.' : 'El Rep1 cargado ya no es reciente: puede faltar algún aviso de hoy.');
+  if (!f.rep9.ok && esRutina('rep9')) p.push('Todavía no cargas el Rep9 de hoy: los saldos salen del último, el ' + (f.rep9.corte && f.rep9.corte.fechaKey ? dCorta(f.rep9.corte.fechaKey) : 'último corte') + '. Si algún cliente ya pagó o su saldo cambió, descarta su aviso o carga el Rep9 de hoy antes de enviar para actualizar los montos.');
+  else if (!f.rep9.ok) p.push('Los saldos salen del Rep9 del ' + (f.rep9.corte && f.rep9.corte.fechaKey ? dCorta(f.rep9.corte.fechaKey) : 'último corte') + ', no del de hoy. Si algún cliente ya pagó o su saldo cambió, descarta su aviso o carga el Rep9 de hoy para actualizar los montos antes de enviar.');
+  if (!f.rep1.ok && esRutina('rep1')) p.push('Hoy toca descargar el Rep1: el que tienes llega hasta el ' + (f.rep1.cubreHasta ? dCorta(f.rep1.cubreHasta) : 'último día cubierto') + ', así que hasta cargarlo puede faltar algún aviso de hoy.');
+  else if (!f.rep1.ok) p.push(f.rep1.cubreHasta ? 'El Rep1 cargado llega hasta el ' + dCorta(f.rep1.cubreHasta) + ': puede faltar algún aviso de hoy.' : 'El Rep1 cargado ya no es reciente: puede faltar algún aviso de hoy.');
   return p.join(' ');
 }
 function textoViejosCorto(c) {
   const f = c.frescura, p = [];
-  if (!f.rep9.ok) p.push('Los saldos son del Rep9 del ' + (f.rep9.corte && f.rep9.corte.fechaKey ? dCorta(f.rep9.corte.fechaKey) : 'último corte') + ', no de hoy.');
-  if (!f.rep1.ok) p.push('El Rep1 cargado llega hasta el ' + (f.rep1.cubreHasta ? dCorta(f.rep1.cubreHasta) : 'último día cubierto') + ': puede faltar algún aviso.');
+  const k9 = f.rep9.corte && f.rep9.corte.fechaKey ? dCorta(f.rep9.corte.fechaKey) : 'último corte', k1 = f.rep1.cubreHasta ? dCorta(f.rep1.cubreHasta) : 'último día cubierto';
+  if (!f.rep9.ok) p.push(esRutina('rep9') ? 'Aún falta el Rep9 de hoy: los saldos son del ' + k9 + '.' : 'Los saldos son del Rep9 del ' + k9 + ', no de hoy.');
+  if (!f.rep1.ok) p.push(esRutina('rep1') ? 'Hoy toca el Rep1 nuevo: el cargado llega hasta el ' + k1 + ' y puede faltar algún aviso.' : 'El Rep1 cargado llega hasta el ' + k1 + ': puede faltar algún aviso.');
   return p.join(' ');
 }
 function motivos(i) { return i.bloqueos.concat(i.alertas.filter(a => a.nivel === 'warn')).map(x => textoMotivo(x.codigo, x.texto)); }
