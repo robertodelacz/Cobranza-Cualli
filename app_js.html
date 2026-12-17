@@ -799,7 +799,7 @@ const GUIA_MOD = [
   { id: 'hoy', p: 'Lo que haces cada día: subir los reportes, revisar los avisos de cobro y enviarlos.', v: {
     hoy: 'Te dice qué paso sigue (cargar reportes, revisar o enviar) y hasta qué día llegan tus avisos.',
     reportes: 'Aquí subes el Rep 1 y el Rep 9 del día. Se revisan solos antes de guardarse.',
-    avisos: 'Todos los avisos de cobro en un solo lugar. Revisa y envía los de hoy, atiende los que tienen observaciones y mira los que vienen. En "Ya atendidos", el botón Agregar acción sirve para anotar qué pasó con el cliente: pagó, no pagó, prometió pagar.',
+    avisos: 'Todos los avisos de cobro en un solo lugar. Revisa y envía los de hoy, atiende los que tienen observaciones y mira los que vienen. En "Ya atendidos" ves lo ya enviado y un resumen de lo vencido; los vencidos se trabajan en Cobranza › Seguimiento, donde anotas qué pasó con cada cliente con Agregar acción.',
     historial: 'Registro de cada correo que salió, con quién lo mandó y a qué hora. Desde aquí se reenvía un aviso y se descarga todo en Excel para auditoría.' } },
   { id: 'cobranza', p: 'Qué pasó con los clientes después del aviso y quién sigue vencido.', v: {
     seg: 'El trabajo de cobranza. "Sin atender": avisos cuyo día de pago ya pasó, separados por ese día, para anotar qué pasó con cada uno; se puede descargar en Excel. "Cobranza administrativa": todos los vencidos del Rep 11, por días. "Qué cambió": lo que subió o bajó contra el corte anterior. "Promesas de pago" y "Bitácora": lo que se ha anotado de cada cliente. Aquí también se carga el Rep 11.',
@@ -906,7 +906,7 @@ function pasosTour() {
     { vista: 'hoy', sel: '.pasos', t: 'Hoy: tu día en tres pasos', p: 'Cada día es igual: 1) cargas los reportes, 2) revisas lo que tenga observaciones y 3) envías. Inicio siempre te marca cuál paso sigue con la etiqueta "Ahora".' },
     { vista: 'hoy', sel: '#cobertura-root', t: 'Hasta dónde llegan tus avisos', p: 'La barra amarilla muestra los días que ya están cubiertos por el Rep1 que cargaste. Cuando se acerca el final, toca descargar uno nuevo. Toca cualquier día para ver qué se descarga y qué avisos salen.' },
     { vista: 'hoy', sel: '#mod-tabs', t: 'Pestañas de Hoy', p: 'Inicio: qué sigue hoy. Cargar reportes: aquí subes el Rep 1 y el Rep 9. Centro de avisos: revisas y envías los avisos. Historial de envíos: todo lo que ya salió, con hora y quién lo mandó; ahí mismo se descarga en Excel para auditoría.' },
-    { vista: 'avisos', sel: '#v-avisos .av-tabs', t: 'Centro de avisos', p: 'Salen hoy: los que se envían ahora. Necesitan atención: les falta algo antes de enviarse. Más adelante: los que salen otro día. Ya atendidos: cuotas ya avisadas, que vencen hoy o ya vencieron; ahí el botón "Agregar acción" sirve para anotar qué pasó con el cliente (pagó, no pagó, prometió pagar).' },
+    { vista: 'avisos', sel: '#v-avisos .av-tabs', t: 'Centro de avisos', p: 'Salen hoy: los que se envían ahora. Necesitan atención: les falta algo antes de enviarse. Más adelante: los que salen otro día. Ya atendidos: cuotas ya avisadas y las que vencen hoy; los avisos ya vencidos se resumen ahí y se trabajan en Cobranza › Seguimiento (pagó, no pagó, prometió pagar).' },
     { vista: 'seg', mod: 'cobranza', sel: '#mod-tabs', t: 'Cobranza', p: 'Seguimiento: qué pasó con los clientes avisados y quién sigue vencido. Próximos vencimientos: cuánto paga cada cliente en los próximos días. Calendario: qué días se descarga cada reporte y qué avisos salen.' },
     { vista: 'seg', mod: 'cobranza', sel: '#v-seg .av-tabs', t: 'Seguimiento, por partes', p: 'Sin atender: los avisos que ya vencieron, separados por día de pago, con los que nadie ha anotado qué pasó (aparecen en rojo y también en Inicio y en el Chat). Cobranza administrativa: todos los vencidos del Rep 11, por días. Qué cambió: lo que subió o bajó contra el corte anterior. Promesas de pago: quién prometió pagar y cuándo. Bitácora: todo lo que se ha anotado.' },
     { vista: 'cartera', mod: 'clientes', sel: '#mod-tabs', t: 'Clientes y consulta', p: 'Cartera de clientes: saldo, vencido y próxima cuota de cada línea (y "Importar desde Excel" para actualizar tasas, cuentas STP y correos). Hoja de trabajo: cómo se calcula cada monto. Datos faltantes: clientes sin correo, STP o tasa.' },
@@ -1344,12 +1344,13 @@ function pintarAvisos() {
   }
   if (!S.cola.ok) { raiz.innerHTML = vacioSinReportes(S.cola.error); enlazarGeneral(raiz); return; }
   const c = S.cola, g = grupos(), f = x => x.filter(coincide);
-  const listos = f(g.listos), revisar = f(g.revisar), bloq = f(g.bloqueadas), luego = f(g.luego), atend = f(g.atendidas.concat((S.cola.historicos) || [])), descart = f(g.descartadas);
+  const listos = f(g.listos), revisar = f(g.revisar), bloq = f(g.bloqueadas), luego = f(g.luego), atend = f(g.atendidas.filter(i => i.estado !== 'VENCIDA')), descart = f(g.descartadas);
   const atencion = revisar.length + bloq.length;
   const caducos = !c.frescura.rep1.ok || !c.frescura.rep9.ok;
   const selec = g.listos.filter(i => !S.excl.has(i.key));
   const puedeEnviar = can('enviar');
-  const cuenta = { listos: listos.length, atencion: atencion, luego: luego.length, atendidos: atend.length, descartados: descart.length };
+  const sgRes = S.seg && S.seg.ok && vistaVisible('seg') && rolActual() !== 'COBRANZA' ? S.seg.resumen : null;   // lo vencido se trabaja en Seguimiento
+  const cuenta = { listos: listos.length, atencion: atencion, luego: luego.length, atendidos: atend.length + (sgRes ? sgRes.porConfirmar : 0), descartados: descart.length };
   let tab = S.avTab;
   if (!tab || (!cuenta[tab] && tab !== 'descartados' && !S.busqueda)) tab = cuenta.listos ? 'listos' : cuenta.atencion ? 'atencion' : cuenta.luego ? 'luego' : cuenta.atendidos ? 'atendidos' : 'listos';
   if (!cuenta[tab] && tab === 'descartados') tab = cuenta.listos ? 'listos' : cuenta.atencion ? 'atencion' : 'luego';
@@ -1359,7 +1360,7 @@ function pintarAvisos() {
     ['listos', 'Salen hoy', cuenta.listos ? montosTxt(listos) : 'Nada por enviar', ''],
     ['atencion', 'Necesitan atención', atencion ? (bloq.length ? pl(bloq.length, 'no se puede enviar', 'no se pueden enviar') + (revisar.length ? ' · ' + revisar.length + ' por revisar' : '') : pl(revisar.length, 'por revisar', 'por revisar')) : 'Todo en orden', atencion ? 'alerta' : ''],
     ['luego', 'Más adelante', cuenta.luego ? 'Aún no les toca' : 'Ninguno', ''],
-    ['atendidos', 'Ya atendidos', cuenta.atendidos ? 'Enviados o vencidos' : 'Ninguno', ''],
+    ['atendidos', 'Ya atendidos', cuenta.atendidos ? 'Enviados y vencidos' : 'Ninguno', ''],
   ];
   if (g.descartadas.length) tabs.push(['descartados', 'Descartados', 'No se enviarán', '']);
 
@@ -1373,7 +1374,7 @@ function pintarAvisos() {
     '<button class="av-tab ' + t[3] + '" role="tab" aria-selected="' + (tab === t[0]) + '" data-avtab="' + t[0] + '"><b class="num">' + (cuenta[t[0]] === undefined ? g.descartadas.length : cuenta[t[0]]) + '</b><span class="tx"><strong>' + t[1] + '</strong><small>' + esc(t[2]) + '</small></span></button>').join('') + '</div>';
 
   const vacio = (t, d) => '<div class="panel"><div class="vacio"><b>' + t + '</b>' + d + '</div></div>';
-  const filaSimple = (i, col2, extra) => (i.historico ? '<tr>' : '<tr class="clic" data-key="' + esc(i.key) + '">') + '<td>' + quienHTML(i) + '</td><td><div class="cuando">' + col2 + '</div></td><td class="der monto num">' + dinero(i.total, i.moneda) + '</td><td class="der">' + (extra || '') + FLECHA + '</td></tr>';
+  const filaSimple = (i, col2, extra) => '<tr class="clic" data-key="' + esc(i.key) + '"><td>' + quienHTML(i) + '</td><td><div class="cuando">' + col2 + '</div></td><td class="der monto num">' + dinero(i.total, i.moneda) + '</td><td class="der">' + (extra || '') + FLECHA + '</td></tr>';
 
   if (tab === 'listos') {
     if (!listos.length) h += vacio('Hoy no sale ningún aviso', g.listos.length ? 'Prueba con otro nombre o número de línea.' : (cuenta.atencion ? 'Revisa los que necesitan atención.' : 'Cuando haya cuotas por avisar aparecerán aquí.'));
@@ -1433,28 +1434,19 @@ function pintarAvisos() {
   }
 
   if (tab === 'atendidos') {
-    if (!atend.length) h += vacio('Todavía no hay avisos atendidos', 'Aquí quedan las cuotas con sus avisos enviados, las que vencen hoy y las que ya vencieron.');
+    // Lo vencido se trabaja en Seguimiento (un solo lugar): aquí solo se resume y se enlaza.
+    const sg = sgRes;
+    const panelVenc = sg ? '<div class="panel av-venc"><div><h3>Ya vencieron</h3><p>' + (sg.porConfirmar ? pl(sg.porConfirmar, 'aviso ya venció', 'avisos ya vencieron') + ' y ' + (sg.avisosSinGestion ? '<b>' + pl(sg.avisosSinGestion, 'no tiene', 'no tienen') + ' ninguna acción anotada</b>' : 'todos tienen su acción anotada') + '.' : 'No hay avisos vencidos por dar seguimiento.') + ' Se trabajan en Seguimiento, separados por día de pago.</p></div><button class="btn ' + (sg.avisosSinGestion ? 'principal' : '') + '" data-ver-seg>' + (sg.avisosSinGestion ? 'Ver y anotar' : 'Ver en Seguimiento') + '</button></div>' : '';
+    if (!atend.length && !panelVenc) h += vacio('Todavía no hay avisos atendidos', 'Aquí quedan las cuotas con sus avisos enviados y las que vencen hoy.');
     else {
       const filaAtend = (i, o) => { const k = i.calendario || {}; return filaSimple(i, 'Pago ' + dCorta(i.fechaPago) + '<small>Primer aviso: ' + esc(avisoPlano(k.a1)) + ' · Segundo aviso: ' + esc(avisoPlano(k.a2)) + (i.nota ? ' · ' + esc(i.nota) : '') + '</small><div class="gest-m">' + botonesGestion(i, o) + '</div>', '<div class="gest-d">' + botonesGestion(i, o) + '</div>'); };
-      const grupoAtend = (id, titulo, sub, its, o, abre) => '<details class="av-grupo" data-g="' + esc(id) + '" ' + (abierto(id, abre ? 0 : 9) ? 'open' : '') + '><summary><span class="av-chev">' + ico('abajo') + '</span><div class="av-tit"><h3>' + esc(titulo) + '</h3>' + (sub ? '<small>' + esc(sub) + '</small>' : '') + '</div><span class="av-n">' + pl(its.length, 'aviso', 'avisos') + '</span><span class="av-monto num">' + esc(montosTxt(its)) + '</span></summary><div class="tabla-wrap"><table class="tabla"><tbody>' + its.map(i => filaAtend(i, o)).join('') + '</tbody></table></div></details>';
       [['COMPLETA', 'Avisos enviados'], ['VENCE_HOY', 'Vencen hoy']].forEach((o, n) => {
         const its = atend.filter(i => i.estado === o[0]); if (!its.length) return;
         const id = 'atend|' + o[0];
         h += '<details class="av-grupo" data-g="' + id + '" ' + (abierto(id, n) ? 'open' : '') + '><summary><span class="av-chev">' + ico('abajo') + '</span><div class="av-tit"><h3>' + o[1] + '</h3></div><span class="av-n">' + pl(its.length, 'aviso', 'avisos') + '</span><span class="av-monto num">' + esc(montosTxt(its)) + '</span></summary><div class="tabla-wrap"><table class="tabla"><tbody>' +
           its.map(i => filaAtend(i, o[0])).join('') + '</tbody></table></div></details>';
       });
-      // Ya vencieron: un bloque por día de pago, del más reciente al más antiguo (ayer, antier…), no todo el historial junto
-      const venc = atend.filter(i => i.estado === 'VENCIDA');
-      if (venc.length) {
-        const dias = agruparPor(venc, i => i.fechaPago).reverse();
-        h += '<div class="av-sep"><h3>Ya vencieron</h3><small>' + pl(venc.length, 'aviso', 'avisos') + ' en ' + pl(dias.length, 'día de pago', 'días de pago') + ' · ' + esc(montosTxt(venc)) + '</small></div>';
-        dias.forEach((gp, n) => {
-          const dif = Math.round((pk(c.hoy) - pk(gp[0])) / 864e5);
-          const tit = dif === 1 ? 'Venció ayer' : dif === 2 ? 'Venció antier' : 'Venció el ' + dLarga(gp[0]);
-          const sub = (dif <= 2 ? dLarga(gp[0]) + ' · ' : '') + (dif > 2 ? 'hace ' + dif + ' días' : '');
-          h += grupoAtend('atend|VENCIDA|' + gp[0], tit, sub.replace(/ · $/, ''), gp[1], 'VENCIDA', n < 2);
-        });
-      }
+      h += panelVenc;
     }
   }
 
@@ -1618,12 +1610,13 @@ function enlazarDescartes(raiz) {
   $$('[data-descartar]', raiz).forEach(b => b.addEventListener('click', ev => { ev.stopPropagation(); abrirDescartar([b.dataset.descartar]); }));
   $$('[data-gest]', raiz).forEach(b => b.addEventListener('click', ev => {
     ev.stopPropagation();
-    const it = ((S.cola && S.cola.items) || []).concat((S.cola && S.cola.historicos) || []).find(x => x.key === b.dataset.keyG); if (!it) return;
+    const it = ((S.cola && S.cola.items) || []).find(x => x.key === b.dataset.keyG); if (!it) return;
     abrirRegistroSeg({ linea: it.linea, cliente: it.cliente, cuota: it.fechaNominal, tipo: b.dataset.gest });
   }));
   $$('[data-descartar-grupo]', raiz).forEach(b => b.addEventListener('click', ev => { ev.stopPropagation(); const g = grupos()[b.dataset.descartarGrupo] || []; abrirDescartar(g.map(i => i.key)); }));
   $$('[data-restaurar]', raiz).forEach(b => b.addEventListener('click', ev => { ev.stopPropagation(); restaurarDescarteUI(b.dataset.restaurar, b); }));
   $$('[data-hist-descartes]', raiz).forEach(b => b.addEventListener('click', abrirHistorialDescartes));
+  $$('[data-ver-seg]', raiz).forEach(b => b.addEventListener('click', () => { S.segTab = 'confirmar'; S.segVer = (S.seg && S.seg.ok && S.seg.resumen.avisosSinGestion) ? 'sin' : 'todos'; irA('seg'); }));
 }
 
 /* ─── La cinta: cómo se construyó un monto, con su fuente ──────────────── */

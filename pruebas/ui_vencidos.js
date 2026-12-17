@@ -28,34 +28,26 @@ const log = []; const check = (n, ok, x) => { log.push((ok ? 'ok   - ' : 'FALLA 
   await page.waitForSelector('#v-hoy h1, #v-hoy .hero2', { timeout: 8000 }); await page.waitForTimeout(800);
   const shot = async n => page.screenshot({ path: OUT + '/' + n + '.png' });
   const txt = async sel => (await page.textContent(sel)).replace(/\s+/g, ' ');
-  // Ya vencieron: un bloque por día de pago
+  // Centro de avisos > Ya atendidos: lo vencido se resume y se trabaja en Seguimiento (un solo lugar)
   await page.evaluate(() => {
     const base = S.cola.items[0];
-    const mk = (n, pago) => Object.assign({}, base, { key: 'x' + n, linea: '9000' + n, cliente: 'CLIENTE ' + n, estado: 'VENCIDA', fechaPago: pago, fechaNominal: pago });
-    S.cola.items = [mk(1, '2026-12-16'), mk(2, '2026-12-16'), mk(3, '2026-12-15'), mk(4, '2026-12-11'), mk(5, '2026-12-10'), mk(6, '2026-12-01')];
-    S.cola.hoy = '2026-12-17'; S.avTab = 'atendidos'; S.ids = { ok: true, ids: { '90001': '5551', '90003': '5553' } };
+    const mk = (n, est) => Object.assign({}, base, { key: 'x' + n, linea: '9000' + n, cliente: 'CLIENTE ' + n, estado: est });
+    S.cola.items = [mk(1, 'VENCIDA'), mk(2, 'VENCE_HOY'), mk(3, 'COMPLETA')];
+    S.cola.hoy = '2026-12-17'; S.avTab = 'atendidos'; S.ids = { ok: true, ids: { '90002': '5552' } };
+    S.seg = { ok: true, hoy: '2026-12-17', rep11: { cargado: false }, totales: {}, resumen: { porConfirmar: 5, avisosSinGestion: 2 }, porConfirmar: [], lineas: [], promesas: [], bitacora: [] };
     irA('avisos'); pintarAvisos();
   });
   await page.waitForTimeout(400);
   const tit = await page.$$eval('#v-avisos .av-grupo h3', a => a.map(x => x.textContent));
-  check('Ya vencieron: un bloque por día de pago, del más reciente al más antiguo', JSON.stringify(tit) === JSON.stringify(['Venció ayer', 'Venció antier', 'Venció el viernes 11 de diciembre', 'Venció el jueves 10 de diciembre', 'Venció el martes 1 de diciembre']), JSON.stringify(tit));
-  const ab = await page.$$eval('#v-avisos .av-grupo', a => a.map(x => x.open));
-  check('Ya vencieron: solo ayer y antier abiertos; los demás plegados', JSON.stringify(ab) === JSON.stringify([true, true, false, false, false]), JSON.stringify(ab));
-  const n1 = await page.$eval('#v-avisos .av-grupo', g => g.querySelector('.av-n').textContent);
-  check('Ya vencieron: "ayer" cuenta solo sus 2 avisos', /2 avisos/.test(n1), n1);
-  check('Centro de avisos: el ID del Maestro aparece antes de la línea', /ID 5551 · Línea 90001/.test(await txt('#v-avisos')), '');
-  await page.evaluate(() => {
-    S.cola.historicos = [
-      { key: '700001|2026-12-14', linea: '700001', cliente: 'CLIENTE DEL HISTORIAL', fechaNominal: '2026-12-14', fechaPago: '2026-12-14', total: 1000, moneda: 'MXN', estado: 'VENCIDA', historico: true, nota: 'Ya no está en el Rep1 cargado; se muestra desde el historial de envíos', calendario: { a1: { estado: 'ENVIADO', fecha: '2026-12-09' }, a2: { estado: 'ENVIADO', fecha: '2026-12-13' } } },
-      { key: '700002|2026-12-09', linea: '700002', cliente: 'OTRO DEL HISTORIAL', fechaNominal: '2026-12-09', fechaPago: '2026-12-09', total: 2000, moneda: 'MXN', estado: 'VENCIDA', historico: true, calendario: { a1: { estado: 'ENVIADO', fecha: '2026-12-04' }, a2: null } }
-    ];
-    pintarAvisos();
-  });
-  await page.waitForTimeout(300);
-  const tit2 = await page.$$eval('#v-avisos .av-grupo h3', a => a.map(x => x.textContent));
-  check('Historial de envíos: las cuotas que ya no están en el Rep1 también salen, cada una en su día', tit2.indexOf('Venció el lunes 14 de diciembre') >= 0 && tit2.indexOf('Venció el miércoles 9 de diciembre') >= 0, JSON.stringify(tit2));
-  check('Historial de envíos: su fila muestra cuándo salió cada aviso y no abre el detalle del Rep1', await page.evaluate(() => { const g = [...document.querySelectorAll('#v-avisos .av-grupo')].find(x => /lunes 14/.test(x.textContent)); const tr = g.querySelector('tr'); return /enviado mié 9 dic|enviado/.test(tr.textContent) && !tr.classList.contains('clic') && !!tr.querySelector('[data-gest]'); }));
-  await shot('vencidas_por_dia');
+  check('Ya atendidos: solo "Avisos enviados" y "Vencen hoy"; los vencidos ya no se listan aquí', JSON.stringify(tit) === JSON.stringify(['Avisos enviados', 'Vencen hoy']), JSON.stringify(tit));
+  const pv = await page.textContent('.av-venc');
+  check('Ya atendidos: el resumen de vencidos viene de Seguimiento (5 avisos, 2 sin acción)', /5 avisos ya vencieron/.test(pv) && /2 no tienen ninguna acción anotada/.test(pv) && /Seguimiento/.test(pv), pv.replace(/\s+/g, ' '));
+  check('Ya atendidos: el contador de la pestaña suma enviados + vencen hoy + vencidos en seguimiento', (await page.textContent('[data-avtab="atendidos"] .num')).trim() === '7');
+  check('Centro de avisos: el ID del Maestro aparece antes de la línea', /ID 5552 · Línea 90002/.test(await txt('#v-avisos')), '');
+  await shot('vencidas_resumen');
+  await page.evaluate(() => { window.__va = null; window.irA = v => { window.__va = v; }; });
+  await page.click('[data-ver-seg]');
+  check('"Ver y anotar" abre Seguimiento en Sin atender', await page.evaluate(() => window.__va === 'seg' && S.segTab === 'confirmar' && S.segVer === 'sin'));
   check('Sin errores en la consola', errs.length === 0, errs.join(' | '));
   console.log(log.join('\n')); await browser.close(); process.exit(process.exitCode || 0);
 })();
