@@ -10,6 +10,7 @@ const inc = n => fs.readFileSync(ROOT + '/' + n + '.html', 'utf8');
 const html = inc('index').replace(/<\?!= include\('(\w+)'\); \?>/g, (_, n) => inc(n));
 const OUT = process.env.SHOTS || '/tmp/claude-0/shots'; fs.mkdirSync(OUT, { recursive: true });
 const TMP = fs.mkdtempSync(path.join(require('os').tmpdir(), 'sg-'));
+const U = require('./load').Utilities; U.newBlob = (s, tipo, nombre) => ({ getAs() { return { getBytes: () => Buffer.from('%PDF-1.4 prueba') }; }, getBytes: () => Buffer.from(s) });
 const m = build({ hoy: '2026-12-17', dias: '1,4', conteo: 'NATURALES' });
 m.run('inicializarV2()');
 { const d = JSON.parse(fs.readFileSync(__dirname + '/maestro.json'));
@@ -59,7 +60,7 @@ const log = []; const check = (n, ok, x) => { log.push((ok ? 'ok   - ' : 'FALLA 
   await page.click('[data-calc-fecha]:nth-child(2)'); // mañana
   check('El atajo de fecha queda marcado y la fecha puesta', await page.evaluate(() => document.querySelector('#calc-fecha').value === '2026-12-18' && !!document.querySelector('[data-calc-fecha].activa')));
   await page.click('[data-calc-pena="si"]'); await shot('calc_2_form');
-  check('"Sí lleva pena" muestra el % que viene de Configuración', await page.evaluate(() => document.querySelector('#calc-pct').value === '1'));
+  check('"Sí lleva pena" ya no pide el porcentaje: siempre es el 1% de Configuración', await page.evaluate(() => !document.querySelector('#calc-pct') && /1% mensual/.test(document.querySelector('#v-calc').textContent)));
   await page.click('[data-calc-calcular]'); await page.waitForSelector('#calc-res .cr-total', { timeout: 8000 });
   const srv = m.plain(m.run(`calcSaldo({linea:'${cli.linea}', fechaPromesa:'2026-12-18', pena:{aplica:true, porcentaje:0.01}})`));
   const t = await txt('#calc-res .cr-total');
@@ -72,6 +73,13 @@ const log = []; const check = (n, ok, x) => { log.push((ok ? 'ok   - ' : 'FALLA 
   await page.evaluate(() => { Object.defineProperty(navigator, 'clipboard', { value: { writeText: t => { window.__cp = t; return Promise.resolve(); } }, configurable: true }); });
   await page.click('[data-calc-copiar]'); await page.waitForTimeout(200);
   check('Copiar resumen deja el texto con cliente y total', await page.evaluate(() => /Saldo a pagar de/.test(window.__cp || '') && /Capital:/.test(window.__cp)));
+  check('Hay botón de PDF y de carta de saldo (en construcción)', (await page.$$('[data-calc-pdf]')).length === 1 && /En construcción/.test(await txt('[data-calc-carta]')) && /Generar carta de saldo/.test(await txt('[data-calc-carta]')));
+  const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 8000 }), page.click('[data-calc-pdf]')]);
+  const nombrePdf = dl.suggestedFilename(); const ruta = await dl.path(); const bytes = fs.readFileSync(ruta).toString();
+  check('Descargar PDF baja un archivo .pdf con el nombre línea + fecha', /^Saldo_\d+_20261218\.pdf$/.test(nombrePdf) && bytes.startsWith('%PDF'), nombrePdf);
+  await page.click('[data-calc-carta]', { force: true }); await page.waitForTimeout(250);
+  check('La carta de saldo avisa que está en construcción y no hace nada más', /en construcción/.test(await txt('#toasts')) && (await page.$$('#calc-res')).length === 1);
+  await shot('calc_3b_botones');
   // cambiar la pena y volver a calcular, sin pasar por ningún chat
   await page.click('[data-calc-pena="no"]'); await page.click('[data-calc-calcular]'); await page.waitForFunction(() => /Sin pena/.test((document.querySelector('#calc-res .cr-chips') || {}).textContent || ''), null, { timeout: 8000 });
   check('Cambiar la pena y recalcular conserva cliente y fecha', await page.evaluate(() => !!document.querySelector('.calc-sel') && document.querySelector('#calc-fecha').value === '2026-12-18'));

@@ -67,3 +67,15 @@ t('igual al Calculo.gs original en 25 líneas (con y sin pena)', () => {
   });
   assert.ok(n >= 20, 'comparadas ' + n);
 });
+// PDF
+const U = require('./load').Utilities; const nb = U.newBlob;
+U.newBlob = (s, tipo, nombre) => ({ tipo, nombre, html: s, getAs(t) { return { getBytes: () => Buffer.from('%PDF-1.4 fake ' + t), html: s }; }, getBytes: () => Buffer.from(s) });
+const PD = m.plain(m.run(`calcPdf({linea:'${vencida.linea}', fechaPromesa:'2026-08-31', tasa:0.36, pena:{aplica:true, porcentaje:0.01}})`));
+t('PDF: devuelve nombre y contenido en base64', () => { assert.ok(PD.ok, PD.error); assert.ok(/^Saldo_\d+_20260831\.pdf$/.test(PD.nombre), PD.nombre); assert.ok(Buffer.from(PD.base64, 'base64').toString().startsWith('%PDF')); });
+const H = m.run(`calcPdfHtml_(calcSaldo_({linea:'${vencida.linea}', fechaPromesa:'2026-08-31', tasa:0.36, pena:{aplica:true, porcentaje:0.01}}), {moneda:'MXN'})`);
+t('PDF: trae cliente, total, composición y la pena', () => { assert.ok(/SALDO TOTAL A PAGAR/.test(H) && /Saldo proyectado al 31\/08\/2026/.test(H) && /Cómo se compone/.test(H) && /Sí, 1% mensual/.test(H)); });
+t('PDF: usa el amarillo de Cualli y nunca el azul', () => { assert.ok(/#FDB913/i.test(H)); assert.ok(!/364494|0b3d73/i.test(H)); });
+t('PDF: el total del PDF es el del cálculo', () => { const tot = m.plain(m.run(`calcSaldo_({linea:'${vencida.linea}', fechaPromesa:'2026-08-31', tasa:0.36, pena:{aplica:true, porcentaje:0.01}})`)).resumen.total; assert.ok(H.indexOf(tot.toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ',')) >= 0); });
+t('PDF: sin línea da error claro, no excepción', () => { const r = m.plain(m.run(`calcPdf({})`)); assert.strictEqual(r.ok, false); assert.ok(r.error); });
+t('PDF: escapa HTML en el nombre', () => { const s = m.run(`calcEsc_('<b>x</b> & "y"')`); assert.ok(!/<b>/.test(s)); });
+U.newBlob = nb;

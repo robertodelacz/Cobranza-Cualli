@@ -93,7 +93,7 @@ Sección propia (solo Administración) en el grupo Ajustes. Tabla de personas co
 
 ## Calculadora de saldos (formulario)
 
-Módulo propio del menú (Calculadora). Una sola pantalla con tres pasos numerados que siempre se pueden cambiar: 1 Cliente (buscador con sugerencias; "Elegir otro cliente" y las otras líneas del mismo cliente), 2 Fecha de pago (teclas de atajo o fecha libre), 3 Pena (selector No lleva / Sí lleva, con su porcentaje). El botón "Calcular saldo" muestra debajo la tarjeta de resultado.
+Módulo propio del menú (Calculadora). Una sola pantalla con tres pasos numerados que siempre se pueden cambiar: 1 Cliente (buscador con sugerencias; "Elegir otro cliente" y las otras líneas del mismo cliente), 2 Fecha de pago (teclas de atajo o fecha libre), 3 Pena (selector No lleva / Sí lleva, siempre al 1 % de Configuración). El botón "Calcular saldo" muestra debajo la tarjeta de resultado.
 
 - Números de paso: tecla oscura con el número en amarillo (la misma que los botones y la marca de sumadora).
 - Cliente elegido: caja amarillo tenue con regla amarilla a la izquierda (tasa, ID, Rep9 usado).

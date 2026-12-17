@@ -1850,7 +1850,7 @@ function copiarTexto(texto, aviso) {
 }
 
 function calcNuevo(lineas, penaPct, corte) {
-  S.calc = { lineas: lineas, penaPct: penaPct, corte: corte, q: '', sel: null, prep: null, cargando: false, fecha: '', penaSi: false, pct: String(penaPct), cubierta: '', tasaTxt: '', res: null, ctx: null, ocupado: false, error: '' };
+  S.calc = { lineas: lineas, penaPct: penaPct, corte: corte, q: '', sel: null, prep: null, cargando: false, fecha: '', penaSi: false, cubierta: '', tasaTxt: '', res: null, ctx: null, ocupado: false, error: '' };
 }
 
 async function cargarCalc() {
@@ -1894,7 +1894,7 @@ function calcResHTML(r, c) {
     (rs.pagosPorAplicar ? fila('Pagos por aplicar', rs.pagosPorAplicar) : '') + fila('Total', rs.total, 'tot') + '</tbody></table>' +
     (notas.length ? '<div class="cr-notas">' + notas.map(n => '<div class="calc-nota">' + ico('warn') + '<span>' + esc(n) + '</span></div>').join('') + '</div>' : '') +
     '<details class="cd"><summary>¿Cómo se calculó?</summary><div class="cd-cuerpo">' + grupos + cuotas + '<div class="cd-grupo"><div class="cd-t"><b>Datos que usé</b></div>' + param + '</div></div></details>' + proy +
-    '<div class="cr-pie"><button class="btn chico" data-calc-copiar>Copiar resumen</button></div>';
+    '<div class="cr-pie"><button class="btn chico principal" data-calc-pdf>' + icoI('descarga') + 'Descargar PDF</button><button class="btn chico" data-calc-copiar>Copiar resumen</button><button class="btn chico en-obra" data-calc-carta aria-disabled="true" title="Todavía no está lista">Generar carta de saldo <span class="chip suave">En construcción</span></button></div>';
 }
 
 function calcResumenTxt(r, c) {
@@ -1904,6 +1904,21 @@ function calcResumenTxt(r, c) {
     (rs.pagosPorAplicar ? '\nPagos por aplicar: ' + dinero(rs.pagosPorAplicar, mon) : '') + '\nCálculo con el Rep9 del ' + dma(c.corte9) + '.';
 }
 
+
+/* Descarga el PDF del último cálculo: el servidor lo vuelve a calcular con los mismos datos y lo arma. */
+async function calcDescargarPdf(btn) {
+  const C = S.calc; if (!C || !C.ultimo) return;
+  const r = await accion(btn, () => api('calcPdf', C.ultimo), { cargando: 'Generando PDF…', listo: 'Listo', espera: 500 });
+  if (!r || !r.ok) { toast('No pude generar el PDF: ' + ((r && r.error) || 'error desconocido'), 'error'); return; }
+  try {
+    const bin = atob(r.base64), arr = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+    const url = URL.createObjectURL(new Blob([arr], { type: 'application/pdf' }));
+    const a = document.createElement('a'); a.href = url; a.download = r.nombre; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+    toast('PDF descargado: ' + r.nombre);
+  } catch (e) { toast('No pude guardar el PDF en tu equipo: ' + (e && e.message ? e.message : e), 'error'); }
+}
 
 function calcFormHTML() {
   const C = S.calc, P = C.prep, h = hoyK(), min = P ? (P.corte9 > h ? P.corte9 : h) : h;
@@ -1925,8 +1940,8 @@ function calcFormHTML() {
       '<div class="calc-busca"><span class="ic">' + icoI('buscar') + '</span><input class="buscar" id="calc-q" type="search" autocomplete="off" placeholder="Nombre, línea o ID del cliente" aria-label="Buscar cliente" value="' + esc(C.q) + '"></div><div class="calc-sug" id="calc-sug">' + (C.q ? calcSugHTML() : '') + '</div>' + cli + tasaCampo + '</div></div>' +
     '<div class="calc-paso"><div class="cp-n">2</div><div class="cp-c"><h3>Fecha de pago</h3><div class="calc-rapidas">' + atajos + '</div>' +
       '<div class="calc-fila"><div class="campo"><label for="calc-fecha">O elige otra fecha</label><input id="calc-fecha" type="date" min="' + min + '" value="' + esc(C.fecha) + '"></div></div></div></div>' +
-    '<div class="calc-paso"><div class="cp-n">3</div><div class="cp-c"><h3>Pena por pago tardío</h3><div class="calc-seg" role="radiogroup" aria-label="Pena por pago tardío"><button role="radio" aria-checked="' + !C.penaSi + '" data-calc-pena="no">No lleva pena</button><button role="radio" aria-checked="' + C.penaSi + '" data-calc-pena="si">Sí lleva pena</button></div>' +
-      (C.penaSi ? '<div class="calc-fila"><div class="campo"><label for="calc-pct">Pena mensual sobre el capital vigente (%)</label><input id="calc-pct" type="number" step="0.01" min="0" max="10" inputmode="decimal" value="' + esc(C.pct) + '"></div>' + cubierta + '</div>' : '') + '</div></div>' +
+    '<div class="calc-paso"><div class="cp-n">3</div><div class="cp-c"><h3>Pena por pago tardío</h3><div class="calc-seg" role="radiogroup" aria-label="Pena por pago tardío"><button role="radio" aria-checked="' + !C.penaSi + '" data-calc-pena="no">No lleva pena</button><button role="radio" aria-checked="' + C.penaSi + '" data-calc-pena="si">Sí lleva pena (' + esc(C.penaPct) + '%)</button></div>' +
+      (C.penaSi ? '<p class="calc-sub" style="margin-top:10px">Se calcula ' + esc(C.penaPct) + '% mensual sobre el capital vigente.</p>' + (cubierta ? '<div class="calc-fila">' + cubierta + '</div>' : '') : '') + '</div></div>' +
     '<div class="calc-acciones"><button class="btn principal grande" data-calc-calcular' + (C.ocupado || C.cargando ? ' disabled' : '') + '>' + (C.ocupado ? 'Calculando…' : 'Calcular saldo') + '</button><button class="btn" data-calc-limpiar>Limpiar</button></div>' +
     (C.error ? '<div class="calc-nota" role="alert" style="margin-top:12px">' + ico('warn') + '<span>' + esc(C.error) + '</span></div>' : '') + '</div>';
 }
@@ -1951,7 +1966,6 @@ function calcSugHTML() {
 function calcLeerCampos() {
   const C = S.calc, v = id => { const e = $(id); return e ? e.value : null; };
   const f = v('#calc-fecha'); if (f !== null) C.fecha = f;
-  const p = v('#calc-pct'); if (p !== null) C.pct = p;
   const cb = v('#calc-cubierta'); if (cb !== null) C.cubierta = cb;
   const t = v('#calc-tasa'); if (t !== null) C.tasaTxt = t;
 }
@@ -1972,8 +1986,10 @@ function enlazarCalc(raiz) {
   const ut = $('[data-calc-usar-tasa]', raiz); if (ut) ut.addEventListener('click', () => { calcLeerCampos(); C.tasaTxt = String(Math.round(Number(ut.dataset.calcUsarTasa) * 100) / 100); pintarCalc(); });
   const ok = $('[data-calc-calcular]', raiz); if (ok) ok.addEventListener('click', () => { calcLeerCampos(); calcCalcular(); });
   const lim = $('[data-calc-limpiar]', raiz); if (lim) lim.addEventListener('click', () => { calcNuevo(C.lineas, C.penaPct, C.corte); pintarCalc(); const n = $('#calc-q'); if (n) n.focus(); });
-  $$('#calc-fecha, #calc-pct, #calc-cubierta, #calc-tasa', raiz).forEach(i => i.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); calcLeerCampos(); calcCalcular(); } }));
+  $$('#calc-fecha, #calc-cubierta, #calc-tasa', raiz).forEach(i => i.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); calcLeerCampos(); calcCalcular(); } }));
   const cp = $('[data-calc-copiar]', raiz); if (cp) cp.addEventListener('click', () => copiarTexto(calcResumenTxt(C.res, C.ctx), 'Resumen copiado'));
+  const pdf = $('[data-calc-pdf]', raiz); if (pdf) pdf.addEventListener('click', () => calcDescargarPdf(pdf));
+  const carta = $('[data-calc-carta]', raiz); if (carta) carta.addEventListener('click', () => toast('La carta de saldo está en construcción. Por ahora puedes descargar el PDF del cálculo.'));
 }
 function enlazarSug() { $$('#calc-sug [data-calc-sel]').forEach(b => b.addEventListener('click', () => calcElegir(b.dataset.calcSel))); }
 
@@ -1997,14 +2013,14 @@ async function calcCalcular() {
   if (!C.prep.tasa) { const t = Number(C.tasaTxt); if (!(t > 0 && t <= 200)) { C.error = 'Escribe la tasa anual de esta línea en porcentaje, por ejemplo 36.'; pintarCalc(); return; } tasa = t / 100; }
   let pena = { aplica: false };
   if (C.penaSi) {
-    const v = Number(C.pct); if (!(v > 0 && v <= 10)) { C.error = 'Escribe el porcentaje mensual de la pena, por ejemplo 1.'; pintarCalc(); return; }
-    pena = { aplica: true, porcentaje: v / 100, comisionCubiertaHasta: C.cubierta || null };
+    pena = { aplica: true, porcentaje: (Number(C.penaPct) || 1) / 100, comisionCubiertaHasta: C.cubierta || null };
   }
   C.ocupado = true; pintarCalc();
-  const r = await api('calcSaldo', { linea: C.prep.linea, fechaPromesa: C.fecha, tasa: tasa || undefined, tasaOrigen: tasa ? (C.prep.tasaSugerida && Math.abs(C.prep.tasaSugerida.tasa - tasa) < 1e-9 ? 'Estimada con Rep1 y Rep9' : 'Captura manual') : undefined, pena: pena });
+  const pl = { linea: C.prep.linea, fechaPromesa: C.fecha, tasa: tasa || undefined, tasaOrigen: tasa ? (C.prep.tasaSugerida && Math.abs(C.prep.tasaSugerida.tasa - tasa) < 1e-9 ? 'Estimada con Rep1 y Rep9' : 'Captura manual') : undefined, pena: pena };
+  const r = await api('calcSaldo', pl);
   C.ocupado = false;
   if (!r.ok) { C.res = null; C.error = 'No pude calcular: ' + (r.error || 'error desconocido'); pintarCalc(); return; }
-  C.res = r; C.ctx = { moneda: C.prep.moneda, corte9: C.prep.corte9 };
+  C.res = r; C.ctx = { moneda: C.prep.moneda, corte9: C.prep.corte9 }; C.ultimo = pl;
   pintarCalc();
   const e = $('#calc-res'); if (e) { try { e.scrollIntoView({ block: 'start', behavior: sinMovimiento() ? 'auto' : 'smooth' }); } catch (x) { /* sin scroll */ } }
 }

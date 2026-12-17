@@ -719,3 +719,58 @@ function calcSaldo_(p) {
   res.contexto = { corte9: R.c9.fechaKey, corte1: R.c1 ? R.c1.fechaKey : null, rep1Hasta: R.rep1Hasta, rep11: dv, tasaOrigen: tasaOrigen };
   return res;
 }
+
+/* ───────────── PDF del saldo ─────────────
+   El PDF se arma en el servidor volviendo a calcular con los mismos datos que se eligieron en la pantalla
+   (no se confía en las cifras que mande el navegador). Colores de Cualli: amarillo y grises. */
+
+function calcEsc_(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+function calcMx_(n, mon) {
+  const v = Number(n) || 0, s = Math.abs(v).toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  return (v < 0 ? '-' : '') + (mon === 'USD' ? 'US$' : '$') + s;
+}
+function calcPctTxt_(n) { return (Math.round(Number(n) * 10000) / 100) + '%'; }
+
+function calcPdfHtml_(res, ctx) {
+  const e = res.entrada, r = res.resumen, mon = ctx.moneda || 'MXN', M = n => calcMx_(n, mon);
+  const td = 'padding:7px 10px;border-bottom:1px solid #E3E3E3;';
+  const filas = [['Capital', r.capital], ['Intereses ordinarios (con IVA)', r.interesesOrdinarios], ['Intereses moratorios (con IVA)', r.moratorios], ['Comisiones (con IVA)' + (e.penaAplica ? ', incluye la pena por pago tardío' : ''), r.comisiones]];
+  if (r.pagosPorAplicar) filas.push(['Pagos por aplicar', r.pagosPorAplicar]);
+  const comp = filas.map(f => '<tr><td style="' + td + '">' + calcEsc_(f[0]) + '</td><td style="' + td + 'text-align:right;">' + M(f[1]) + '</td></tr>').join('');
+  const detalle = (res.desglose || []).map(g => '<tr><td colspan="2" style="padding:8px 10px 3px;font-weight:bold;color:#2A2A2A;border-bottom:2px solid #2A2A2A;">' + calcEsc_(g.titulo) + ' <span style="float:right;">' + M(g.monto) + '</span></td></tr>' +
+    g.items.filter(i => Math.abs(i.monto) > 0.004).map(i => '<tr><td style="padding:4px 10px 4px 18px;border-bottom:1px solid #F1F1F1;color:#515151;">' + calcEsc_(i.etiqueta) + '</td><td style="padding:4px 10px;border-bottom:1px solid #F1F1F1;text-align:right;color:#515151;">' + M(i.monto) + '</td></tr>').join('')).join('');
+  const notas = (res.avisosPlataforma || []).concat(res.advertencias || []).map(n => '<li style="margin:0 0 3px;">' + calcEsc_(n) + '</li>').join('');
+  const dato = (k, v) => '<tr><td style="padding:3px 0;color:#6B6B6B;width:170px;">' + k + '</td><td style="padding:3px 0;color:#1F1F1F;">' + v + '</td></tr>';
+  let idc = '';
+  try { const ids = leerIdsClientes_(); if (ids && ids.ok && ids.ids && ids.ids[e.linea]) idc = String(ids.ids[e.linea]); } catch (x) { logErr_('calculadora pdf id', x); }
+  let quien = ''; try { quien = usuarioActual_().email; } catch (x) { quien = ''; }
+  const ahora = Utilities.formatDate(new Date(), 'America/Mexico_City', 'dd/MM/yyyy HH:mm');
+  return '<html><head><meta charset="utf-8"></head><body style="font-family:Arial,Helvetica,sans-serif;color:#1F1F1F;font-size:12px;margin:0;">' +
+    '<table style="width:100%;border-collapse:collapse;"><tr><td style="background:#FDB913;padding:16px 28px;">' +
+    '<div style="font-size:11px;color:#2A2A2A;font-weight:bold;">Financiera Cualli</div>' +
+    '<div style="font-size:20px;font-weight:bold;color:#1F1F1F;margin-top:3px;">Saldo proyectado al ' + calcEsc_(fechaDMA_(e.fechaPromesa)) + '</div></td></tr></table>' +
+    '<div style="margin:18px 28px 0;">' +
+    '<table style="width:100%;border-collapse:collapse;margin-bottom:16px;">' +
+      dato('Cliente', '<b>' + calcEsc_(e.cliente) + '</b>') + (idc ? dato('ID del cliente', calcEsc_(idc)) : '') + dato('Línea de crédito', calcEsc_(e.linea) + ' · ' + calcEsc_(mon)) +
+      dato('Reportes del', calcEsc_(fechaDMA_(e.fechaCorte))) + dato('Fecha de pago', calcEsc_(fechaDMA_(e.fechaPromesa)) + ' (' + e.dias + ' día(s) después de los reportes)') +
+      dato('Pena por pago tardío', e.penaAplica ? 'Sí, ' + calcPctTxt_(e.penaPagoTardio) + ' mensual sobre el capital vigente' : 'No aplica') + '</table>' +
+    '<table style="width:100%;border-collapse:collapse;"><tr style="background:#F1F1F1;"><td style="padding:8px 10px;font-weight:bold;">Concepto</td><td style="padding:8px 10px;font-weight:bold;text-align:right;">Importe</td></tr>' + comp +
+      '<tr style="background:#FDB913;"><td style="padding:11px 10px;font-weight:bold;font-size:14px;">SALDO TOTAL A PAGAR</td><td style="padding:11px 10px;font-weight:bold;font-size:14px;text-align:right;">' + M(r.total) + ' ' + calcEsc_(mon) + '</td></tr></table>' +
+    '<div style="margin-top:6px;color:#6B6B6B;font-size:11px;">Del total, ' + M(res.vigente) + ' es saldo vigente y ' + M(res.vencido) + ' es saldo vencido.</div>' +
+    (notas ? '<div style="margin-top:14px;padding:8px 12px;background:#FFF9E6;border-left:4px solid #FDB913;font-size:10.5px;color:#6B4A00;"><b>Ten en cuenta:</b><ul style="margin:4px 0 0 16px;padding:0;">' + notas + '</ul></div>' : '') +
+    '<div style="margin-top:20px;font-weight:bold;font-size:12.5px;">Cómo se compone</div><table style="width:100%;border-collapse:collapse;font-size:11px;margin-top:4px;">' + detalle + '</table>' +
+    '<div style="margin-top:20px;color:#6B6B6B;font-size:9.5px;line-height:1.5;">Tasa ordinaria anual ' + calcPctTxt_(e.tasaOrdinaria) + ' (' + calcEsc_(e.tasaOrigen) + '); tasa moratoria anual ' + calcPctTxt_(e.tasaMoratoria) + '; año de 360 días. ' +
+      'El monto puede cambiar si se aplican pagos o se registran movimientos posteriores a la fecha de los reportes.<br>Generado el ' + ahora + (quien ? ' por ' + calcEsc_(quien) : '') + '.</div>' +
+    '</div></body></html>';
+}
+
+/** payload igual al de calcSaldo_. Devuelve { nombre, base64 } del PDF. */
+function calcPdf_(p) {
+  const res = calcSaldo_(p || {});
+  if (!res.ok) return res;
+  const prep = calcPreparar_(p.linea);
+  const html = calcPdfHtml_(res, { moneda: prep.ok ? prep.moneda : 'MXN' });
+  const blob = Utilities.newBlob(html, 'text/html', 'saldo.html').getAs('application/pdf');
+  const nombre = 'Saldo_' + res.entrada.linea + '_' + String(res.entrada.fechaPromesa).replace(/-/g, '') + '.pdf';
+  return { ok: true, nombre: nombre, base64: Utilities.base64Encode(blob.getBytes()) };
+}
