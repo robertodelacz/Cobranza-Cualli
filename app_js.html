@@ -1344,7 +1344,7 @@ function pintarAvisos() {
   }
   if (!S.cola.ok) { raiz.innerHTML = vacioSinReportes(S.cola.error); enlazarGeneral(raiz); return; }
   const c = S.cola, g = grupos(), f = x => x.filter(coincide);
-  const listos = f(g.listos), revisar = f(g.revisar), bloq = f(g.bloqueadas), luego = f(g.luego), atend = f(g.atendidas), descart = f(g.descartadas);
+  const listos = f(g.listos), revisar = f(g.revisar), bloq = f(g.bloqueadas), luego = f(g.luego), atend = f(g.atendidas.concat((S.cola.historicos) || [])), descart = f(g.descartadas);
   const atencion = revisar.length + bloq.length;
   const caducos = !c.frescura.rep1.ok || !c.frescura.rep9.ok;
   const selec = g.listos.filter(i => !S.excl.has(i.key));
@@ -1373,7 +1373,7 @@ function pintarAvisos() {
     '<button class="av-tab ' + t[3] + '" role="tab" aria-selected="' + (tab === t[0]) + '" data-avtab="' + t[0] + '"><b class="num">' + (cuenta[t[0]] === undefined ? g.descartadas.length : cuenta[t[0]]) + '</b><span class="tx"><strong>' + t[1] + '</strong><small>' + esc(t[2]) + '</small></span></button>').join('') + '</div>';
 
   const vacio = (t, d) => '<div class="panel"><div class="vacio"><b>' + t + '</b>' + d + '</div></div>';
-  const filaSimple = (i, col2, extra) => '<tr class="clic" data-key="' + esc(i.key) + '"><td>' + quienHTML(i) + '</td><td><div class="cuando">' + col2 + '</div></td><td class="der monto num">' + dinero(i.total, i.moneda) + '</td><td class="der">' + (extra || '') + FLECHA + '</td></tr>';
+  const filaSimple = (i, col2, extra) => (i.historico ? '<tr>' : '<tr class="clic" data-key="' + esc(i.key) + '">') + '<td>' + quienHTML(i) + '</td><td><div class="cuando">' + col2 + '</div></td><td class="der monto num">' + dinero(i.total, i.moneda) + '</td><td class="der">' + (extra || '') + FLECHA + '</td></tr>';
 
   if (tab === 'listos') {
     if (!listos.length) h += vacio('Hoy no sale ningún aviso', g.listos.length ? 'Prueba con otro nombre o número de línea.' : (cuenta.atencion ? 'Revisa los que necesitan atención.' : 'Cuando haya cuotas por avisar aparecerán aquí.'));
@@ -1618,7 +1618,7 @@ function enlazarDescartes(raiz) {
   $$('[data-descartar]', raiz).forEach(b => b.addEventListener('click', ev => { ev.stopPropagation(); abrirDescartar([b.dataset.descartar]); }));
   $$('[data-gest]', raiz).forEach(b => b.addEventListener('click', ev => {
     ev.stopPropagation();
-    const it = ((S.cola && S.cola.items) || []).find(x => x.key === b.dataset.keyG); if (!it) return;
+    const it = ((S.cola && S.cola.items) || []).concat((S.cola && S.cola.historicos) || []).find(x => x.key === b.dataset.keyG); if (!it) return;
     abrirRegistroSeg({ linea: it.linea, cliente: it.cliente, cuota: it.fechaNominal, tipo: b.dataset.gest });
   }));
   $$('[data-descartar-grupo]', raiz).forEach(b => b.addEventListener('click', ev => { ev.stopPropagation(); const g = grupos()[b.dataset.descartarGrupo] || []; abrirDescartar(g.map(i => i.key)); }));

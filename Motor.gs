@@ -296,7 +296,46 @@ function calcularCola_() {
 
   frescura.permitirViejos = permitirViejos; frescura.topeRep9 = topeRep9;
   return { ok: true, hoy: hoy, esHabil: esHabil_(hoy), fechaSimulada: fechaSimulada_(), frescura: frescura, vigenciaHasta: vigenciaHasta,
-           dias: dias, longitud: L, items: items, stats: estadisticas_(items), advertencias: advertencias.slice(0, 50) };
+           dias: dias, longitud: L, items: items, historicos: historicosEnviados_(new Set(items.map(i => i.key)), hoy), stats: estadisticas_(items), advertencias: advertencias.slice(0, 50) };
+}
+
+/**
+ * Avisos ya enviados cuya cuota ya no está en el Rep1 cargado (al cargar un Rep1 nuevo, las cuotas que
+ * ya pasaron salen de ahí). Se rearman desde la bitácora de envíos para que "Ya atendidos" no pierda el
+ * historial. Solo sirven para mostrar y anotar seguimiento: no entran al cálculo ni al envío.
+ */
+function historicosEnviados_(enCola, hoy) {
+  const out = [];
+  try {
+    const sh = spreadsheet_().getSheetByName(SHEETS.BITACORA);
+    if (!sh || sh.getLastRow() < 3) return out;
+    const desde = addDays_(hoy, -Math.max(60, Math.round(cfgNum_('SEGUIMIENTO_DIAS', 20))));
+    const filas = Math.min(sh.getLastRow() - 2, 6000), ini = sh.getLastRow() - filas + 1;
+    const mapa = new Map();
+    sh.getRange(ini, 1, filas, 13).getValues().forEach(r => {
+      if (String(r[7] || '') !== 'ENVIADO') return;
+      const linea = normLinea_(r[3]), venc = fechaKeyDeHoja_(r[1]);
+      if (!linea || !venc || venc < desde) return;
+      const key = linea + '|' + venc;
+      if (enCola.has(key)) return;
+      const ts = r[0], tsKey = (Object.prototype.toString.call(ts) === '[object Date]') ? Utilities.formatDate(ts, TZ, 'yyyy-MM-dd') : fechaKeyDeHoja_(ts);
+      if (!tsKey) return;
+      let e = mapa.get(key);
+      if (!e) { e = { key: key, linea: linea, cliente: String(r[4] || ''), fechaNominal: venc, fechaPago: siguienteHabil_(venc), total: 0, moneda: String(r[12] || 'MXN').trim().toUpperCase() || 'MXN', previo: null, vispera: null }; mapa.set(key, e); }
+      const tipo = String(r[2] || '');
+      e.total = num_(r[6]) || e.total;
+      if (esTipoPrevio_(tipo)) { if (!e.previo || tsKey < e.previo) e.previo = tsKey; }
+      else if (esTipoVispera_(tipo)) { if (!e.vispera || tsKey < e.vispera) e.vispera = tsKey; }
+    });
+    mapa.forEach(e => {
+      out.push({ key: e.key, linea: e.linea, cliente: e.cliente, fechaNominal: e.fechaNominal, fechaPago: e.fechaPago, total: e.total, moneda: e.moneda,
+        estado: e.fechaPago < hoy ? 'VENCIDA' : e.fechaPago === hoy ? 'VENCE_HOY' : 'COMPLETA', historico: true,
+        nota: 'Ya no está en el Rep1 cargado; se muestra desde el historial de envíos',
+        calendario: { a1: e.previo ? { estado: 'ENVIADO', fecha: e.previo } : null, a2: e.vispera ? { estado: 'ENVIADO', fecha: e.vispera } : null } });
+    });
+    out.sort((a, b) => a.fechaPago < b.fechaPago ? 1 : a.fechaPago > b.fechaPago ? -1 : (a.cliente < b.cliente ? -1 : 1));
+  } catch (e) { logErr_('historicos de envíos', e); }
+  return out.slice(0, 500);
 }
 
 function estadisticas_(items) {

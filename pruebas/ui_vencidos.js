@@ -44,6 +44,17 @@ const log = []; const check = (n, ok, x) => { log.push((ok ? 'ok   - ' : 'FALLA 
   const n1 = await page.$eval('#v-avisos .av-grupo', g => g.querySelector('.av-n').textContent);
   check('Ya vencieron: "ayer" cuenta solo sus 2 avisos', /2 avisos/.test(n1), n1);
   check('Centro de avisos: el ID del Maestro aparece antes de la línea', /ID 5551 · Línea 90001/.test(await txt('#v-avisos')), '');
+  await page.evaluate(() => {
+    S.cola.historicos = [
+      { key: '700001|2026-12-14', linea: '700001', cliente: 'CLIENTE DEL HISTORIAL', fechaNominal: '2026-12-14', fechaPago: '2026-12-14', total: 1000, moneda: 'MXN', estado: 'VENCIDA', historico: true, nota: 'Ya no está en el Rep1 cargado; se muestra desde el historial de envíos', calendario: { a1: { estado: 'ENVIADO', fecha: '2026-12-09' }, a2: { estado: 'ENVIADO', fecha: '2026-12-13' } } },
+      { key: '700002|2026-12-09', linea: '700002', cliente: 'OTRO DEL HISTORIAL', fechaNominal: '2026-12-09', fechaPago: '2026-12-09', total: 2000, moneda: 'MXN', estado: 'VENCIDA', historico: true, calendario: { a1: { estado: 'ENVIADO', fecha: '2026-12-04' }, a2: null } }
+    ];
+    pintarAvisos();
+  });
+  await page.waitForTimeout(300);
+  const tit2 = await page.$$eval('#v-avisos .av-grupo h3', a => a.map(x => x.textContent));
+  check('Historial de envíos: las cuotas que ya no están en el Rep1 también salen, cada una en su día', tit2.indexOf('Venció el lunes 14 de diciembre') >= 0 && tit2.indexOf('Venció el miércoles 9 de diciembre') >= 0, JSON.stringify(tit2));
+  check('Historial de envíos: su fila muestra cuándo salió cada aviso y no abre el detalle del Rep1', await page.evaluate(() => { const g = [...document.querySelectorAll('#v-avisos .av-grupo')].find(x => /lunes 14/.test(x.textContent)); const tr = g.querySelector('tr'); return /enviado mié 9 dic|enviado/.test(tr.textContent) && !tr.classList.contains('clic') && !!tr.querySelector('[data-gest]'); }));
   await shot('vencidas_por_dia');
   check('Sin errores en la consola', errs.length === 0, errs.join(' | '));
   console.log(log.join('\n')); await browser.close(); process.exit(process.exitCode || 0);
