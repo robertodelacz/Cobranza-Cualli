@@ -305,8 +305,10 @@ const shot = async (page, n, full) => {
   check('Menú: "Tu día" muestra el avance del día', !!(await page.$('#lado-dia .anillo')));
   await page.click('#lado-colapsa'); await page.waitForTimeout(500);
   check('Menú: se puede contraer a solo iconos', await page.evaluate(() => document.querySelector('.app').classList.contains('rail') && document.querySelector('.lado').getBoundingClientRect().width < 100));
+  check('Menú contraído: el nombre "Cobranza / Financiera Cualli" no se asoma junto al logo', await page.evaluate(() => getComputedStyle(document.querySelector('.lado-nombre')).display === 'none'));
   await shot(page, '24c_menu_contraido');
   await page.click('#lado-colapsa'); await page.waitForTimeout(500);
+  check('Menú expandido: el logo ocupa todo el ancho y mide al menos 80 px de alto', await page.evaluate(() => { const l = document.querySelector('.lado-marca .logo-tile').getBoundingClientRect(); return l.height >= 80 && l.width >= 200; }));
   check('Menú: se vuelve a expandir', await page.evaluate(() => !document.querySelector('.app').classList.contains('rail') && document.querySelector('.lado').getBoundingClientRect().width > 200));
   await page.keyboard.press('Control+k');
   await page.waitForSelector('#pal-in');

@@ -1829,4 +1829,16 @@ body { background: var(--fondo); background-image: none; }
 .btn.en-obra .chip { margin-left: 4px; font-size: 11.5px; padding: 1px 8px; }
 @media (max-width: 640px) { .calc-paso { gap: 10px; } .cr-total { font-size: 28px; } }
 @media (prefers-reduced-motion: reduce) { .cb.pensando i { animation: none; opacity: .6; } }
+
+/* Logo de la barra lateral más grande: ocupa todo el ancho y el botón de contraer baja a la línea del nombre. */
+@media (min-width: 901px) {
+  :root { --lado: 284px; }
+  .app:not(.rail) .lado-marca { position: relative; padding: 22px 18px 10px 22px; }
+  .app:not(.rail) .lado-marca .logo-tile { flex: 1 0 100%; width: 100%; height: 88px; }
+  .app:not(.rail) .lado-marca .logo-tile img { object-position: left center; }
+  .app:not(.rail) .lado-marca .lado-colapsa { position: absolute; right: 12px; bottom: 8px; }
+}
+/* Menú contraído: solo el logo y el botón; el nombre no debe asomarse. */
+.app.rail .lado-marca .lado-nombre { display: none; }
+.app.rail .lado-marca { overflow: hidden; }
 </style>
