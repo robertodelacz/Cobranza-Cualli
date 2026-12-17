@@ -726,6 +726,20 @@ function alertaSinGestionHTML() {
     '<button class="btn principal chico" data-sin-gestion>' + (can('seguimiento') ? 'Ver y anotar' : 'Ver') + '</button></div>';
 }
 
+/* Medidor del día: un arco con un tramo por paso (hecho / el que toca / falta) */
+function arcoDiaHTML(P) {
+  const n = P.p.length, cx = 112, cy = 108, r = 92, g = 0.045;
+  const pt = a => [cx + r * Math.cos(a), cy - r * Math.sin(a)];
+  const hechos = P.p.filter(x => x.est === 'hecho' || x.est === 'vacio').length, todo = hechos === n;
+  const segs = P.p.map((x, i) => {
+    const a0 = Math.PI - i * Math.PI / n - g, a1 = Math.PI - (i + 1) * Math.PI / n + g, p0 = pt(a0), p1 = pt(a1);
+    const cl = (x.est === 'hecho' || x.est === 'vacio') ? 'hecho' : (x.n === P.ahora ? 'ahora' : 'falta');
+    return '<path class="seg ' + cl + '" d="M' + p0[0].toFixed(1) + ' ' + p0[1].toFixed(1) + ' A' + r + ' ' + r + ' 0 0 1 ' + p1[0].toFixed(1) + ' ' + p1[1].toFixed(1) + '"/>';
+  }).join('');
+  return '<div class="arco-dia" role="img" aria-label="Tu día: ' + hechos + ' de ' + n + ' pasos"><svg viewBox="0 0 224 118" aria-hidden="true">' + segs + '</svg>' +
+    '<div class="arco-cent"><b>' + (todo ? '✓' : hechos + '/' + n) + '</b><span>' + (todo ? 'todo listo' : 'pasos del día') + '</span></div></div>';
+}
+
 function pintarHoy() {
   const raiz = $('#v-hoy'); if (!raiz || !S.estado) return;
   if (sinAcceso()) return pintarSinAcceso();
@@ -742,7 +756,7 @@ function pintarHoy() {
     '<div class="hero2"><div class="hoja-cal" aria-hidden="true"><span class="mes">' + MES[d.getUTCMonth()] + '</span><span class="num">' + d.getUTCDate() + '</span><span class="dow">' + DOW_L[d.getUTCDay()] + '</span></div><div>' +
     '<h1>' + esc(tx.h) + '</h1><p class="sub">' + esc(tx.s) + '</p>' +
     (acc ? '<div class="brief-acc">' + acc + '</div>' : '') +
-    (tourVisto() ? '' : '<button class="link-tuto" id="ver-tutorial">' + icoI('ayuda') + 'Primera vez aquí: ver el tutorial (3 minutos)</button>') + '</div></div>' +
+    (tourVisto() ? '' : '<button class="link-tuto" id="ver-tutorial">' + icoI('ayuda') + 'Primera vez aquí: ver el tutorial (3 minutos)</button>') + '</div>' + arcoDiaHTML(P) + '</div>' +
     (P.ahora === 0 ? '<div class="pasos pasos-mini" role="list" aria-label="Tu día">' + P.p.map(x => '<span class="pm" role="listitem">' + ico('ok') + esc(x.n === 1 ? 'Reportes al día' : x.n === 2 ? 'Nada por revisar' : 'Hoy no sale ningún aviso') + '</span>').join('') + '</div>'
       : '<div class="pasos" role="list" aria-label="Tu día en tres pasos">' + pasos + '</div>' + detallePasoHTML(P, t)) +
     '<div id="cobertura-root" class="cobertura-root"></div>' +

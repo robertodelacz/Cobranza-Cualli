@@ -2,18 +2,21 @@
 
 Esta guía es la base visual y de comportamiento de toda la plataforma. Cualquier módulo nuevo (calculadora de saldos, bitácora de cobranza, etc.) debe armarse con estas mismas piezas para que se vea y se sienta igual. Dentro de la plataforma, la vista **Guía de estilo** (menú Ctrl K → "Guía de estilo") muestra todo en vivo.
 
-## Identidad (v4: "centro de mando")
+## Identidad (v5: "Arco")
 
-Grafito + luz amarilla. Lo oscuro enmarca (menú, portada de Inicio, bienvenida) y lo claro trabaja (paneles y tablas).
+Claro, de oficina de contraloría, con teclas. Lo amarillo marca y lo gris ordena; casi todo es blanco sobre fondo gris cálido, con esquinas cortas. La capa v5 vive al final de `styles.html` (bloque "IDENTIDAD v5") y reemplaza a la v4 sin tocar los nombres de clase.
 
-- **Logo**: el de Cualli no se redibuja ni se deforma. Solo se le cambia el marco (tarjeta blanca con esquinas suaves), el halo amarillo y un brillo que lo cruza cada pocos segundos. Va siempre sobre tarjeta blanca (`.logo-tile`).
-- **Arranque**: sin pantalla de bienvenida; la plataforma pinta directo y las secciones entran con una animación corta. (Se quitó porque con Apps Script el tiempo real de carga lo marca el servidor.)
-- **Menú lateral**: fondo grafito con luz que sigue al cursor; la sección activa es una píldora amarilla con flecha; tarjeta "Tu día" con anillo luminoso.
-- **Barra superior**: migas, buscador (Ctrl K), estado de reportes y Ayuda; una línea amarilla en el borde inferior muestra el avance del día (`--dia`).
-- **Títulos de página**: icono de la sección en un cuadro amarillo (variable `--ic` por sección al final de `styles.html`).
-- **Portada de Inicio** (`.hero2`): grafito con malla, haz de luz y el calendario del día inclinado.
-- **Luz bajo el cursor**: `.panel`, `.kpi`, `.carga-card`, `.paso` y el menú reciben `--mx/--my` desde un solo listener.
-- **Entrada de pantalla**: al cambiar de sección los bloques suben en cascada corta (`entrada()`), y se respeta `prefers-reduced-motion`.
+- **Logo**: el de Cualli no se redibuja ni se deforma. Va sin marco, directo sobre el blanco del menú (`.logo-tile` transparente).
+- **Menú lateral**: blanco con filo gris; sin cajas de icono. La sección activa tiene fondo amarillo tenue y una barra amarilla de 5 px pegada al borde izquierdo. Contadores rectangulares (esquina 5 px). "Tu día" es una caja plana con anillo grafito.
+- **Botones = teclas de sumadora**: borde de 1.5 px y un "canto" inferior de 3 px que se hunde al pulsar (`translateY(3px)`). Principal = amarillo con canto ocre; oscuro = grafito con canto negro; peligro = ladrillo; `.texto` = plano, sin tecla. Las pastillas, días y pestañas-tarjeta usan la misma lógica (canto de 2–4 px).
+- **Pestañas con cúpula**: regla grafito de 2 px y, sobre la pestaña activa, una pequeña cúpula amarilla (medio arco) apoyada en la línea. Es el guiño al arco del logo sin copiarlo.
+- **Títulos de página**: sin cuadro de icono; la jerarquía la da el tamaño (Poppins 31 px).
+- **Portada de Inicio** (`.hero2`): panel amarillo con anillos concéntricos en la esquina, calendario plano del día y el **medidor del día** (`.arco-dia`, un semicírculo con un tramo por paso: hecho = grafito, el que toca = blanco, falta = tenue; lo arma `arcoDiaHTML(P)` en `app_js.html`). Botón principal grafito sobre el amarillo. En pantallas medianas se oculta el medidor; en móvil también el calendario.
+- **Tablas de libro contable**: encabezado blanco con regla grafito de 2 px, filas con línea fina, resaltado amarillo tenue al pasar, cifras con numerales tabulares alineadas a la derecha.
+- **Pasos de Inicio**: casillas cuadradas; el paso activo lleva borde grafito y barra amarilla a la izquierda; los hechos, check grafito.
+- **Formas**: esquinas cortas (`--r-s 5`, `--r-m 7`, `--r-l 9`, `--r-xl 11`), chips rectangulares de 4–5 px, sin sombras difusas ni brillo bajo el cursor.
+- **Fondo**: gris cálido liso (`--fondo #F0F0EE`), sin puntos ni degradados.
+- **Arranque**: sin pantalla de bienvenida; la plataforma pinta directo.
 
 ## Principios
 
@@ -29,9 +32,9 @@ Grafito + luz amarilla. Lo oscuro enmarca (menú, portada de Inicio, bienvenida)
 
 | Grupo | Variables |
 |---|---|
-| Color | `--amarillo #FDB913`, `--amarillo-fuerte #E5A300`, `--amarillo-suave`, `--amarillo-tenue`, `--amarillo-tinta`, grises `--g900 … --g50`, `--fondo #EEEDEB`, `--papel #FFF`, `--ladrillo #B3261E`, `--ladrillo-suave`, `--borde` |
+| Color | `--amarillo #FDB913`, `--amarillo-fuerte #E5A300`, `--amarillo-suave`, `--amarillo-tenue`, `--amarillo-tinta`, grises `--g900 … --g50`, `--fondo #F0F0EE`, `--papel #FFF`, `--ladrillo #B3261E`, `--ladrillo-suave`, `--borde` |
 | Tipografía | `--f-titulo` Poppins (títulos y cifras), `--f-texto` IBM Plex Sans (todo lo demás) |
-| Esquinas | `--r-s 8`, `--r-m 12`, `--r-l 16`, `--r-xl 22` |
+| Esquinas | `--r-s 5`, `--r-m 7`, `--r-l 9`, `--r-xl 11` |
 | Sombras | `--sh-1` (tarjeta), `--sh-2` (elevada), `--sh-3` (ventanas y buscador), `--anillo` (foco amarillo), `--anillo-rojo` (error) |
 | Movimiento | `--mov` (curva), `--t-rapido .14s`, `--t-medio .24s`, `--t-lento .5s` |
 | Estructura | `--lado 272px`, `--lado-min 76px` (menú contraído) |

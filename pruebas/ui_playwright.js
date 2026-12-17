@@ -338,8 +338,8 @@ const shot = async (page, n, full) => {
     check('Sin pantalla de bienvenida: la plataforma pinta directo', !(await pg.$('#splash')) && !!(await pg.$('#v-hoy h1')));
     await pg.close();
   }
-  check('Portada: Inicio usa la portada oscura con el calendario del día', await page.evaluate(() => { irA('hoy'); const h = document.querySelector('.hero2'); return !!h && getComputedStyle(h).backgroundImage.indexOf('gradient') >= 0 && !!h.querySelector('.hoja-cal'); }));
-  check('Menú: la sección activa se marca en amarillo', await page.evaluate(() => { const a = document.querySelector('.nav-item[aria-current="page"]'); return !!a && /rgb\(25[0-9], 1[0-9][0-9], [0-9]+\)/.test(getComputedStyle(a).backgroundImage + getComputedStyle(a).backgroundColor); }));
+  check('Portada: Inicio usa la portada amarilla con el calendario del día y el medidor', await page.evaluate(() => { irA('hoy'); const h = document.querySelector('.hero2'); return !!h && getComputedStyle(h).backgroundImage.indexOf('gradient') >= 0 && !!h.querySelector('.hoja-cal') && !!h.querySelector('.arco-dia svg path.seg'); }));
+  check('Menú: la sección activa se marca en amarillo', await page.evaluate(() => { const a = document.querySelector('.nav-item[aria-current="page"]'); return !!a && /rgb\(25[0-9], 1[0-9][0-9], [0-9]+\)/.test(getComputedStyle(a, '::before').backgroundColor + getComputedStyle(a).backgroundColor); }));
   check('Barra superior: buscador visible y línea de avance del día', !!(await page.$('#btn-paleta2')) && await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--dia') !== ''));
   check('Páginas: cada título lleva el icono de su sección', await page.evaluate(() => { irA('cartera'); const h = document.querySelector('#v-cartera .titulo-pag h2'); return !h || getComputedStyle(h, '::before').width === '48px'; }));
 
