@@ -43,7 +43,9 @@ t('valida tasa, STP, correos, líneas repetidas y filas vacías', () => {
     ['', '', '', '', '']]);
   const msgs = r.errores.map(e => e.errores.join(' ')).join(' | ');
   assert.strictEqual(r.resumen.filas, 7);   // la fila totalmente vacía no cuenta
-  assert.ok(/no es un número/.test(msgs) && /número científico/.test(msgs) && /Correo no válido/.test(msgs) && /no es válida/.test(msgs) && /ya aparece en la fila/.test(msgs) && /Falta el número de línea/.test(msgs) && /no trae tasa/.test(msgs), msgs);
+  assert.ok(/no es un número/.test(msgs) && /número científico/.test(msgs) && /Correo no válido/.test(msgs) && /no es válida/.test(msgs) && /ya aparece en la fila/.test(msgs) && /Falta el número de línea/.test(msgs), msgs);
+  // una línea sin ningún dato (p. ej. no estaba en el Maestro) no es un error: se avisa y no se cambia
+  assert.ok(!/no trae tasa/.test(msgs) && r.resumen.sinCambios === 1 && r.ignoradas.some(x => /1 línea viene sin tasa, cuenta STP ni correo/.test(x)), JSON.stringify([r.resumen, r.ignoradas]));
 });
 t('una línea nueva de correos necesita correo y STP los dos', () => {
   const r = val(nuevo(), [H, ['999003', 'N', '', STP, '']]); assert.strictEqual(r.resumen.conError, 1); assert.ok(/hacen falta el correo y la cuenta STP/.test(r.errores[0].errores[0]));

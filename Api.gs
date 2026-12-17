@@ -731,6 +731,8 @@ function enviarResumenVencimientos() { return envolver_(() => { requerir_('envia
 /** Calculadora de saldos (asistente): líneas para buscar, datos de la línea elegida y el cálculo. */
 function getCalcLineas() { return envolver_(() => { requerir_('ver'); return calcLineas_(); }); }
 function calcPreparar(linea) { return envolver_(() => { requerir_('ver'); return calcPreparar_(linea); }); }
+/** Catálogo completo de líneas con su tasa, cuenta STP y correos de hoy (para bajarlo en Excel y actualizarlo en bloque). */
+function getCatalogoClientes() { return envolver_(() => { if (!puede_('tasas') && !puede_('catalogo')) throw new Error('Tu rol no puede actualizar tasas, cuentas ni correos.'); return catalogoClientes_(); }); }
 function calcPdf(payload) { return envolver_(() => { requerir_('ver'); return calcPdf_(payload || {}); }); }
 function calcSaldo(payload) { return envolver_(() => { requerir_('ver'); return calcSaldo_(payload || {}); }); }
 function getFichaCliente(linea) { return envolver_(() => { requerir_('ver'); return armarFichaCliente_(linea); }); }

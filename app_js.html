@@ -807,7 +807,7 @@ const GUIA_MOD = [
     venc: 'Qué cuotas vencen en los próximos días y cuánto debe pagar cada cliente, con el desglose de cada monto.',
     calendario: 'Qué días se descarga cada reporte y qué avisos salen cada día.' } },
   { id: 'clientes', p: 'Consultar a un cliente y mantener sus datos al día.', v: {
-    cartera: 'Todas las líneas con su saldo, lo vencido y su próxima cuota. Toca una para ver su ficha. Con "Importar desde Excel" actualizas la tasa, la cuenta STP y los correos de varios clientes a la vez.',
+    cartera: 'Todas las líneas con su saldo, lo vencido y su próxima cuota. Toca una para ver su ficha. Con "Importar desde Excel" actualizas la tasa, la cuenta STP y los correos de varios clientes a la vez; ahí mismo puedes bajar el catálogo completo con fórmulas que lo llenan desde tu Maestro.',
     hoja: 'La hoja de cálculo de siempre, dentro de la plataforma: ve cómo sale el saldo a pagar de cada cuota.',
     datos: 'Clientes a los que les falta correo, cuenta STP o tasa para poder avisarles bien. Se completan uno por uno o con "Importar desde Excel".' } },
   { id: 'calculadora', p: 'Cuánto debe pagar un cliente en la fecha que tú elijas.', v: {
@@ -2772,12 +2772,74 @@ function descargarPlantillaImportar() {
   } catch (e) { toast('No se pudo generar la plantilla: ' + e.message, 'error'); }
 }
 
+/* Catálogo completo: cada línea con lo que tiene hoy la plataforma y fórmulas que buscan tasa, CLABE STP y correos
+   en el Maestro (que se pega en la hoja "Maestro"). La hoja "Plantilla" es la que se sube con "Importar desde Excel". */
+async function descargarCatalogoImportar(btn) {
+  const r = await accion(btn, () => api('getCatalogoClientes'), { cargando: 'Armando el catálogo…', listo: 'Listo', espera: 400 });
+  if (!r || !r.ok) { toast('No pude armar el catálogo: ' + ((r && r.error) || 'error desconocido'), 'error'); return; }
+  try {
+    const n = r.filas.length, M = 'Maestro!$A:$ZZ';
+    const ws = XLSX.utils.aoa_to_sheet([['No. de línea', 'Nombre del cliente', 'Tasa', 'Clabe STP', 'Correo o correos', 'Fila en el Maestro', 'Estado']]);
+    r.filas.forEach((x, i) => {
+      const f = i + 2;
+      ws['A' + f] = { t: 's', v: String(x.linea), z: '@' };
+      ws['B' + f] = { t: 's', v: x.cliente || '' };
+      ws['C' + f] = { t: 's', f: 'IF(OR($F' + f + '="",Columnas!$C$3=""),"",INDEX(' + M + ',$F' + f + ',Columnas!$C$3)&"")' };
+      ws['D' + f] = { t: 's', f: 'IF(OR($F' + f + '="",Columnas!$C$4=""),"",INDEX(' + M + ',$F' + f + ',Columnas!$C$4)&"")', z: '@' };
+      ws['E' + f] = { t: 's', f: 'IF(OR($F' + f + '="",Columnas!$C$5=""),"",INDEX(' + M + ',$F' + f + ',Columnas!$C$5)&"")' };
+      ws['F' + f] = { t: 's', f: 'IF(Columnas!$C$2="","",IFERROR(MATCH(VALUE($A' + f + '),INDEX(' + M + ',0,Columnas!$C$2),0),IFERROR(MATCH($A' + f + '&"",INDEX(' + M + ',0,Columnas!$C$2),0),"")))' };
+      ws['G' + f] = { t: 's', f: 'IF(Columnas!$C$2="","Falta la hoja Maestro o la columna de la línea",IF($F' + f + '="","No está en el Maestro","En el Maestro"))' };
+    });
+    ws['!ref'] = 'A1:G' + (n + 1); ws['!cols'] = [{ wch: 13 }, { wch: 40 }, { wch: 10 }, { wch: 22 }, { wch: 48 }, { wch: 16 }, { wch: 34 }];
+    ws['!autofilter'] = { ref: 'A1:G' + (n + 1) }; ws['!freeze'] = { xSplit: 0, ySplit: 1 };
+    const mae = XLSX.utils.aoa_to_sheet([['Pega aquí tu Maestro completo: sus encabezados deben quedar en la fila 1 (borra este texto).']]);
+    mae['!cols'] = [{ wch: 60 }];
+    const col = XLSX.utils.aoa_to_sheet([
+      ['Dato que busco', 'Cómo se llama su encabezado en tu Maestro (cámbialo si es distinto)', 'Número de columna encontrada', 'Estado'],
+      ['Línea de crédito', 'No. de Contrato', '', ''], ['Tasa', 'Tasa', '', ''], ['Clabe STP', 'CLABE STP', '', ''], ['Correo o correos', 'Correo', '', '']]);
+    for (let i = 2; i <= 5; i++) {
+      col['C' + i] = { t: 's', f: 'IFERROR(MATCH($B' + i + ',Maestro!$1:$1,0),"")' };
+      col['D' + i] = { t: 's', f: 'IF($C' + i + '="","No encuentro ese encabezado en la fila 1 de la hoja Maestro","Encontrado")' };
+    }
+    col['!ref'] = 'A1:D5'; col['!cols'] = [{ wch: 20 }, { wch: 62 }, { wch: 28 }, { wch: 58 }];
+    const hoy = XLSX.utils.aoa_to_sheet([['No. de línea', 'Cliente', 'Núm. de cliente', 'ID del cliente', 'Moneda', 'Tasa hoy', 'Clabe STP hoy', 'Correo o correos hoy', 'Saldo total (Rep9)', 'En el Rep9 cargado']]);
+    r.filas.forEach((x, i) => {
+      const f = i + 2;
+      hoy['A' + f] = { t: 's', v: String(x.linea), z: '@' }; hoy['B' + f] = { t: 's', v: x.cliente || '' }; hoy['C' + f] = { t: 's', v: String(x.numCliente || '') }; hoy['D' + f] = { t: 's', v: String(x.id || '') };
+      hoy['E' + f] = { t: 's', v: x.moneda || '' };
+      if (x.tasa) hoy['F' + f] = { t: 'n', v: x.tasa, z: '0.00%' };
+      hoy['G' + f] = { t: 's', v: String(x.stp || ''), z: '@' }; hoy['H' + f] = { t: 's', v: x.correo || '' };
+      if (x.saldoTotal !== null && x.saldoTotal !== undefined) hoy['I' + f] = { t: 'n', v: x.saldoTotal, z: '#,##0.00' };
+      hoy['J' + f] = { t: 's', v: x.enRep9 ? 'Sí' : 'No' };
+    });
+    hoy['!ref'] = 'A1:J' + (n + 1); hoy['!cols'] = [{ wch: 13 }, { wch: 40 }, { wch: 14 }, { wch: 14 }, { wch: 9 }, { wch: 10 }, { wch: 22 }, { wch: 48 }, { wch: 18 }, { wch: 18 }];
+    const ayuda = XLSX.utils.aoa_to_sheet([
+      ['Cómo usar este archivo'],
+      ['1. Abre la hoja "Maestro" y pega ahí tu Maestro completo (encabezados en la fila 1).'],
+      ['2. Abre la hoja "Columnas" y revisa que el nombre de cada encabezado sea igual al de tu Maestro. Cada renglón debe decir "Encontrado".'],
+      ['3. En la hoja "Plantilla" las columnas Tasa, Clabe STP y Correo se llenan solas con lo que diga el Maestro. En "Estado" ves qué líneas no están en el Maestro: esas quedan vacías y no se cambian.'],
+      ['4. Revisa, y guarda el archivo como .xlsx desde Excel o Google Sheets (así se guardan los resultados de las fórmulas).'],
+      ['5. En la plataforma: Importar desde Excel, elige el archivo y revisa el resumen. No se guarda nada hasta que confirmes.'],
+      [''],
+      ['Qué hay en cada hoja'],
+      ['Plantilla', 'Es la que lee la plataforma (la primera hoja del archivo). No cambies los encabezados de las columnas A a E.'],
+      ['Hoy en la plataforma', 'Lo que tiene cada línea ahora mismo, para comparar. No se importa.'],
+      [''],
+      ['Si algo sale raro', 'La cuenta STP debe ser de 18 dígitos y la tasa puede venir como 36, 36% o 0.36. Un renglón con error no se guarda y el resto sí.']]);
+    ayuda['!cols'] = [{ wch: 24 }, { wch: 120 }];
+    const wb = XLSX.utils.book_new();
+    [['Plantilla', ws], ['Maestro', mae], ['Columnas', col], ['Hoy en la plataforma', hoy], ['Cómo usarlo', ayuda]].forEach(h => XLSX.utils.book_append_sheet(wb, h[1], h[0]));
+    XLSX.writeFile(wb, 'Catalogo_clientes_para_actualizar.xlsx');
+    toast('Catálogo descargado: ' + pl(n, 'línea', 'líneas') + '.');
+  } catch (e) { toast('No se pudo generar el catálogo: ' + (e && e.message ? e.message : e), 'error'); }
+}
+
 function abrirImportar(msgError) {
   const velo = abrirModal({
     titulo: 'Importar desde Excel',
     cuerpo: '<p>Actualiza de una sola vez la <b>tasa</b>, la <b>cuenta STP</b> y los <b>correos</b> de varios clientes. Antes de guardar te mostramos qué va a cambiar.</p>' +
       '<p style="margin-top:8px;color:var(--g600)">La primera fila debe decir: <b>No. de línea, Nombre del cliente, Tasa, Clabe STP, Correo o correos</b>. Lo que dejes vacío no se cambia.</p>' +
-      '<div style="margin:14px 0"><button class="btn" data-plantilla>Descargar la plantilla</button></div>' +
+      '<div style="margin:14px 0;display:flex;gap:8px;flex-wrap:wrap"><button class="btn" data-plantilla>Descargar la plantilla</button><button class="btn" data-catalogo title="Todas las líneas con lo que tienen hoy y fórmulas para llenarlas desde tu Maestro">Descargar el catálogo completo</button></div>' +
       '<div class="zona chica" data-zona-imp tabindex="0" role="button" aria-label="Elegir el archivo de Excel"><span class="z-ic">' + ico('subir') + '</span><strong>Arrastra tu Excel aquí</strong><span>o haz clic para elegirlo (.xlsx)</span></div>' +
       '<input type="file" accept=".xlsx,.xls" hidden data-archivo-imp>' +
       '<div class="error" id="imp-err" ' + (msgError ? '' : 'hidden') + ' style="margin-top:12px">' + esc(msgError || '') + '</div>',
@@ -2785,6 +2847,7 @@ function abrirImportar(msgError) {
   });
   $('[data-cerrar]', velo).addEventListener('click', cerrarModal);
   $('[data-plantilla]', velo).addEventListener('click', descargarPlantillaImportar);
+  $('[data-catalogo]', velo).addEventListener('click', ev => descargarCatalogoImportar(ev.currentTarget));
   const z = $('[data-zona-imp]', velo), inp = $('[data-archivo-imp]', velo);
   z.addEventListener('click', () => inp.click());
   z.addEventListener('keydown', ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); inp.click(); } });

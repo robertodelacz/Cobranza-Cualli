@@ -71,7 +71,7 @@ function analizarImportacion_(rows) {
   if (col.tasa === undefined && col.stp === undefined && col.correo === undefined) return { ok: false, error: 'Con tu rol no puedes importar ninguna de las columnas de este archivo.' };
 
   const tasas = leerTasas_(), contactos = leerContactos_();
-  const vistas = new Map(), filas = [];
+  const vistas = new Map(), filas = []; let sinDatos = 0;
   for (let i = det.fila + 1; i < rows.length; i++) {
     const r = rows[i] || [];
     if (r.every(c => String(c === null || c === undefined ? '' : c).trim() === '')) continue;
@@ -100,10 +100,11 @@ function analizarImportacion_(rows) {
       if (!c.vacio) { if (!cp || claveCorreos_(cp.correo) !== claveCorreos_(c.valor)) f.cambios.push({ campo: 'Correos', antes: cp ? cp.correo : '', despues: c.valor }); f.datos.correos = c.valor; }
       if (!cp) nueva = true;
     }
-    if (t.vacio && s.vacio && c.vacio) { f.errores.push('La fila no trae tasa, cuenta STP ni correo.'); f.tipo = 'ERROR'; continue; }
+    if (t.vacio && s.vacio && c.vacio) { f.tipo = 'SIN_CAMBIOS'; f.sinDatos = true; sinDatos++; continue; }   // la línea viene sin ningún dato (por ejemplo, no estaba en el Maestro): no se toca
     f.tipo = !f.cambios.length ? 'SIN_CAMBIOS' : nueva ? 'NUEVA' : 'CAMBIA';
   }
   if (!filas.length) return { ok: false, error: 'El archivo no tiene filas con datos debajo de los encabezados.' };
+  if (sinDatos) ignoradas.push(sinDatos + (sinDatos === 1 ? ' línea viene' : ' líneas vienen') + ' sin tasa, cuenta STP ni correo, así que no se cambia');
   return { ok: true, columnas: Object.keys(col), ignoradas: ignoradas, filas: filas };
 }
 
@@ -192,4 +193,23 @@ function aplicarImportacion(rows) {
       return { ok: true, guardadas: aplicar.length, nuevas: aplicar.filter(f => f.tipo === 'NUEVA').length, cambiadas: aplicar.filter(f => f.tipo === 'CAMBIA').length, sinCambios: res.sinCambios, omitidas: res.conError };
     });
   });
+}
+
+// ─── CATÁLOGO COMPLETO PARA ACTUALIZAR ────────────────────────────────────
+/**
+ * Todas las líneas que conoce la plataforma (las del Rep9 cargado y las que están en los catálogos de
+ * tasas y de correos), con lo que tienen hoy: tasa, cuenta STP y correos. La pantalla las baja en un
+ * Excel con la plantilla de importación y fórmulas que buscan cada dato en el Maestro.
+ */
+function catalogoClientes_() {
+  const tasas = leerTasas_(), contactos = leerContactos_(), r9 = rep9Cargado_();
+  let ids = {}; try { const r = leerIdsClientes_(); if (r && r.ok && r.ids) ids = r.ids; } catch (e) { logErr_('catalogo ids', e); }
+  const m = new Map();
+  const toma = (linea, f) => { const x = m.get(linea) || { linea: linea, cliente: '', numCliente: '', moneda: '', saldoTotal: null, enRep9: false, tasa: null, stp: '', correo: '' }; Object.keys(f).forEach(k => { if (f[k] !== '' && f[k] !== null && f[k] !== undefined) x[k] = f[k]; }); m.set(linea, x); };
+  tasas.forEach((t, linea) => toma(linea, { cliente: t.nombre, tasa: t.tasa > 0 ? t.tasa : null }));
+  contactos.forEach((c, linea) => toma(linea, { cliente: c.cliente, numCliente: c.numCliente, correo: c.correo, stp: c.stp }));
+  if (r9) r9.mapa.forEach((x, linea) => toma(linea, { cliente: String(x[REP9.NOMBRE] || '').trim(), numCliente: String(x[REP9.CLIENTE_ID] || '').replace(/\.0+$/, ''), moneda: String(x[REP9.MONEDA] || '').trim().toUpperCase(), saldoTotal: saldosDeRep9_(x).saldoTotal, enRep9: true }));
+  const filas = Array.from(m.values()).map(x => Object.assign(x, { id: ids[x.linea] || '' }));
+  filas.sort((a, b) => (a.cliente < b.cliente ? -1 : a.cliente > b.cliente ? 1 : (a.linea < b.linea ? -1 : 1)));
+  return { ok: true, filas: filas, corteRep9: r9 ? r9.corte.fechaKey : null, total: filas.length };
 }
