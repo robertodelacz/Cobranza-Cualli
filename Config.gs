@@ -28,7 +28,8 @@ const SHEETS = {
   DESCARTES: 'Descartes',
   CACHE_REP11: 'Cache_Rep11',
   HIST_REP11: 'Hist_Rep11',
-  SEGUIMIENTO: 'Seguimiento'
+  SEGUIMIENTO: 'Seguimiento',
+  GESTION: 'Gestion_Lineas'
 };
 
 // Parámetros nuevos de la v2. inicializarV2() los agrega a Config SOLO si no existen.

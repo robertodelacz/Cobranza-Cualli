@@ -7,7 +7,7 @@
    ═══════════════════════════════════════════════════════════════════════════ */
 
 const S = {
-  estado: null, cola: null, cartera: null, resumen: null, hoja: null, saldosV: null, cortes: null, bitacora: null, ajustes: null, datos: null, config: null,
+  estado: null, cola: null, cartera: null, ccli: null, filtroCcli: 'activas', mostrarCcli: 80, resumen: null, hoja: null, saldosV: null, cortes: null, bitacora: null, ajustes: null, datos: null, config: null,
   vista: 'hoy', carga: { rep1: null, rep9: null }, cargaSeq: 0, excl: new Set(), busqueda: '',
   filtroCartera: 'todos', mostrarCartera: 80, filtroHist: { status: '', texto: '' }, listaDatos: 'sinTasa',
   hojaTab: 'hoja', hojaFiltro: 'todos', hojaMoneda: '', hojaBusqueda: '', resaltar: null
@@ -239,14 +239,14 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') { if ($('#mo
 const MODULOS = [
   { id: 'hoy', n: 'Hoy', s: 'Reportes, avisos e historial de envíos', ic: 'hoy', vistas: ['hoy', 'reportes', 'avisos', 'historial'] },
   { id: 'cobranza', n: 'Cobranza', s: 'Seguimiento y próximos pagos', ic: 'seg', vistas: ['seg', 'venc', 'calendario'] },
-  { id: 'clientes', n: 'Clientes y consulta', s: 'Cartera, cálculos y datos faltantes', ic: 'cartera', vistas: ['cartera', 'hoja', 'datos'] },
+  { id: 'clientes', n: 'Clientes y consulta', s: 'Cartera de clientes, saldos y datos faltantes', ic: 'cartera', vistas: ['clientes', 'cartera', 'hoja', 'datos'] },
   { id: 'calculadora', n: 'Calculadora', s: 'Cuánto paga un cliente en una fecha', ic: 'calc', vistas: ['calc'] },
   { id: 'admin', n: 'Administración', s: 'Pagos, accesos y reglas', ic: 'config', vistas: ['ajustes', 'accesos', 'config'] }
 ];
-const TAB_TXT = { hoy: 'Inicio', reportes: 'Cargar reportes', avisos: 'Centro de avisos', seg: 'Seguimiento', venc: 'Próximos vencimientos', calendario: 'Calendario', cartera: 'Cartera de clientes', hoja: 'Hoja de trabajo', calc: 'Calculadora', historial: 'Historial de envíos', datos: 'Datos faltantes', ajustes: 'Pagos y ajustes', accesos: 'Accesos', config: 'Configuración' };
-const TAB_SUB = { hoy: 'Qué sigue hoy, paso a paso', reportes: 'Sube el Rep1 y el Rep9', avisos: 'Todos los avisos: hoy, pendientes y descartados', seg: 'Qué pasó con los avisados', venc: 'Cuánto paga cada cliente', calendario: 'Cuándo descargar y qué sale', cartera: 'Saldos y cuotas por cliente', hoja: 'Cómo se calcula cada monto', calc: 'Cuánto debe pagar un cliente en una fecha', historial: 'Lo que ya salió, con hora', datos: 'Correos, cuentas y tasas', ajustes: 'Pagos que llegaron después', accesos: 'Quién entra y con qué rol', config: 'Reglas, correo y Chat' };
-const TAB_IC = { hoy: 'hoy', reportes: 'reportes', avisos: 'avisos', seg: 'seg', venc: 'venc', calendario: 'calendario', cartera: 'cartera', hoja: 'hoja', calc: 'calc', historial: 'historial', datos: 'datos', ajustes: 'ajustes', accesos: 'persona', config: 'config' };
-const SOLO_COBRANZA = ['seg', 'venc', 'cartera', 'calc'];   // el rol Cobranza ve únicamente su trabajo
+const TAB_TXT = { hoy: 'Inicio', reportes: 'Cargar reportes', avisos: 'Centro de avisos', seg: 'Seguimiento', venc: 'Próximos vencimientos', calendario: 'Calendario', clientes: 'Cartera de clientes', cartera: 'Saldos (Rep9)', hoja: 'Hoja de trabajo', calc: 'Calculadora', historial: 'Historial de envíos', datos: 'Datos faltantes', ajustes: 'Pagos y ajustes', accesos: 'Accesos', config: 'Configuración' };
+const TAB_SUB = { hoy: 'Qué sigue hoy, paso a paso', reportes: 'Sube el Rep1 y el Rep9', avisos: 'Todos los avisos: hoy, pendientes y descartados', seg: 'Qué pasó con los avisados', venc: 'Cuánto paga cada cliente', calendario: 'Cuándo descargar y qué sale', clientes: 'Datos para los envíos, altas y liquidaciones', cartera: 'Saldo, vencido y próxima cuota de cada línea', hoja: 'Cómo se calcula cada monto', calc: 'Cuánto debe pagar un cliente en una fecha', historial: 'Lo que ya salió, con hora', datos: 'Correos, cuentas y tasas', ajustes: 'Pagos que llegaron después', accesos: 'Quién entra y con qué rol', config: 'Reglas, correo y Chat' };
+const TAB_IC = { hoy: 'hoy', reportes: 'reportes', avisos: 'avisos', seg: 'seg', venc: 'venc', calendario: 'calendario', clientes: 'persona', cartera: 'cartera', hoja: 'hoja', calc: 'calc', historial: 'historial', datos: 'datos', ajustes: 'ajustes', accesos: 'persona', config: 'config' };
+const SOLO_COBRANZA = ['seg', 'venc', 'clientes', 'cartera', 'calc'];   // el rol Cobranza ve únicamente su trabajo
 const rolActual = () => (S.estado && S.estado.usuario ? S.estado.usuario.rol : '');
 function vistaVisible(v) {
   if (v === 'estilo') return true;
@@ -277,11 +277,11 @@ function pintarTabsMod() {
   raiz.hidden = false;
   raiz.innerHTML = '<div class="pestanas mod-pest" role="tablist" aria-label="' + esc(m.n) + '">' + vs.map(v => '<button role="tab" data-nav="' + v + '" aria-selected="' + (v === S.vista) + '" title="' + esc(TAB_SUB[v] || '') + '">' + TAB_TXT[v] + cuentaTab(v) + '</button>').join('') + '</div>';
 }
-const VISTAS = ['hoy', 'reportes', 'avisos', 'calendario', 'venc', 'seg', 'hoja', 'calc', 'cartera', 'historial', 'ajustes', 'datos', 'accesos', 'config', 'estilo'];
+const VISTAS = ['hoy', 'reportes', 'avisos', 'calendario', 'venc', 'seg', 'hoja', 'calc', 'clientes', 'cartera', 'historial', 'ajustes', 'datos', 'accesos', 'config', 'estilo'];
 const NOMBRE_VISTA = { hoy: 'Inicio', estilo: 'Guía de estilo' };
 const RENDER = {
   hoy: () => pintarHoy(), reportes: () => cargarReportes(), avisos: () => pintarAvisos(), calendario: () => cargarCalendario(), venc: () => cargarVenc(), seg: () => cargarSeg(), hoja: () => cargarHoja(), calc: () => cargarCalc(),
-  cartera: () => cargarCartera(), historial: () => cargarHistorial(), ajustes: () => cargarAjustes(), datos: () => cargarDatos(), accesos: () => cargarAccesos(), config: () => cargarConfig(), estilo: () => pintarEstilo()
+  clientes: () => cargarClientes(), cartera: () => cargarCartera(), historial: () => cargarHistorial(), ajustes: () => cargarAjustes(), datos: () => cargarDatos(), accesos: () => cargarAccesos(), config: () => cargarConfig(), estilo: () => pintarEstilo()
 };
 
 async function arrancar() {
@@ -594,7 +594,7 @@ function pendientesHTML() {
 
 function carteraResumenHTML() {
   const R = S.resumen && S.resumen.ok && S.resumen.hayRep9 ? S.resumen : null;
-  const cab = '<div class="panel-cab"><div><h3>Cartera</h3><p>Según el Rep9 cargado</p></div><button class="btn chico" data-ir="cartera">Ver cartera de clientes</button></div>';
+  const cab = '<div class="panel-cab"><div><h3>Cartera</h3><p>Según el Rep9 cargado</p></div><button class="btn chico" data-ir="cartera">Ver saldos por línea</button></div>';
   if (!R) return '<div class="panel">' + cab + '<div class="vacio" style="padding:30px">Sube el Rep9 para ver la cartera.</div></div>';
   const monedas = Object.keys(R.cartera).sort();
   return '<div class="panel">' + cab + '<div class="panel-cuerpo"><div class="cc-datos">' + monedas.map(m =>
@@ -807,7 +807,8 @@ const GUIA_MOD = [
     venc: 'Qué cuotas vencen en los próximos días y cuánto debe pagar cada cliente, con el desglose de cada monto.',
     calendario: 'Qué días se descarga cada reporte y qué avisos salen cada día.' } },
   { id: 'clientes', p: 'Consultar a un cliente y mantener sus datos al día.', v: {
-    cartera: 'Todas las líneas con su saldo, lo vencido y su próxima cuota. Toca una para ver su ficha. Con "Importar desde Excel" actualizas la tasa, la cuenta STP y los correos de varios clientes a la vez; ahí mismo puedes bajar el catálogo completo con fórmulas que lo llenan desde tu Maestro.',
+    clientes: 'Todos tus clientes con su línea, tasa, cuenta STP y correos: lo que usan los avisos. Aquí das de alta una línea nueva (si el cliente ya existía, te propone sus datos) y, desde el detalle del cliente, marcas una línea como liquidada con su motivo.',
+    cartera: 'Todas las líneas del Rep9 con su saldo, lo vencido y su próxima cuota. Toca una para ver su ficha. Con "Importar desde Excel" actualizas la tasa, la cuenta STP y los correos de varios clientes a la vez; ahí mismo puedes bajar el catálogo completo con fórmulas que lo llenan desde tu Maestro.',
     hoja: 'La hoja de cálculo de siempre, dentro de la plataforma: ve cómo sale el saldo a pagar de cada cuota.',
     datos: 'Clientes a los que les falta correo, cuenta STP o tasa para poder avisarles bien. Se completan uno por uno o con "Importar desde Excel".' } },
   { id: 'calculadora', p: 'Cuánto debe pagar un cliente en la fecha que tú elijas.', v: {
@@ -912,7 +913,7 @@ function pasosTour() {
     { vista: 'avisos', sel: '#v-avisos .av-tabs', t: 'Centro de avisos', p: 'Salen hoy: los que se envían ahora. Necesitan atención: les falta algo antes de enviarse. Más adelante: los que salen otro día. Ya atendidos: cuotas ya avisadas y las que vencen hoy; los avisos ya vencidos se resumen ahí y se trabajan en Cobranza › Seguimiento (pagó, no pagó, prometió pagar).' },
     { vista: 'seg', mod: 'cobranza', sel: '#mod-tabs', t: 'Cobranza', p: 'Seguimiento: qué pasó con los clientes avisados y quién sigue vencido. Próximos vencimientos: cuánto paga cada cliente en los próximos días. Calendario: qué días se descarga cada reporte y qué avisos salen.' },
     { vista: 'seg', mod: 'cobranza', sel: '#v-seg .av-tabs', t: 'Seguimiento, por partes', p: 'Sin atender: los avisos que ya vencieron, separados por día de pago, con los que nadie ha anotado qué pasó (aparecen en rojo y también en Inicio y en el Chat). Cobranza administrativa: todos los vencidos del Rep 11, por días. Qué cambió: lo que subió o bajó contra el corte anterior. Promesas de pago: quién prometió pagar y cuándo. Bitácora: todo lo que se ha anotado.' },
-    { vista: 'cartera', mod: 'clientes', sel: '#mod-tabs', t: 'Clientes y consulta', p: 'Cartera de clientes: saldo, vencido y próxima cuota de cada línea (y "Importar desde Excel" para actualizar tasas, cuentas STP y correos). Hoja de trabajo: cómo se calcula cada monto. Datos faltantes: clientes sin correo, STP o tasa.' },
+    { vista: 'clientes', mod: 'clientes', sel: '#mod-tabs', t: 'Clientes y consulta', p: 'Cartera de clientes: los datos de cada cliente para los envíos, altas de líneas nuevas y liquidaciones. Saldos (Rep9): saldo, vencido y próxima cuota de cada línea. Hoja de trabajo: cómo se calcula cada monto. Datos faltantes: clientes sin correo, STP o tasa.' },
     { vista: 'ajustes', mod: 'admin', sel: '#mod-tabs', t: 'Administración', p: 'Pagos y ajustes: pagos que llegaron después de bajar el Rep 9. Accesos: quién entra y con qué rol. Configuración: cada cuántos días se descarga, a quién se copia, Chat y días inhábiles.' },
     { vista: 'hoy', sel: '#ctx-reportes', t: 'Estado de tus reportes', p: 'Estas dos etiquetas avisan si el Rep1 y el Rep9 están al día. Si una se pone amarilla, toca cargarla.' },
     { vista: 'hoy', sel: '#btn-ayuda2', t: 'Siempre tienes ayuda', p: 'Toca el botón "?" para ver para qué sirve cada sección y qué significa cada palabra. Desde ahí puedes repetir este tutorial cuando quieras.' }
@@ -2154,7 +2155,7 @@ const FLECHA = '<svg width="18" height="18" aria-hidden="true" style="color:var(
 async function cargarCartera() {
   const raiz = $('#v-cartera');
   if (!S.cartera) {
-    raiz.innerHTML = '<div class="titulo-pag"><div><h2>Cartera de clientes</h2><p class="para">Todas las líneas con su saldo, lo vencido y su próxima cuota.</p></div></div><div class="cargando"><span class="giro"></span>Leyendo el Rep9…</div>';
+    raiz.innerHTML = '<div class="titulo-pag"><div><h2>Saldos (Rep9)</h2><p class="para">Todas las líneas del Rep9 con su saldo, lo vencido y su próxima cuota.</p></div></div><div class="cargando"><span class="giro"></span>Leyendo el Rep9…</div>';
     S.cartera = await api('getCartera');
   }
   pintarCartera();
@@ -2162,7 +2163,7 @@ async function cargarCartera() {
 
 function pintarCartera() {
   const raiz = $('#v-cartera'), c = S.cartera;
-  if (!c || !c.ok) { raiz.innerHTML = '<div class="titulo-pag"><div><h2>Cartera de clientes</h2><p class="para">Todas las líneas con su saldo, lo vencido y su próxima cuota.</p></div></div><div class="panel"><div class="vacio"><b>Todavía no hay cartera</b>' + esc((c && c.error) || '') + '<div style="margin-top:16px"><button class="btn principal" data-ir="reportes">Cargar el Rep9</button></div></div></div>'; enlazarGeneral(raiz); return; }
+  if (!c || !c.ok) { raiz.innerHTML = '<div class="titulo-pag"><div><h2>Saldos (Rep9)</h2><p class="para">Todas las líneas del Rep9 con su saldo, lo vencido y su próxima cuota.</p></div></div><div class="panel"><div class="vacio"><b>Todavía no hay cartera</b>' + esc((c && c.error) || '') + '<div style="margin-top:16px"><button class="btn principal" data-ir="reportes">Cargar el Rep9</button></div></div></div>'; enlazarGeneral(raiz); return; }
   const F = {
     todos: ['Todos', () => true], atraso: ['Con atraso', l => l.saldoVencido > 0.005 || l.capVencido > 0.005],
     proxima: ['Con cuota próxima', l => !!l.proxima], datos: ['Faltan datos', l => !l.tieneCorreo || !l.tieneStp || !l.tieneTasa]
@@ -2173,7 +2174,7 @@ function pintarCartera() {
   const monedas = Object.keys(c.totales).sort();
   const kp = monedas.map(m => '<div class="kpi' + (m === monedas[0] ? ' dest' : '') + '"><div class="t">Cartera en ' + m + '</div><div class="v">' + dineroC(c.totales[m].saldoTotal, m) + '</div><div class="m">' + pl(c.totales[m].lineas, 'línea', 'líneas') + '</div></div>' +
     '<div class="kpi"><div class="t">Vencido en ' + m + '</div><div class="v ' + (c.totales[m].saldoVencido > 0.005 ? 'rojo' : '') + '">' + dineroC(c.totales[m].saldoVencido, m) + '</div><div class="m">' + pl(c.totales[m].conVencido, 'cliente', 'clientes') + ' con atraso</div></div>').join('');
-  raiz.innerHTML = '<div class="titulo-pag"><div><h2>Cartera de clientes</h2><p class="para">Todas las líneas con su saldo, lo vencido y su próxima cuota.</p><p class="lead">Todas las líneas del Rep9 con corte ' + esc(cuandoTxt(c.corte.fechaHora)) + '. Toca una para ver el detalle del cliente.</p></div>' + importarBoton() + '</div>' +
+  raiz.innerHTML = '<div class="titulo-pag"><div><h2>Saldos (Rep9)</h2><p class="para">Todas las líneas del Rep9 con su saldo, lo vencido y su próxima cuota.</p><p class="lead">Todas las líneas del Rep9 con corte ' + esc(cuandoTxt(c.corte.fechaHora)) + '. Toca una para ver el detalle del cliente.</p></div>' + importarBoton() + '</div>' +
     '<div class="kpis">' + kp + '</div>' +
     '<div class="herramientas"><div class="pildoras">' + Object.keys(F).map(k => '<button aria-pressed="' + (S.filtroCartera === k) + '" data-fc="' + k + '">' + F[k][0] + '<b>' + base.filter(F[k][1]).length + '</b></button>').join('') + '</div><input class="buscar" type="search" placeholder="Buscar cliente o línea" value="' + esc(S.busqueda) + '" aria-label="Buscar"></div>' +
     (lista.length ? '<div class="tabla-wrap"><table class="tabla"><thead><tr><th>Cliente</th><th class="der">Saldo total</th><th class="der">Vencido</th><th class="oculta-m">Próxima cuota</th><th></th></tr></thead><tbody>' +
@@ -2186,6 +2187,187 @@ function pintarCartera() {
   const buscar = $('.buscar', raiz); buscar.addEventListener('input', () => { S.busqueda = buscar.value; S.mostrarCartera = 80; const p = buscar.selectionStart; pintarCartera(); const n = $('.buscar', $('#v-cartera')); n.focus(); n.setSelectionRange(p, p); });
   $$('tr[data-linea]', raiz).forEach(f => f.addEventListener('click', () => abrirCliente(f.dataset.linea)));
   const mas = $('[data-mas]', raiz); if (mas) mas.addEventListener('click', () => { S.mostrarCartera += 120; pintarCartera(); });
+}
+
+/* ═══════════════════════ CARTERA DE CLIENTES ═══════════════════════════════
+   El catálogo de clientes para los envíos (línea, tasa, cuenta STP y correos), con
+   el estado de cada línea (activa o liquidada). Desde aquí se da de alta una línea
+   nueva; desde el detalle del cliente se liquida una línea con su motivo. */
+const puedeAlta = () => can('catalogo') && can('tasas');
+function ccliCab(lead) {
+  return '<div class="titulo-pag"><div><h2>Cartera de clientes</h2><p class="para">Los datos de cada cliente que usan los avisos: línea, tasa, cuenta STP y correos.</p>' + (lead ? '<p class="lead">' + lead + '</p>' : '') + '</div>' +
+    '<div class="ccli-acciones">' + importarBoton() + (puedeAlta() ? '<button class="btn principal grande" data-alta-cliente>' + icoI('persona') + 'Agregar nuevo cliente</button>' : '') + '</div></div>';
+}
+async function cargarClientes(forzar) {
+  const raiz = $('#v-clientes');
+  if (!S.ccli || forzar) {
+    raiz.innerHTML = ccliCab() + '<div class="cargando"><span class="giro"></span>Leyendo la cartera…</div>';
+    enlazarCcliCab(raiz);
+    S.ccli = await api('getCarteraClientes');
+    if (!S.ids) cargarIdsVenc().then(() => { if (S.vista === 'clientes') pintarClientes(); });
+  }
+  pintarClientes();
+}
+function enlazarCcliCab(raiz) { const b = $('[data-alta-cliente]', raiz); if (b) b.addEventListener('click', () => abrirAltaCliente()); }
+function ccliId(f) { return idLin(f.linea) || f.id || ''; }
+function pintarClientes() {
+  const raiz = $('#v-clientes'), c = S.ccli;
+  if (!c || !c.ok) { raiz.innerHTML = ccliCab() + '<div class="panel"><div class="vacio"><b>No se pudo leer la cartera</b>' + esc((c && c.error) || '') + '</div></div>'; enlazarCcliCab(raiz); return; }
+  const F = {
+    activas: ['Activas', f => f.estado === 'ACTIVA'],
+    faltan: ['Faltan datos', f => f.estado === 'ACTIVA' && f.faltan.length > 0],
+    liquidadas: ['Liquidadas', f => f.estado === 'LIQUIDADA'],
+    todas: ['Todas', () => true]
+  };
+  const q = S.busqueda.trim().toLowerCase();
+  const base = c.filas.filter(f => !q || (f.linea + ' ' + f.cliente + ' ' + ccliId(f) + ' ' + f.numCliente + ' ' + f.correo).toLowerCase().indexOf(q) >= 0);
+  const lista = base.filter(F[S.filtroCcli][1]);
+  const r = c.resumen;
+  const kp = '<div class="kpi dest"><div class="t">Líneas activas</div><div class="v">' + r.activas + '</div><div class="m">reciben avisos</div></div>' +
+    '<div class="kpi"><div class="t">Con datos completos</div><div class="v">' + r.completas + '</div><div class="m">tasa, cuenta STP y correo</div></div>' +
+    '<div class="kpi"><div class="t">Faltan datos</div><div class="v ' + (r.incompletas ? 'rojo' : '') + '">' + r.incompletas + '</div><div class="m">no se les puede avisar bien</div></div>' +
+    '<div class="kpi"><div class="t">Liquidadas</div><div class="v">' + r.liquidadas + '</div><div class="m">ya no reciben avisos</div></div>';
+  const fila = f => {
+    const liq = f.estado === 'LIQUIDADA', idv = ccliId(f);
+    const correos = String(f.correo || '').split(',').map(x => x.trim()).filter(Boolean);
+    return '<tr class="clic' + (liq ? ' ccli-liq' : '') + '" data-linea="' + esc(f.linea) + '"><td><div class="quien"><b title="' + esc(f.cliente) + '">' + esc(f.cliente || 'Sin nombre') + '</b><small>' + (idv ? 'ID ' + esc(idv) + ' · ' : '') + 'Línea ' + esc(f.linea) + (f.anterior ? ' · antes ' + esc(f.anterior) : '') + '</small></div></td>' +
+      '<td class="der num">' + (f.tasa > 0 ? pct(f.tasa) : '<span class="ccli-falta">Falta</span>') + '</td>' +
+      '<td class="num oculta-m">' + (f.stp ? esc(f.stp) : '<span class="ccli-falta">Falta</span>') + '</td>' +
+      '<td class="oculta-m"><div class="ccli-correos" title="' + esc(correos.join(', ')) + '">' + (correos.length ? esc(correos[0]) + (correos.length > 1 ? ' <small>+' + (correos.length - 1) + '</small>' : '') : '<span class="ccli-falta">Falta</span>') + '</div></td>' +
+      '<td>' + (liq ? '<span class="chip" title="' + esc(f.liquidacion.motivo) + '">Liquidada ' + esc(dm(f.liquidacion.fecha.slice(0, 10))) + '</span>' : f.faltan.length ? '<span class="chip rojo">Falta ' + esc(f.faltan.join(', ')) + '</span>' : '<span class="chip oscuro">Lista para avisos</span>') + '</td>' +
+      '<td class="der">' + FLECHA + '</td></tr>';
+  };
+  raiz.innerHTML = ccliCab(pl(r.total, 'línea', 'líneas') + ' en la cartera. Toca una para ver el detalle, editar sus datos o marcarla como liquidada.') +
+    '<div class="kpis">' + kp + '</div>' +
+    '<div class="herramientas"><div class="pildoras">' + Object.keys(F).map(k => '<button aria-pressed="' + (S.filtroCcli === k) + '" data-fcc="' + k + '">' + F[k][0] + '<b>' + base.filter(F[k][1]).length + '</b></button>').join('') + '</div><input class="buscar" type="search" placeholder="Buscar por cliente, línea, ID o correo" value="' + esc(S.busqueda) + '" aria-label="Buscar"></div>' +
+    (lista.length ? '<div class="tabla-wrap"><table class="tabla"><thead><tr><th>Cliente</th><th class="der">Tasa</th><th class="oculta-m">Cuenta STP</th><th class="oculta-m">Correos</th><th>Estado</th><th></th></tr></thead><tbody>' +
+      lista.slice(0, S.mostrarCcli).map(fila).join('') + '</tbody></table></div>'
+      : '<div class="panel"><div class="vacio"><b>Sin resultados</b>Cambia el filtro o la búsqueda.' + (puedeAlta() && q ? '<div style="margin-top:14px"><button class="btn principal" data-alta-cliente-q>Dar de alta "' + esc(S.busqueda.trim()) + '"</button></div>' : '') + '</div></div>') +
+    (lista.length > S.mostrarCcli ? '<div style="text-align:center;margin-top:16px"><button class="btn" data-mas>Mostrar más (' + (lista.length - S.mostrarCcli) + ' restantes)</button></div>' : '');
+  enlazarCcliCab(raiz);
+  $$('[data-fcc]', raiz).forEach(b => b.addEventListener('click', () => { S.filtroCcli = b.dataset.fcc; S.mostrarCcli = 80; pintarClientes(); }));
+  const buscar = $('.buscar', raiz); buscar.addEventListener('input', () => { S.busqueda = buscar.value; S.mostrarCcli = 80; const p = buscar.selectionStart; pintarClientes(); const n = $('.buscar', $('#v-clientes')); n.focus(); n.setSelectionRange(p, p); });
+  $$('tr[data-linea]', raiz).forEach(f => f.addEventListener('click', () => abrirCliente(f.dataset.linea)));
+  const mas = $('[data-mas]', raiz); if (mas) mas.addEventListener('click', () => { S.mostrarCcli += 120; pintarClientes(); });
+  const aq = $('[data-alta-cliente-q]', raiz); if (aq) aq.addEventListener('click', () => abrirAltaCliente(S.busqueda.trim()));
+}
+function refrescarTrasGestion() {
+  S.ccli = null; S.cartera = null; S.hoja = null; S.datos = null;
+  if (S.vista === 'clientes') cargarClientes(); else if (S.vista === 'cartera') cargarCartera();
+  contadores(); cargarCola(true);
+}
+
+/* ─── Alta de un cliente o línea nueva ─────────────────────────────────── */
+function abrirAltaCliente(buscarIni) {
+  const velo = abrirLateral('Agregar nuevo cliente', 'Línea nueva con su tasa, cuenta STP y correos');
+  const cuerpo = $('.lateral-cuerpo', velo);
+  const campo = (id, label, attrs, ayuda) => '<div class="campo"><label for="al-' + id + '">' + label + '</label>' + (attrs.suf ? '<div class="entrada"><input id="al-' + id + '" ' + attrs.a + '><span class="suf">' + attrs.suf + '</span></div>' : '<input id="al-' + id + '" ' + attrs.a + '>') + (ayuda ? '<small class="ayuda-campo">' + ayuda + '</small>' : '') + '</div>';
+  cuerpo.innerHTML =
+    '<div class="bloque"><h3>1. ¿Ya era cliente?</h3><p class="explica" style="margin:-4px 0 10px">Escribe su nombre, número de cliente o ID. Si ya lo teníamos con otra línea, te propongo su tasa, cuenta STP y correos para no capturarlos otra vez.</p>' +
+    '<input id="al-buscar" class="buscar" type="search" placeholder="Por ejemplo: Constructora Antar" autocomplete="off" value="' + esc(buscarIni || '') + '" style="width:100%"><div id="al-sug" class="al-sug"></div></div>' +
+    '<div class="bloque" data-form id="al-form"><h3>2. Datos de la línea nueva</h3>' +
+    '<div id="al-previa"></div>' +
+    '<div class="form-grid">' + campo('linea', 'Número de línea nueva', { a: 'data-req inputmode="numeric" placeholder="Por ejemplo 101500" autocomplete="off"' }) +
+    campo('id', 'ID del cliente <em>(opcional)</em>', { a: 'placeholder="El de tu Maestro" autocomplete="off"' }) + '</div>' +
+    '<div class="form-grid" style="margin-top:14px">' + campo('cliente', 'Nombre del cliente', { a: 'data-req placeholder="Como aparece en el contrato" autocomplete="off"' }) +
+    campo('num', 'Núm. de cliente <em>(opcional)</em>', { a: 'inputmode="numeric" placeholder="El del Rep9" autocomplete="off"' }) + '</div>' +
+    '<div class="form-grid" style="margin-top:14px">' + campo('tasa', 'Tasa anual del contrato', { a: 'data-v="tasa" data-req inputmode="decimal" placeholder="Por ejemplo 36" autocomplete="off"', suf: '%' }) +
+    campo('stp', 'Cuenta STP <em>(18 dígitos)</em>', { a: 'data-v="stp" data-req inputmode="numeric" maxlength="22" placeholder="18 dígitos" autocomplete="off"' }) + '</div>' +
+    '<div style="margin-top:14px">' + campo('correos', 'Correos del cliente <em>(varios, separados por coma)</em>', { a: 'data-v="correos" data-req placeholder="uno@empresa.com, dos@empresa.com" autocomplete="off" spellcheck="false"' }) + '</div>' +
+    '<div id="al-anterior" class="al-anterior oculto"></div>' +
+    '<div class="acciones" style="margin-top:18px"><button class="btn principal grande" data-enviar-form data-alta-guardar>Dar de alta</button></div></div>';
+  enlazarValidacion(cuerpo);
+  const $c = id => $('#al-' + id, cuerpo);
+  let anterior = null, t = null;
+  const pintarAnterior = () => {
+    const box = $c('anterior');
+    if (!anterior) { box.classList.add('oculto'); box.innerHTML = ''; return; }
+    box.classList.remove('oculto');
+    const liq = anterior.estado === 'LIQUIDADA';
+    box.innerHTML = '<p><b>Línea anterior: ' + esc(anterior.linea) + '</b>' + (liq ? ' (ya está liquidada)' : '') + ' <button class="btn chico" data-quitar-ant>Quitar</button></p>' +
+      (liq ? '' : '<label class="al-check"><input type="checkbox" id="al-liq" checked> Marcar la línea ' + esc(anterior.linea) + ' como liquidada</label>' +
+        '<div class="campo" id="al-motivo-c" style="margin-top:10px"><label for="al-motivo">Motivo de la liquidación</label><input id="al-motivo" placeholder="Por ejemplo: liquidó y abrió nueva línea" autocomplete="off"></div>');
+    $('[data-quitar-ant]', box).addEventListener('click', () => { anterior = null; pintarAnterior(); });
+    const ch = $('#al-liq', box); if (ch) ch.addEventListener('change', () => { $('#al-motivo-c', box).classList.toggle('oculto', !ch.checked); });
+    const mo = $('#al-motivo', box); if (mo && !mo.value) mo.value = 'Liquidó la línea ' + anterior.linea + ' y abrió una nueva';
+  };
+  const usar = s => {
+    $c('cliente').value = s.cliente || ''; $c('num').value = (s.numCliente || '').replace(/\.0+$/, '');
+    if (s.tasa > 0) $c('tasa').value = String(Number((s.tasa * 100).toFixed(4)));
+    if (s.stp) $c('stp').value = s.stp; if (s.correo) $c('correos').value = s.correo;
+    anterior = s; pintarAnterior();
+    ['tasa', 'stp', 'correos'].forEach(k => { const e = $c(k); if (e.value) { e.dataset.tocado = '1'; validarCampo(e, true); } });
+    $c('previa').innerHTML = '<div class="banner" style="margin:0 0 14px">' + ico('info') + '<span>Tomé los datos de la línea ' + esc(s.linea) + '. Revisa que sigan siendo los mismos y captura el número de la línea nueva.</span></div>';
+    $c('linea').focus();
+  };
+  const buscar = async () => {
+    const q = $c('buscar').value.trim(), dest = $c('sug');
+    if (q.length < 2) { dest.innerHTML = ''; return; }
+    dest.innerHTML = '<div class="cargando" style="padding:12px"><span class="giro chico"></span>Buscando…</div>';
+    const r = await api('sugerirDatosCliente', q);
+    if ($c('buscar').value.trim() !== q) return;
+    if (!r.ok) { dest.innerHTML = '<div class="banner error"><span>' + esc(r.error) + '</span></div>'; return; }
+    if (!r.sugerencias.length) { dest.innerHTML = '<p class="explica">No lo encontré en la cartera: es un cliente nuevo. Llena los datos abajo.</p>'; if (!$c('cliente').value) $c('cliente').value = /\d/.test(q) ? '' : q; return; }
+    dest.innerHTML = '<p class="explica">Lo encontré. Elige la línea de la que quieres copiar los datos:</p>' + r.sugerencias.map((s, i) =>
+      '<div class="al-sug-item"><div><b>' + esc(s.cliente) + '</b><small>' + (ccliId(s) ? 'ID ' + esc(ccliId(s)) + ' · ' : '') + 'Línea ' + esc(s.linea) + ' · ' + (s.estado === 'LIQUIDADA' ? 'liquidada' : 'activa') + '</small>' +
+      '<small>Tasa ' + (s.tasa > 0 ? pct(s.tasa) : 'sin dato') + ' · STP ' + (s.stp ? esc(s.stp) : 'sin dato') + ' · ' + (s.correo ? esc(s.correo) : 'sin correo') + '</small></div><button class="btn chico" data-usar="' + i + '">Usar estos datos</button></div>').join('');
+    $$('[data-usar]', dest).forEach(b => b.addEventListener('click', () => usar(r.sugerencias[Number(b.dataset.usar)])));
+  };
+  $c('buscar').addEventListener('input', () => { clearTimeout(t); t = setTimeout(buscar, 300); });
+  if (buscarIni) buscar(); else setTimeout(() => $c('buscar').focus(), 80);
+  const g = $('[data-alta-guardar]', cuerpo);
+  g.addEventListener('click', async () => {
+    const req = ['linea', 'cliente'].filter(k => !$c(k).value.trim());
+    if (req.length) { errorServidor($c(req[0]), req[0] === 'linea' ? 'Escribe el número de la línea nueva.' : 'Escribe el nombre del cliente.'); $c(req[0]).focus(); return; }
+    if (!validarForm($('#al-form', cuerpo))) return;
+    const liq = $('#al-liq', cuerpo), mot = $('#al-motivo', cuerpo);
+    const d = { linea: $c('linea').value.trim(), id: $c('id').value.trim(), cliente: $c('cliente').value.trim(), numCliente: $c('num').value.trim(), tasa: $c('tasa').value.trim(), stp: $c('stp').value.trim(), correos: $c('correos').value.trim(),
+      anterior: anterior ? anterior.linea : '', liquidarAnterior: !!(liq && liq.checked), motivoAnterior: mot ? mot.value.trim() : '' };
+    const r = await accion(g, () => api('altaLinea', d), { cargando: 'Dando de alta…', listo: 'Listo', espera: 400 });
+    if (!r.ok) {
+      const mapa = { linea: 'linea', cliente: 'cliente', tasa: 'tasa', stp: 'stp', correos: 'correos', motivoAnterior: 'motivo' };
+      (r.errores || [{ campo: r.campo, error: r.error }]).forEach(e => { const el = e.campo && $('#al-' + (mapa[e.campo] || e.campo), cuerpo); if (el) errorServidor(el, e.error); });
+      toast(r.error || 'No se pudo dar de alta.', 'error'); return;
+    }
+    cerrarLateral();
+    toast('Línea ' + r.linea + ' dada de alta' + (r.liquidada ? '. La línea ' + r.liquidada + ' quedó liquidada.' : '.'));
+    refrescarTrasGestion();
+  });
+}
+
+/* ─── Liquidar o reactivar una línea (desde el detalle del cliente) ─────── */
+function gestionLineaHTML(f) {
+  const g = f.gestion || { liquidada: false, movimientos: [] };
+  const movTxt = { ALTA: 'Alta', LIQUIDADA: 'Liquidada', REACTIVADA: 'Reactivada' };
+  const hist = g.movimientos && g.movimientos.length ? '<ul class="linea-tiempo" style="margin-top:12px">' + g.movimientos.slice().reverse().map(m => '<li><span class="num">' + esc(dma(m.fecha.slice(0, 10))) + '</span><span>' + (movTxt[m.mov] || esc(m.mov)) + (m.relacionada ? ' (línea ' + esc(m.relacionada) + ')' : '') + '<br><small>' + esc(m.motivo) + ' · ' + esc(m.usuario) + '</small></span></li>').join('') + '</ul>' : '';
+  const editable = can('catalogo');
+  if (g.liquidada) return '<div class="bloque" id="fc-gestion"><h3>Estado de la línea</h3><p>Liquidada el ' + esc(g.fecha) + ' por ' + esc(g.usuario) + '.</p><p class="explica">Motivo: ' + esc(g.motivo) + '</p>' +
+    (editable ? '<div id="fc-gest-form"><button class="btn" data-reactivar>Reactivar la línea</button></div>' : '') + hist + '</div>';
+  return '<div class="bloque" id="fc-gestion"><h3>Estado de la línea</h3><p class="explica" style="margin:-4px 0 12px">Activa: recibe avisos. Si cartera ya la liquidó, márcala aquí para que deje de recibirlos y quede registro del motivo.' + (g.anterior ? ' Viene de la línea ' + esc(g.anterior) + '.' : '') + '</p>' +
+    (editable ? '<div id="fc-gest-form"><button class="btn" data-liquidar>Marcar como liquidada</button></div>' : '') + hist + '</div>';
+}
+function enlazarGestionLinea(cuerpo, f) {
+  const box = $('#fc-gest-form', cuerpo); if (!box) return;
+  const formulario = (reactivar) => {
+    box.innerHTML = '<div data-form><div class="campo"><label for="fc-motivo">' + (reactivar ? 'Por qué se reactiva' : 'Motivo de la liquidación') + '</label><input id="fc-motivo" placeholder="' + (reactivar ? 'Por ejemplo: se marcó por error' : 'Por ejemplo: liquidó y abrió la línea 101500') + '" autocomplete="off"></div>' +
+      (reactivar ? '' : '<div class="campo" style="margin-top:12px"><label for="fc-nueva">Línea nueva del cliente <em>(opcional)</em></label><input id="fc-nueva" inputmode="numeric" placeholder="Si abrió otra línea" autocomplete="off"></div>') +
+      '<div class="acciones" style="margin-top:14px"><button class="btn ' + (reactivar ? 'principal' : 'oscuro') + '" data-enviar-form data-confirmar>' + (reactivar ? 'Reactivar' : 'Liquidar la línea ' + esc(f.linea)) + '</button><button class="btn" data-cancelar>Cancelar</button></div></div>';
+    enlazarValidacion(box);
+    $('#fc-motivo', box).focus();
+    $('#fc-motivo', box).addEventListener('input', e => { if (e.target.value.trim().length >= 4) pintarEstadoCampo(e.target, { ok: true }); });
+    $('[data-cancelar]', box).addEventListener('click', () => abrirCliente(f.linea));
+    const b = $('[data-confirmar]', box);
+    b.addEventListener('click', async () => {
+      const mot = $('#fc-motivo', box).value.trim();
+      if (mot.length < 4) { errorServidor($('#fc-motivo', box), 'Escribe el motivo.'); return; }
+      const r = await accion(b, () => reactivar ? api('reactivarLinea', f.linea, mot) : api('liquidarLinea', f.linea, mot, ($('#fc-nueva', box) || {}).value || ''), { cargando: 'Guardando…' });
+      if (!r.ok) { errorServidor($('#fc-motivo', box), r.error); toast(r.error || 'No se pudo guardar.', 'error'); return; }
+      toast(reactivar ? 'Línea ' + f.linea + ' reactivada: vuelve a recibir avisos.' : 'Línea ' + f.linea + ' liquidada: ya no recibe avisos.');
+      refrescarTrasGestion(); abrirCliente(f.linea);
+    });
+  };
+  const lq = $('[data-liquidar]', box); if (lq) lq.addEventListener('click', () => formulario(false));
+  const ra = $('[data-reactivar]', box); if (ra) ra.addEventListener('click', () => formulario(true));
 }
 
 /* ═══════════════════════ PRÓXIMOS VENCIMIENTOS ═════════════════════════════
@@ -2898,8 +3080,8 @@ function abrirResumenImportar(archivo, rows, v) {
     if (!r || !r.ok) { const e2 = $('#imp-err2', velo); e2.textContent = (r && r.error) || 'No se pudo guardar.'; e2.hidden = false; return; }
     cerrarModal();
     toast(pl(r.guardadas, 'línea guardada', 'líneas guardadas') + (r.omitidas ? ' · ' + r.omitidas + ' con error se omitieron' : '') + '. Quedó registrado en Cambios_Catalogo.');
-    S.datos = null; S.cartera = null; S.hoja = null;
-    if (S.vista === 'datos') cargarDatos(); else if (S.vista === 'cartera') cargarCartera();
+    S.datos = null; S.cartera = null; S.hoja = null; S.ccli = null;
+    if (S.vista === 'datos') cargarDatos(); else if (S.vista === 'cartera') cargarCartera(); else if (S.vista === 'clientes') cargarClientes();
     if (S.cola) cargarCola(true);
   });
 }
@@ -2926,6 +3108,7 @@ async function abrirCliente(linea, foco) {
   const proxima = f.cuotas.find(c => c.diasHabiles >= 0);
   const fechaIni = proxima ? proxima.fechaNominal : S.estado.tanda.hoy;
   cuerpo.innerHTML =
+    (f.gestion && f.gestion.liquidada ? '<div class="bloque"><div class="banner" style="margin:0">' + ico('warn') + '<span><b>Línea liquidada</b> el ' + esc(dma(f.gestion.fecha.slice(0, 10))) + '. Ya no recibe avisos. Motivo: ' + esc(f.gestion.motivo) + (f.gestion.relacionada ? '. Línea nueva: ' + esc(f.gestion.relacionada) : '') + '.</span></div></div>' : '') +
     (s ? '<div class="bloque"><div class="tres"><div><b class="num">' + dinero(s.saldoTotal, m) + '</b><span>Saldo total</span></div><div><b class="num" style="color:' + (s.saldoVencido > 0.005 ? 'var(--ladrillo)' : 'inherit') + '">' + dinero(s.saldoVencido, m) + '</b><span>Vencido</span></div><div><b class="num">' + dinero(s.capVigente, m) + '</b><span>Capital vigente</span></div></div>' +
       '<p class="explica">Según el Rep9 con corte ' + esc(cuandoTxt(f.corte9.fechaHora)) + '.' + (s.pagosNoAplicados ? ' Tiene ' + dinero(s.pagosNoAplicados, m) + ' en pagos no aplicados.' : '') + '</p></div>'
       : '<div class="bloque"><div class="banner" style="margin:0">' + ico('warn') + '<span>Esta línea no aparece en el Rep9 cargado, así que no hay saldos que mostrar.</span></div></div>') +
@@ -2937,6 +3120,7 @@ async function abrirCliente(linea, foco) {
     '<div class="campo"><label for="fc-stp">Cuenta STP <em>(18 dígitos)</em></label><input id="fc-stp" data-v="stp" inputmode="numeric" maxlength="22" value="' + esc(f.contacto.stp) + '" placeholder="18 dígitos" autocomplete="off" ' + (can('catalogo') ? '' : 'disabled') + '></div></div>' +
     '<div class="campo" style="margin-top:14px"><label for="fc-correos">Correos del cliente <em>(varios, separados por coma)</em></label><input id="fc-correos" data-v="correos" value="' + esc(f.contacto.correo) + '" placeholder="uno@empresa.com, dos@empresa.com" autocomplete="off" spellcheck="false" ' + (can('catalogo') ? '' : 'disabled') + '></div>' +
     (can('catalogo') || can('tasas') ? '<div class="acciones" style="margin-top:16px"><button class="btn principal" data-enviar-form data-guardar-datos>Guardar datos</button></div>' : '') + '</div></div>' +
+    gestionLineaHTML(f) +
     '<div class="bloque"><h3>Historial de saldos</h3>' + histSaldosHTML(f) + '</div>' +
     '<div class="bloque"><h3>Avisos enviados</h3>' + (f.avisos.length ? '<ul class="linea-tiempo">' + f.avisos.map(a => '<li><span class="num">' + dm(fechaDe(a.timestamp)) + ' ' + horaDe(a.timestamp) + '</span><span>' + (tipoTxt[a.tipo] || esc(a.tipo)) + ', ' + dinero(a.total, a.moneda) + '<br><small>Pago ' + (a.pagoEfectivo ? dCorta(a.pagoEfectivo) : dCorta(a.fechaVenc)) + '</small></span><span class="chip ' + (a.status === 'ENVIADO' ? 'oscuro' : a.status === 'ERROR' ? 'rojo' : 'suave') + '">' + (estTxt[a.status] || esc(a.status)) + '</span></li>').join('') + '</ul>' : '<p style="color:var(--g500)">Todavía no se le ha enviado ningún aviso.</p>') + '</div>' +
     (f.ajustes.length ? '<div class="bloque"><h3>Ajustes de saldo</h3><ul class="linea-tiempo">' + f.ajustes.map(a => '<li><span class="num">' + esc(a.fecha.slice(0, 10)) + '</span><span>' + dinero(a.monto, m) + '<br><small>' + esc(a.motivo) + '</small></span><span class="chip ' + (a.vigente ? 'amarillo' : '') + '">' + (a.estado === 'PENDIENTE' ? 'Espera aprobación' : a.estado === 'ANULADO' ? 'Anulado' : a.vigente ? 'Aplicando' : 'Caducó') + '</span></li>').join('') + '</ul></div>' : '');
@@ -2957,6 +3141,7 @@ async function abrirCliente(linea, foco) {
       (r.avisos.length ? '<ul class="avisos-lista" style="margin-top:10px">' + r.avisos.map(a => '<li>' + ico('info') + '<span>' + esc(a) + '</span></li>').join('') + '</ul>' : '') + '</div>';
   });
   enlazarValidacion(cuerpo);
+  enlazarGestionLinea(cuerpo, f);
   const gd = $('[data-guardar-datos]', cuerpo);
   if (gd) gd.addEventListener('click', async () => {
     const campo = id => $('#' + id, cuerpo), tasa = campo('fc-tasa').value.trim(), correos = campo('fc-correos').value.trim(), stp = campo('fc-stp').value.trim();
@@ -2971,7 +3156,7 @@ async function abrirCliente(linea, foco) {
       return { ok: true };
     }, { espera: 450 });
     if (!r.ok) { errorServidor(campo(r.campo || 'fc-correos'), r.error || 'No se pudo guardar.'); toast(r.error || 'No se pudo guardar.', 'error'); return; }
-    S.cartera = null; S.hoja = null;
+    S.cartera = null; S.hoja = null; S.ccli = null;
     api('getCatalogos').then(d => { S.datos = d; contadores(); if (S.vista === 'datos') pintarDatos(); });
     cargarCola(true);
     if (foco === 'datos') { cerrarLateral(); toast((f.cliente || 'Línea ' + f.linea) + ': datos guardados.'); return; }

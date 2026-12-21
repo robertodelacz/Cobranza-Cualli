@@ -44,7 +44,8 @@ function archivosDesactualizados_() {
     ['Setup', () => typeof inicializarV2 === 'function', 'inicializarV2'],
     ['Seguridad', () => typeof protegerHojasCriticas_ === 'function', 'protegerHojasCriticas_'],
     ['Seguimiento', () => typeof armarExporteEnvios_ === 'function', 'armarExporteEnvios_'],
-    ['Importar', () => typeof aplicarImportacion === 'function', 'aplicarImportacion']
+    ['Importar', () => typeof aplicarImportacion === 'function', 'aplicarImportacion'],
+    ['Clientes', () => typeof armarCarteraClientes_ === 'function', 'armarCarteraClientes_']
   ];
   return centinelas.filter(c => { try { return !c[1](); } catch (e) { return true; } }).map(c => ({ archivo: c[0], funcion: c[2] }));
 }
@@ -737,6 +738,19 @@ function calcPreparar(linea) { return envolver_(() => { requerir_('ver'); return
 function getCatalogoClientes() { return envolver_(() => { if (!puede_('tasas') && !puede_('catalogo')) throw new Error('Tu rol no puede actualizar tasas, cuentas ni correos.'); return catalogoClientes_(); }); }
 function calcPdf(payload) { return envolver_(() => { requerir_('ver'); return calcPdf_(payload || {}); }); }
 function calcSaldo(payload) { return envolver_(() => { requerir_('ver'); return calcSaldo_(payload || {}); }); }
+// ─── CARTERA DE CLIENTES (catálogo, altas y liquidaciones) ─────────────────
+function getCarteraClientes() { return envolver_(() => { requerir_('ver'); return armarCarteraClientes_(); }); }
+function sugerirDatosCliente(texto) { return envolver_(() => { requerir_('catalogo'); return sugerirDatosCliente_(texto); }); }
+function altaLinea(d) {
+  return envolver_(() => {
+    requerir_('catalogo');
+    if (!puede_('tasas')) throw new Error('Para dar de alta una línea se necesita el permiso de tasas (Gerencia o Administración).');
+    return conCandado_(() => altaLinea_(d));
+  });
+}
+function liquidarLinea(linea, motivo, relacionada) { return envolver_(() => { requerir_('catalogo'); return conCandado_(() => liquidarLinea_(linea, motivo, relacionada)); }); }
+function reactivarLinea(linea, motivo) { return envolver_(() => { requerir_('catalogo'); return conCandado_(() => reactivarLinea_(linea, motivo)); }); }
+
 function getFichaCliente(linea) { return envolver_(() => { requerir_('ver'); return armarFichaCliente_(linea); }); }
 function calcularSaldoAFecha(linea, fecha) { return envolver_(() => { requerir_('ver'); return calcularSaldoAFecha_(linea, String(fecha || '')); }); }
 function getResumenInicio() { return envolver_(() => { requerir_('ver'); return armarResumenInicio_(); }); }

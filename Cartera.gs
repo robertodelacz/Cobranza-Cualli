@@ -100,7 +100,8 @@ function armarFichaCliente_(lineaIn) {
     cuotas: cuotas.map(i => ({ key: i.key, fechaNominal: i.fechaNominal, fechaPago: i.fechaPago, diasHabiles: i.diasHabiles, estado: i.estado, accion: i.accion, total: i.total, moneda: i.moneda, previo: i.previo, vispera: i.vispera })),
     avisos: avisos, ajustes: ajustes, historial: (function () { try { return historialSaldosLinea_(linea, 40); } catch (e) { logErr_('historial saldos', e); return []; } })(),
     contacto: { correo: contacto ? contacto.correo : '', stp: contacto ? contacto.stp : '' },
-    tasa: tasa ? tasa.tasa : null
+    tasa: tasa ? tasa.tasa : null,
+    gestion: (function () { try { const e = estadoLineas_().get(linea); return e ? { liquidada: e.liquidada, fecha: e.fecha || '', usuario: e.usuario || '', motivo: e.motivo || '', relacionada: e.relacionada || '', anterior: e.anterior || '', movimientos: e.movimientos } : { liquidada: false, movimientos: [] }; } catch (err) { return { liquidada: false, movimientos: [] }; } })()
   };
 }
 

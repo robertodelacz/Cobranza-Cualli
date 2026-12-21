@@ -1841,4 +1841,20 @@ body { background: var(--fondo); background-image: none; }
 /* Menú contraído: solo el logo y el botón; el nombre no debe asomarse. */
 .app.rail .lado-marca .lado-nombre { display: none; }
 .app.rail .lado-marca { overflow: hidden; }
+/* Cartera de clientes: alta de líneas y liquidadas */
+.ccli-acciones { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.ccli-acciones .btn.grande svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; margin-right: 6px; }
+.ccli-falta { color: var(--ladrillo); font-weight: 600; font-size: 12.5px; }
+.ccli-correos { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ccli-correos small { color: var(--g500); }
+tr.ccli-liq td { color: var(--g500); }
+tr.ccli-liq .quien b { text-decoration: line-through; text-decoration-color: var(--g400); }
+.al-sug { margin-top: 10px; display: grid; gap: 8px; }
+.al-sug-item { display: flex; gap: 12px; align-items: center; justify-content: space-between; padding: 10px 12px; border: 1px solid var(--g200); border-radius: 10px; background: #fff; }
+.al-sug-item > div { display: grid; gap: 2px; min-width: 0; }
+.al-sug-item small { color: var(--g500); overflow: hidden; text-overflow: ellipsis; }
+.al-anterior { margin-top: 16px; padding: 12px 14px; border-radius: 10px; background: var(--amarillo-suave); }
+.al-anterior p { margin: 0 0 8px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.al-check { display: flex; gap: 8px; align-items: center; font-weight: 500; cursor: pointer; }
+.ayuda-campo { display: block; color: var(--g500); margin-top: 4px; }
 </style>

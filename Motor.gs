@@ -133,9 +133,10 @@ function calcularCola_() {
   const cuotas = [];
   const advertencias = [];
   const desdeVenc = avisosDesdeVencimiento_();
+  const liquidadas = lineasLiquidadas_();
   rep1.forEach(r => {
     const linea = normLinea_(r[REP1.LINEA]);
-    if (!linea) return;
+    if (!linea || liquidadas.has(linea)) return;   // línea liquidada: ya no se avisa
     const nominal = fechaKeyDeHoja_(r[REP1.FECHA_VENC]);
     if (!nominal) { advertencias.push('Línea ' + linea + ': fecha de vencimiento inválida.'); return; }
     if (desdeVenc && nominal < desdeVenc) return;   // antes del arranque en producción: no se avisa
