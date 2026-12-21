@@ -33,7 +33,8 @@ const SHEETS = {
 
 // Parámetros nuevos de la v2. inicializarV2() los agrega a Config SOLO si no existen.
 const CONFIG_DEFAULTS = [
-  ['DIAS_DESCARGA', '1', 'Días de la semana en que descargas el Rep1 (1 = lunes … 5 = viernes), separados por coma. Ej.: 1 = cada lunes; 1,4 = lunes y jueves. El Rep9 se baja cada día hábil con corte de hoy. Si el día es inhábil, pasa al siguiente hábil. Vacío = usar TANDA_DIAS_HABILES.'],
+  ['DIAS_DESCARGA', '3,1', 'Días de la semana en que descargas el Rep1 (1 = lunes … 5 = viernes), separados por coma. Calendario 2026-2027: 3,1 = miércoles y lunes. El Rep9 se baja cada día hábil con corte de hoy. Si el día es inhábil, pasa al siguiente hábil. Vacío = usar TANDA_DIAS_HABILES.'],
+  ['AVISOS_DESDE_VENCIMIENTO', '2026-12-28', 'Fecha aaaa-mm-dd: solo se avisan las cuotas que vencen en esta fecha o después (arranque en producción). Las anteriores no salen aunque vengan en el Rep1. Vacío = sin límite.'],
   ['CONTEO_DIAS_AVISO', 'NATURALES', 'Cómo se cuentan los días de los avisos: NATURALES = días de calendario antes de la fecha de pago; el aviso sale ese día exacto aunque sea sábado, domingo o inhábil (con ENVIO_AUTOMATICO encendido, usando los reportes del último día hábil); HABILES = días hábiles antes del pago.'],
   ['TANDA_DIAS_HABILES', 1, 'Solo si DIAS_DESCARGA está vacío: cada cuántos días hábiles se descarga un Rep1 nuevo (1 = todos los días hábiles).'],
   ['TANDA_ANCHOR_FECHA', '', 'Fecha aaaa-mm-dd de un día hábil en que se descargó el Rep1. Solo aplica si el Rep1 se descarga cada más de un día hábil.'],

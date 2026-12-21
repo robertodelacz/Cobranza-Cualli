@@ -7,6 +7,7 @@
  */
 
 function doGet(e) {
+  try { migrarCalendarioDescargas_(); } catch (err) { console.warn('migrarCalendarioDescargas_: ' + err); }
   return HtmlService.createTemplateFromFile('index')
     .evaluate()
     .setTitle('Cobranza Preventiva · Cualli')
@@ -532,6 +533,7 @@ const VALIDADORES_CONFIG = {
   DIAS_TIPO_T_MENOS_5: v => /^\d+$/.test(v) && Number(v) >= 1 && Number(v) <= 15,
   DIAS_TIPO_T_MENOS_1: v => /^\d+$/.test(v) && Number(v) >= 1 && Number(v) <= 15,
   TANDA_ANCHOR_FECHA: v => v === '' || /^\d{4}-\d{2}-\d{2}$/.test(v),
+  AVISOS_DESDE_VENCIMIENTO: v => v === '' || /^\d{4}-\d{2}-\d{2}$/.test(v),
   HORA_CONTACTO_DESDE: v => /^\d+$/.test(v) && Number(v) >= 7 && Number(v) <= 21,
   HORA_CONTACTO_HASTA: v => /^\d+$/.test(v) && Number(v) >= 8 && Number(v) <= 22,
   ALERTA_CUOTA_CORREOS: v => /^\d+$/.test(v) && Number(v) <= 2000,

@@ -91,7 +91,7 @@ function longitudTanda_() {
 }
 
 // ─── Calendario de descargas por día de la semana ──────────────────────────
-//  DIAS_DESCARGA = "1,4" → se descarga cada lunes y cada jueves (0 = domingo …
+//  DIAS_DESCARGA = "3,1" → se descarga cada miércoles y cada lunes (0 = domingo …
 //  6 = sábado; solo valen 1 a 5). Si el día cae inhábil, la descarga pasa al
 //  siguiente día hábil. Cada descarga cubre los envíos hasta el día hábil
 //  anterior a la siguiente descarga. Vacío = la regla anterior (cada L días).
@@ -312,3 +312,52 @@ function estadoTanda_(cortes) {
 
 /** aaaa-mm-dd → dd/mm/aaaa (para copiar al filtro del reporte). */
 function fechaDMA_(k) { return k.slice(8, 10) + '/' + k.slice(5, 7) + '/' + k.slice(0, 4); }
+
+
+// ─── Arranque en producción y calendario 2026-2027 ─────────────────────────
+
+/** Primera fecha de vencimiento que se avisa (aaaa-mm-dd), o '' si no hay límite. */
+function avisosDesdeVencimiento_() {
+  const v = cfgStr_('AVISOS_DESDE_VENCIMIENTO', '');
+  return /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : '';
+}
+
+/**
+ * Una sola vez: pasa la hoja Config al calendario de descargas 2026-2027
+ * (Rep1 miércoles y lunes, avisos desde lo que vence el 28/12/2026).
+ * Solo cambia DIAS_DESCARGA si sigue en el ritmo anterior (lunes y jueves, o solo lunes);
+ * si alguien ya eligió otros días, los respeta. También se puede correr a mano desde el editor.
+ */
+function migrarCalendarioDescargas_() {
+  const props = PropertiesService.getScriptProperties();
+  const MARCA = 'MIG_CALENDARIO_2026_2027';
+  if (props.getProperty(MARCA)) return null;
+  const sh = spreadsheet_().getSheetByName(SHEETS.CONFIG);
+  if (!sh) return null;
+  const hechos = [];
+  const lr = sh.getLastRow();
+  const vals = lr >= 3 ? sh.getRange(3, 1, lr - 2, 2).getValues() : [];
+  const fila = k => { for (let i = 0; i < vals.length; i++) if (String(vals[i][0]).trim() === k) return i; return -1; };
+  const iDias = fila('DIAS_DESCARGA');
+  const def = CONFIG_DEFAULTS.filter(d => d[0] === 'DIAS_DESCARGA')[0];
+  if (iDias < 0) { sh.getRange(sh.getLastRow() + 1, 1, 1, 3).setValues([def]); hechos.push('DIAS_DESCARGA = 3,1'); }
+  else {
+    const actual = String(vals[iDias][1]).replace(/\s+/g, '').split(/[,;]/).filter(Boolean).sort().join(',');
+    if (actual === '1,4' || actual === '1' || actual === '') { sh.getRange(3 + iDias, 2, 1, 2).setValues([[def[1], def[2]]]); hechos.push('DIAS_DESCARGA: ' + (vals[iDias][1] || 'vacío') + ' → 3,1'); }
+  }
+  if (fila('AVISOS_DESDE_VENCIMIENTO') < 0) {
+    sh.getRange(sh.getLastRow() + 1, 1, 1, 3).setValues([CONFIG_DEFAULTS.filter(d => d[0] === 'AVISOS_DESDE_VENCIMIENTO')[0]]);
+    hechos.push('AVISOS_DESDE_VENCIMIENTO = 2026-12-28');
+  }
+  props.setProperty(MARCA, new Date().toISOString());
+  invalidarConfig_();
+  return hechos;
+}
+
+/** Para correr desde el editor de Apps Script: aplica el calendario 2026-2027 aunque ya se haya aplicado. */
+function aplicarCalendarioDescargas() {
+  PropertiesService.getScriptProperties().deleteProperty('MIG_CALENDARIO_2026_2027');
+  const r = migrarCalendarioDescargas_() || [];
+  console.log(r.length ? 'Cambios: ' + r.join(' · ') : 'La hoja Config ya tenía el calendario 2026-2027 (o días elegidos a mano, que se respetan).');
+  return r;
+}

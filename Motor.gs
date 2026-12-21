@@ -132,11 +132,13 @@ function calcularCola_() {
   // Cuotas del Rep1 con su fecha de pago efectiva.
   const cuotas = [];
   const advertencias = [];
+  const desdeVenc = avisosDesdeVencimiento_();
   rep1.forEach(r => {
     const linea = normLinea_(r[REP1.LINEA]);
     if (!linea) return;
     const nominal = fechaKeyDeHoja_(r[REP1.FECHA_VENC]);
     if (!nominal) { advertencias.push('Línea ' + linea + ': fecha de vencimiento inválida.'); return; }
+    if (desdeVenc && nominal < desdeVenc) return;   // antes del arranque en producción: no se avisa
     cuotas.push({ r: r, linea: linea, nominal: nominal, pago: siguienteHabil_(nominal) });
   });
   cuotas.sort((a, b) => a.pago < b.pago ? -1 : a.pago > b.pago ? 1 : (a.nominal < b.nominal ? -1 : a.nominal > b.nominal ? 1 : (a.linea < b.linea ? -1 : 1)));
