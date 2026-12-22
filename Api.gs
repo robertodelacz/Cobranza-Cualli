@@ -740,6 +740,7 @@ function calcPdf(payload) { return envolver_(() => { requerir_('ver'); return ca
 function calcSaldo(payload) { return envolver_(() => { requerir_('ver'); return calcSaldo_(payload || {}); }); }
 // ─── CARTERA DE CLIENTES (catálogo, altas y liquidaciones) ─────────────────
 function getCarteraClientes() { return envolver_(() => { requerir_('ver'); return armarCarteraClientes_(); }); }
+function getCatalogoDepuracion() { return envolver_(() => { requerir_('ver'); return armarCatalogoDepuracion_(); }); }
 function sugerirDatosCliente(texto) { return envolver_(() => { requerir_('catalogo'); return sugerirDatosCliente_(texto); }); }
 function altaLinea(d) {
   return envolver_(() => {

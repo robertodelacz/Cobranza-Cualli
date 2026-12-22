@@ -1,0 +1,54 @@
+// Descargar el catálogo, depurarlo y subirlo con "Reemplazar todo el catálogo", en Chromium real.
+const path = require('path'), fs = require('fs');
+const ROOT = path.resolve(__dirname, '..');
+const NM = process.env.NODE_MODULES_EXTRA || '/opt/npm-tools/node_modules';
+let pw; try { pw = require(NM + '/playwright'); } catch (e) { pw = require(NM + '/playwright-core'); }
+const XLSX_DIR = process.env.XLSX_DIR || NM + '/xlsx'; const XLSX = require(XLSX_DIR);
+const { build } = require('./mock');
+const inc = n => fs.readFileSync(ROOT + '/' + n + '.html', 'utf8');
+const html = inc('index').replace(/<\?!= include\('(\w+)'\); \?>/g, (_, n) => inc(n));
+const OUT = process.env.SHOTS || '/tmp/claude-0/shots'; fs.mkdirSync(OUT, { recursive: true });
+const TMP = fs.mkdtempSync(path.join(require('os').tmpdir(), 'cr-'));
+const m = build({ hoy: '2026-08-26', dias: '1,4', conteo: 'NATURALES' }); m.run('inicializarV2()');
+const l0 = String(m.sheets.Tasas.grid[2][0]); m.sheets.Tasas.grid.push([Number(l0), 'REPETIDA', 0.5]);
+const log = []; const check = (n, ok, x) => { log.push((ok ? 'ok   - ' : 'FALLA - ') + n + (x ? '  ' + x : '')); if (!ok) process.exitCode = 1; };
+(async () => {
+  const browser = await pw.chromium.launch({ executablePath: process.env.CHROME || '/opt/pw-browsers/chromium', args: ['--no-sandbox'] });
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, acceptDownloads: true }); const page = await ctx.newPage();
+  const errs = []; page.on('pageerror', e => errs.push('pageerror: ' + e.message));
+  await ctx.route(/googleapis|gstatic|cualli\.mx|accounts\.google\.com|jsdelivr/, r => r.abort());
+  await ctx.route('**/xlsx.full.min.js', r => r.fulfill({ path: XLSX_DIR + '/dist/xlsx.full.min.js', contentType: 'application/javascript' }));
+  await page.exposeFunction('__gs', (fn, args) => { try { return JSON.stringify(m.plain(m.run(fn + '(' + args.map(a => JSON.stringify(a === undefined ? null : a)).join(',') + ')'))); } catch (e) { return JSON.stringify({ ok: false, error: 'EXC ' + e.message }); } });
+  const mock = '<script>window.SPLASH_MS=0;</script>' + `<script>(function(){const mk=(ok,ko)=>new Proxy({},{get:(_,p)=>{if(p==='withSuccessHandler')return f=>mk(f,ko);if(p==='withFailureHandler')return f=>mk(ok,f);return (...a)=>{window.__gs(p,a).then(s=>ok&&ok(JSON.parse(s)),e=>ko&&ko(e));};}});window.google={script:{run:mk(null,null)}};})();</script>`;
+  await page.setContent(html.replace('<body>', '<body>' + mock), { waitUntil: 'load' });
+  await page.waitForSelector('#v-hoy h1, #v-hoy .hero2', { timeout: 15000 }); await page.waitForTimeout(600);
+  await page.evaluate(() => irA('clientes')); await page.waitForSelector('#v-clientes [data-desc-catalogo]');
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#v-clientes [data-desc-catalogo]')]);
+  const arch = TMP + '/cat.xlsx'; await dl.saveAs(arch);
+  const wb = XLSX.readFile(arch); const filas = XLSX.utils.sheet_to_json(wb.Sheets['Catálogo'], { header: 1, defval: '' });
+  check('descarga el catálogo con hojas Catálogo, Para revisar y Cómo usarlo', ['Catálogo', 'Para revisar', 'Cómo usarlo'].every(n => wb.SheetNames.includes(n)), dl.suggestedFilename());
+  const fRep = filas.find(r => String(r[0]) === l0);
+  check('la línea repetida aparece una vez y "Qué revisar" lo dice', filas.filter(r => String(r[0]) === l0).length === 1 && /Repetida 2 veces/.test(fRep[15]), fRep[15]);
+  const conStp = filas.slice(1).find(r => r[4]);
+  check('la Clabe STP sale como texto de 18 dígitos', /^\d{18}$/.test(String(conStp[4])) && wb.Sheets['Catálogo']['E' + (filas.indexOf(conStp) + 1)].t === 's');
+  // Depurar: se quedan 5 líneas con datos completos, una como Liquidada
+  const quedan = filas.slice(1).filter(r => r[3] && r[4] && r[5]).slice(0, 5);
+  quedan[4][6] = 'Liquidada';
+  const wb2 = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb2, XLSX.utils.aoa_to_sheet([filas[0]].concat(quedan)), 'Catálogo'); XLSX.writeFile(wb2, TMP + '/dep.xlsx');
+  await page.click('#v-clientes [data-importar]'); await page.waitForSelector('[data-zona-imp]');
+  await page.check('input[name="imp-modo"][value="reemplazar"]');
+  await page.setInputFiles('[data-archivo-imp]', TMP + '/dep.xlsx');
+  await page.waitForSelector('[data-imp-ok]', { timeout: 10000 }); await page.waitForTimeout(300);
+  const txt = await page.textContent('.modal');
+  check('el resumen avisa cuántas se quitan y del respaldo', /Reemplazar todo el catálogo/.test(txt) && /se quitan/i.test(txt) && /respaldo/.test(txt));
+  await page.screenshot({ path: OUT + '/cr_01_resumen.png' });
+  await page.click('[data-imp-ok]'); await page.waitForTimeout(1500);
+  const lt = m.sheets.Tasas.grid.slice(2).filter(r => r && r[0]).map(r => String(r[0]));
+  check('Tasas queda con las 5 líneas del archivo y sin repetidas', lt.length === 5 && new Set(lt).size === 5, lt.join(','));
+  const c = m.plain(m.run('armarCarteraClientes_()'));
+  check('la marcada como Liquidada quedó liquidada', c.filas.find(f => f.linea === String(quedan[4][0])).estado === 'LIQUIDADA');
+  check('hay hoja de respaldo', Object.keys(m.sheets).some(n => /^Respaldo_Catalogo_/.test(n)));
+  await page.waitForTimeout(600); await page.screenshot({ path: OUT + '/cr_02_cartera.png' });
+  check('sin errores de JavaScript', !errs.length, errs.slice(0, 3).join(' | '));
+  await browser.close(); console.log(log.join('\n'));
+})().catch(e => { console.log(log.join('\n')); console.error(e); process.exitCode = 1; });

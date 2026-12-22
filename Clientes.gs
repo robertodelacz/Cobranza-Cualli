@@ -174,3 +174,31 @@ function altaLinea_(d) {
   }
   return { ok: true, linea: l, liquidada: liquidada };
 }
+
+/**
+ * Catálogo completo para revisar y depurar: una fila por línea con lo que usa la plataforma
+ * (la primera fila de cada hoja, como en los avisos), su estado y avisos de lo que hay que revisar:
+ * líneas repetidas en Tasas o Correos (con los valores de cada repetición), datos faltantes y
+ * clientes con varias líneas activas.
+ */
+function armarCatalogoDepuracion_() {
+  const ss = spreadsheet_();
+  const crudo = (nombre, n) => { const sh = ss.getSheetByName(nombre); return sh && sh.getLastRow() >= 3 ? sh.getRange(3, 1, sh.getLastRow() - 2, n).getValues() : []; };
+  const repT = new Map(), repC = new Map();
+  crudo(SHEETS.TASAS, 3).forEach((r, i) => { const l = normLinea_(r[0]); if (!l) return; (repT.get(l) || repT.set(l, []).get(l)).push({ fila: i + 3, tasa: num_(r[2]) }); });
+  crudo(SHEETS.CORREOS, 5).forEach((r, i) => { const l = normLinea_(r[1]); if (!l) return; (repC.get(l) || repC.set(l, []).get(l)).push({ fila: i + 3, correo: String(r[3] || '').trim(), stp: String(r[4] || '').trim() }); });
+  const c = armarCarteraClientes_();
+  const porNombre = new Map();
+  c.filas.forEach(f => { if (f.estado !== 'ACTIVA') return; const k = nombreClave_(f.cliente); if (!k) return; porNombre.set(k, (porNombre.get(k) || 0) + 1); });
+  const filas = c.filas.map(f => {
+    const t = repT.get(f.linea) || [], k = repC.get(f.linea) || [], obs = [];
+    if (t.length > 1) obs.push('Repetida ' + t.length + ' veces en Tasas (filas ' + t.map(x => x.fila).join(', ') + (new Set(t.map(x => x.tasa)).size > 1 ? '; con tasas distintas: ' + t.map(x => Math.round(x.tasa * 10000) / 100 + '%').join(' / ') : '') + ')');
+    if (k.length > 1) obs.push('Repetida ' + k.length + ' veces en Correos (filas ' + k.map(x => x.fila).join(', ') + (new Set(k.map(x => x.stp + '|' + x.correo)).size > 1 ? '; con datos distintos' : '') + ')');
+    if (f.estado === 'ACTIVA' && f.faltan.length) obs.push('Falta ' + f.faltan.join(', '));
+    if (f.estado === 'ACTIVA' && !f.enRep9 && c.corteRep9) obs.push('No viene en el Rep9 cargado (¿ya se liquidó?)');
+    const mismas = f.estado === 'ACTIVA' ? (porNombre.get(nombreClave_(f.cliente)) || 0) : 0;
+    return Object.assign({}, f, { repetidaTasas: t.length, repetidaCorreos: k.length, lineasActivasCliente: mismas, observaciones: obs.join(' · ') });
+  });
+  return { ok: true, filas: filas, resumen: c.resumen, corteRep9: c.corteRep9,
+    repetidas: filas.filter(f => f.repetidaTasas > 1 || f.repetidaCorreos > 1).length };
+}
