@@ -3393,7 +3393,7 @@ const CONFIG_TABS = [
   { id: 'calendario', t: 'Calendario', n: 'Cuándo bajas los reportes y cuándo sale cada aviso.', grupos: [
     { t: 'Descarga de reportes', p: [
       ['DIAS_DESCARGA', 'Días en que descargas el Rep1', 'El Rep9 se baja todos los días hábiles. El Rep1 solo en los días que marques aquí y ese día te llega un recordatorio por Chat. Si bajas más rango (por ejemplo todo el mes), un solo Rep1 sirve para varios días.', 'dias', 'h'],
-      ['AVISOS_DESDE_VENCIMIENTO', 'Avisar solo lo que vence desde', 'Arranque en producción: las cuotas que vencen antes de esta fecha no se avisan aunque vengan en el Rep1. Vacío = sin límite.', 'fecha', 'c']] },
+      ['AVISOS_DESDE_VENCIMIENTO', 'Avisar solo lo que vence desde', 'Arranque en producción: las cuotas que vencen antes de esta fecha no se avisan aunque vengan en el Rep1. En modo prueba no aplica: ahí salen todas. Vacío = sin límite.', 'fecha', 'c']] },
     { t: 'Cuándo sale cada aviso', p: [
       ['CONTEO_DIAS_AVISO', 'Contar los días como', 'Naturales: días de calendario antes del vencimiento; el aviso sale ese día exacto aunque sea sábado o domingo (necesita el envío automático encendido) y dice que se paga el siguiente día hábil. Hábiles: solo días de trabajo antes del pago.', 'sel:NATURALES,HABILES', 'c'],
       ['DIAS_TIPO_T_MENOS_5', 'Primer aviso: cuántos días antes', '', 'num', 'c'],

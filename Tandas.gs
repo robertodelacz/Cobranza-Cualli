@@ -316,8 +316,9 @@ function fechaDMA_(k) { return k.slice(8, 10) + '/' + k.slice(5, 7) + '/' + k.sl
 
 // ─── Arranque en producción y calendario 2026-2027 ─────────────────────────
 
-/** Primera fecha de vencimiento que se avisa (aaaa-mm-dd), o '' si no hay límite. */
+/** Primera fecha de vencimiento que se avisa (aaaa-mm-dd), o '' si no hay límite o si está el modo prueba. */
 function avisosDesdeVencimiento_() {
+  if (cfgBool_('MODO_PRUEBA', false)) return '';   // en modo prueba se ve todo: el arranque solo aplica a los envíos reales
   const v = cfgStr_('AVISOS_DESDE_VENCIMIENTO', '');
   return /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : '';
 }

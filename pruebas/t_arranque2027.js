@@ -79,4 +79,11 @@ t('al cargar un Rep1 nuevo no se arrastran cuotas de meses muy lejanos (las que 
   assert.ok(r.ok, r.error);
   assert.strictEqual(r.conservadas, 1, 'solo se conserva la del 15-ene (dentro de 31 días)');
 });
+t('en modo prueba el arranque no aplica: salen todas las cuotas', () => {
+  const m = build({ hoy: '2026-08-26', desdeVenc: '2026-08-28' }); m.run('inicializarV2()');
+  const sin = J(m.run('calcularCola_({})')).items.length;
+  m.run("cfg_().MODO_PRUEBA = true");
+  const con = J(m.run('calcularCola_({})')).items.length;
+  assert.ok(con > sin, con + ' > ' + sin);
+});
 console.log(ok + ' pruebas OK');
