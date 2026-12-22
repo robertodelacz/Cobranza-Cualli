@@ -306,6 +306,10 @@ function guardarCache_(tipo, rows, meta) {
   if (!dataRows.length) return { ok: false, error: tipo.toUpperCase() + ': no hay filas con datos.' };
 
   const n = headers.length;
+  // Una fecha imposible (mes 23) quiere decir que el día y el mes se leyeron al revés: se rechaza el archivo.
+  const malas = [];
+  dataRows.forEach(r => r.forEach(cell => { if (typeof cell === 'string' && /^\d{4}-\d{2}-\d{2}T/.test(cell) && !fechaKeyDeHoja_(cell)) malas.push(cell.slice(0, 10)); }));
+  if (malas.length) return { ok: false, error: tipo.toUpperCase() + ': ' + malas.length + ' fechas no son válidas (por ejemplo ' + malas[0] + '). Parece que el día y el mes vienen al revés. Revisa el formato de fecha del archivo y vuelve a subirlo.' };
   let minK = null, maxK = null, control = 0;
   const salida = dataRows.map(r => {
     const row = r.slice(0, n);
@@ -367,6 +371,7 @@ function cuotasPendientesAnteriores_(sh, n, minK, maxK) {
     const k = fechaKeyDeHoja_(r[REP1.FECHA_VENC]);
     if (!k || !normLinea_(r[REP1.LINEA])) return false;
     if (k >= minK && k <= maxK) return false;
+    if (k > maxK && k > addDays_(maxK, 31)) return false;   // muy lejos de lo que trae el archivo nuevo: no se arrastra
     return habilesEntre_(hoy, siguienteHabil_(k)) > 0;
   });
 }

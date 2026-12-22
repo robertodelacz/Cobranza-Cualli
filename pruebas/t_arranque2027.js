@@ -62,4 +62,21 @@ t('arranque: las cuotas que vencen antes de la fecha no se avisan; las demás s�
   assert.strictEqual(items.length, todas.filter(i => fechaDe(i) >= '2026-08-28').length);
 });
 
+
+t('Rep1 con día y mes al revés (2026-23-12) se rechaza con un mensaje claro', () => {
+  const m = build({ hoy: '2026-12-22' }); m.run('inicializarV2()');
+  const H = J(m.run('REP1_HEADERS'));
+  const r = J(m.run('guardarCache_("rep1", ' + JSON.stringify([H, ['2026-23-12T12:00:00', 101109, 'X', 1, 1, 0, 0, 2, 'MXN']]) + ', {})'));
+  assert.strictEqual(r.ok, false); assert.ok(/al revés/.test(r.error), r.error);
+  assert.strictEqual(m.run("fechaKeyDeHoja_('2026-23-12')"), null);
+});
+t('al cargar un Rep1 nuevo no se arrastran cuotas de meses muy lejanos (las que se leyeron mal)', () => {
+  const m = build({ hoy: '2026-12-22' }); m.run('inicializarV2()');
+  const H = J(m.run('REP1_HEADERS'));
+  const fila = (f, l) => [f + 'T12:00:00', l, 'X', 1, 1, 0, 0, 2, 'MXN'];
+  m.run('guardarCache_("rep1", ' + JSON.stringify([H, fila('2027-11-12', 101109), fila('2028-01-12', 101192), fila('2027-01-15', 101300)]) + ', {})');
+  const r = J(m.run('guardarCache_("rep1", ' + JSON.stringify([H, fila('2026-12-23', 101109), fila('2026-12-28', 101192)]) + ', {})'));
+  assert.ok(r.ok, r.error);
+  assert.strictEqual(r.conservadas, 1, 'solo se conserva la del 15-ene (dentro de 31 días)');
+});
 console.log(ok + ' pruebas OK');

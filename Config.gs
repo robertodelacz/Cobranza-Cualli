@@ -195,7 +195,7 @@ function fechaKeyDeHoja_(v) {
   }
   const t = String(v).trim();
   let m = t.match(/^(\d{4})-(\d{2})-(\d{2})/);
-  if (m) return m[1] + '-' + m[2] + '-' + m[3];
+  if (m) return (+m[2] >= 1 && +m[2] <= 12 && +m[3] >= 1 && +m[3] <= 31) ? m[1] + '-' + m[2] + '-' + m[3] : null;
   m = t.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})$/);
   if (m) {
     const y = Number(m[3]) < 100 ? 2000 + Number(m[3]) : Number(m[3]);

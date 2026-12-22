@@ -1058,13 +1058,27 @@ function parseXlsx(file) {
     reader.onload = ev => {
       try {
         const wb = XLSX.read(new Uint8Array(ev.target.result), { type: 'array', cellDates: true });
-        const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: '', raw: false });
+        const hoja = wb.Sheets[wb.SheetNames[0]];
+        const rows = XLSX.utils.sheet_to_json(hoja, { header: 1, defval: '', raw: false });
+        const crudas = XLSX.utils.sheet_to_json(hoja, { header: 1, defval: '', raw: true });   // las fechas reales de Excel llegan como Date
         const iso = (y, m, d) => y + '-' + String(m).padStart(2, '0') + '-' + String(d).padStart(2, '0') + 'T12:00:00';
-        resolve(rows.map(row => row.map(cell => {
-          if (cell instanceof Date) { const c = new Date(cell.getTime() + 12 * 3600 * 1000); return iso(c.getFullYear(), c.getMonth() + 1, c.getDate()); }
+        const RE = /^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})$/;
+        // Fechas escritas como texto: se decide el orden con todo el archivo. Si algún primer número pasa de 12 es día/mes;
+        // si algún segundo número pasa de 12 es mes/día. Si ninguno lo aclara, mes/día (como baja el sistema).
+        let diaPrimero = false, mesPrimero = false;
+        rows.forEach((row, i) => row.forEach((cell, j) => {
+          if (crudas[i] && crudas[i][j] instanceof Date) return;
+          const m = typeof cell === 'string' && cell.trim().match(RE); if (!m) return;
+          if (+m[1] > 12) diaPrimero = true; if (+m[2] > 12) mesPrimero = true;
+        }));
+        const diaMes = diaPrimero && !mesPrimero;
+        resolve(rows.map((row, i) => row.map((cell, j) => {
+          const cr = crudas[i] ? crudas[i][j] : undefined;
+          const fecha = cr instanceof Date ? cr : (cell instanceof Date ? cell : null);
+          if (fecha) { const c = new Date(fecha.getTime() + 12 * 3600 * 1000); return iso(c.getFullYear(), c.getMonth() + 1, c.getDate()); }
           if (typeof cell === 'string') {
-            const m = cell.trim().match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})$/);
-            if (m) { let y = parseInt(m[3], 10); if (y < 100) y += 2000; return iso(y, parseInt(m[1], 10), parseInt(m[2], 10)); }   // el reporte trae mes/día/año
+            const m = cell.trim().match(RE);
+            if (m) { let y = parseInt(m[3], 10); if (y < 100) y += 2000; const a = parseInt(m[1], 10), b = parseInt(m[2], 10); return diaMes ? iso(y, b, a) : iso(y, a, b); }
           }
           return cell;
         })));
