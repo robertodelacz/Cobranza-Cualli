@@ -3460,6 +3460,13 @@ async function cargarHistorial() {
   pintarHistorial();
 }
 
+/** Copia oculta anotada en la bitácora (desde que se registra): "Copia oculta a 3", con la lista al pasar el cursor. */
+function ccoHist(r) {
+  const m = /copia oculta: ([^·]+)/.exec(String(r.mensaje || ''));
+  if (!m) return '';
+  const l = m[1].split(',').map(x => x.trim()).filter(Boolean);
+  return '<small class="hist-cco" title="' + esc(l.join(', ')) + '">Copia oculta a ' + esc(l.length === 1 ? l[0] : l.length + ': ' + l.map(x => x.split('@')[0]).join(', ')) + '</small>';
+}
 function pintarHistorial() {
   const raiz = $('#v-historial'), b = S.bitacora;
   if (!b || !b.ok) { raiz.innerHTML = '<div class="titulo-pag"><div><h2>Historial de envíos</h2><p class="para">Registro de cada correo enviado, con quién lo mandó. Aquí también se reenvía.</p></div></div><div class="panel"><div class="vacio"><b>No se pudo leer</b>' + esc(b && b.error) + '</div></div>'; return; }
@@ -3480,7 +3487,7 @@ function pintarHistorial() {
     if (d !== dia) { cierra(); dia = d; abierto = true; h += '<p class="dia-cab">' + (d ? dLargaAnio(d) : 'Sin fecha') + '</p><div class="tabla-wrap"><table class="tabla"><tbody>'; }
     h += '<tr><td class="num" style="color:var(--g500);width:64px">' + horaDe(r.timestamp) + '</td><td>' + quienHTML({ cliente: r.cliente, linea: r.linea }) + '</td>' +
       '<td><div class="cuando">' + (tipo[r.tipo] || esc(r.tipo)) + '<small>Pago ' + (r.pagoEfectivo ? dCorta(r.pagoEfectivo) : (r.fechaVenc ? dCorta(r.fechaVenc) : '')) + '</small></div></td><td class="der monto num">' + dinero(r.total, r.moneda) + '</td>' +
-      '<td><div class="cuando">' + chip(r.status) + '<small>' + esc(r.status === 'ENVIADO' || r.status === 'ENVIADO_PRUEBA' ? (r.usuario || '').split('@')[0] : r.mensaje) + '</small></div></td>' +
+      '<td><div class="cuando">' + chip(r.status) + '<small>' + esc(r.status === 'ENVIADO' || r.status === 'ENVIADO_PRUEBA' ? (r.usuario || '').split('@')[0] : r.mensaje) + '</small>' + ccoHist(r) + '</div></td>' +
       '<td class="der">' + (r.status === 'ENVIADO' && can('enviar') ? '<button class="btn chico" data-reenv="' + esc(r.linea + '|' + r.fechaVenc) + '">Reenviar</button>' : '') + '</td></tr>';
   });
   cierra();

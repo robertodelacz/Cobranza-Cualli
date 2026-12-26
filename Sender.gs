@@ -24,7 +24,11 @@ function destinoReal_(item) {
     const buzon = d || usuarioActual_().email;
     return { prueba: true, to: [buzon], cc: '', bcc: '' };
   }
-  return { prueba: false, to: item.destinatarios, cc: cfgStr_('CC_FIJO', ''), bcc: cfgStr_('BCC_FIJO', '') };
+  // Copias limpias: acepta coma o punto y coma, quita correos mal escritos, repetidos y a quien ya va en Para.
+  const vistos = new Set(item.destinatarios.map(x => String(x).trim().toLowerCase()));
+  const limpia = raw => parsearDestinatarios_(raw).filter(x => { const k = x.toLowerCase(); if (vistos.has(k)) return false; vistos.add(k); return true; }).join(', ');
+  const cc = limpia(cfgStr_('CC_FIJO', ''));
+  return { prueba: false, to: item.destinatarios, cc: cc, bcc: limpia(cfgStr_('BCC_FIJO', '')) };
 }
 
 function asuntoCodificado_(asunto) {
@@ -127,6 +131,7 @@ function ejecutarEnvios_(keys, opts) {
         enviados++;
         const status = destino.prueba ? 'ENVIADO_PRUEBA' : 'ENVIADO';
         const msg = (esReenvio ? 'Reenvío: ' + (opts.motivo || '') : 'OK') + (destino.prueba ? ' (modo prueba → ' + destino.to[0] + ')' : '')
+          + (destino.bcc ? ' · copia oculta: ' + destino.bcc : '') + (destino.cc ? ' · copia: ' + destino.cc : '')
           + (!calc.frescura.rep9.ok && calc.frescura.rep9.corte && calc.frescura.rep9.corte.fechaKey ? ' · saldos del Rep9 del ' + calc.frescura.rep9.corte.fechaKey : '');
         anotarYa(filaBitacora_(item, ahora, usuario, calc, status, msg, origen, tipo, destino.to, destino.prueba ? destino.to[0] : item.destinatarios.join(', ')));
         resultados.push({ key: key, ok: true, estado: status, cliente: item.cliente });
