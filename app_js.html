@@ -260,7 +260,7 @@ const vistasDe = m => m.vistas.filter(vistaVisible);
 const inicioRol = () => (rolActual() === 'COBRANZA' ? 'seg' : 'hoy');
 function pintarNav() {
   const nav = $('#nav'); if (!nav) return;
-  nav.innerHTML = '<div class="nav-grupo">' + MODULOS.filter(m => vistasDe(m).length).map(m => '<button class="nav-item" data-mod="' + m.id + '" title="' + esc(m.s) + '"><span class="nav-ic"><svg><use href="#i-' + m.ic + '"/></svg></span><span class="nav-txt"><b>' + m.n + '</b><small>' + m.s + '</small></span><span class="cuenta oculto" id="cm-' + m.id + '"></span></button>').join('') + '</div>';
+  nav.innerHTML = MODULOS.filter(m => vistasDe(m).length).map(m => '<button class="nav-item" data-mod="' + m.id + '" title="' + esc(m.s) + '"><span class="nav-txt">' + m.n + '</span><span class="cuenta oculto" id="cm-' + m.id + '"></span></button>').join('');
   marcarNav(); contadores();
 }
 function marcarNav() { const a = moduloDe(S.vista); $$('#nav button').forEach(b => b.setAttribute('aria-current', a && b.dataset.mod === a.id ? 'page' : 'false')); }
@@ -273,7 +273,7 @@ function cuentaTab(v) {
 function pintarTabsMod() {
   const raiz = $('#mod-tabs'); if (!raiz) return;
   const m = moduloDe(S.vista), vs = m ? vistasDe(m) : [];
-  if (!m || vs.length < 2) { raiz.innerHTML = ''; raiz.hidden = true; return; }
+  if (!vs.length || sinAcceso()) { raiz.innerHTML = ''; raiz.hidden = true; return; }
   raiz.hidden = false;
   raiz.innerHTML = '<div class="pestanas mod-pest" role="tablist" aria-label="' + esc(m.n) + '">' + vs.map(v => '<button role="tab" data-nav="' + v + '" aria-selected="' + (v === S.vista) + '" title="' + esc(TAB_SUB[v] || '') + '">' + TAB_TXT[v] + cuentaTab(v) + '</button>').join('') + '</div>';
 }
@@ -299,7 +299,6 @@ async function arrancar_() {
   $('#yo-correo').textContent = e.usuario.email;
   $('#yo-inicial').textContent = (e.usuario.email || '?').charAt(0).toUpperCase();
   $('#yo-rol').textContent = ({ ADMIN: 'Administración', COORDINADORA: 'Coordinación', GERENTE: 'Gerencia', AUDITORIA: 'Consulta', COBRANZA: 'Cobranza', SIN_ACCESO: 'Sin acceso' })[e.usuario.rol] || e.usuario.rol;
-  $$('.nav-item').forEach(n => { const sm = $('small', n); if (sm) n.title = sm.textContent; });
   pintarBanners(); pintarCtx();
   pintarNav();
   if (sinAcceso()) { irA('hoy'); return; }
@@ -349,6 +348,11 @@ function pintarSinAcceso() {
   const nav = $('#nav'); if (nav) nav.classList.add('oculto');
   raiz.innerHTML = '<div class="panel"><div class="vacio"><b>Esta cuenta aún no tiene acceso</b>La cuenta ' + esc(S.estado.usuario.email) + ' todavía no está dada de alta. Pide a la administración que la agregue en la sección Accesos, con el rol que necesites, y vuelve a abrir la plataforma.</div></div>';
 }
+/* En pantallas chicas el menú se desliza: deja centrada la opción activa. */
+function aLaVista(caja, sel) {
+  const b = caja && $(sel, caja); if (!b) return;
+  caja.scrollLeft += b.getBoundingClientRect().left - caja.getBoundingClientRect().left - (caja.clientWidth - b.offsetWidth) / 2;
+}
 function irA(v) {
   if (sinAcceso()) v = 'hoy';
   if (!vistaVisible(v)) v = inicioRol();
@@ -357,9 +361,10 @@ function irA(v) {
   cerrarLateral(); cerrarPop();
   marcarNav(); pintarTabsMod(); contadores();
   VISTAS.forEach(id => $('#v-' + id).classList.toggle('oculto', id !== v));
-  const ct = $('#ctx-tanda'); if (ct) ct.hidden = (v === 'hoy');
   const cs = $('#ctx-sec'); if (cs) cs.textContent = NOMBRE_VISTA[v] || (GUIA[v] && GUIA[v].n) || v;
+  aLaVista($('#nav'), '[aria-current="page"]'); aLaVista($('#mod-tabs .mod-pest'), '[aria-selected="true"]');
   window.scrollTo(0, 0);
+  pintarDiaLado();
   RENDER[v]();
   entrada($('#v-' + v));
 }
@@ -906,7 +911,7 @@ function pasosTour() {
   const d = S.estado.tanda.dias, un = d.natural ? 'días antes del vencimiento' : 'días hábiles antes del pago';
   const todos = [
     { vista: 'hoy', sel: null, t: 'Te damos la bienvenida', p: 'Esta plataforma manda por correo dos avisos de pago a cada cliente: el primero ' + d.a1 + ' ' + un + ' y el segundo ' + d.a2 + (d.a2 === 1 ? ' día' : ' días') + ' antes. Después te ayuda a dar seguimiento a quien no paga. Te enseño para qué sirve cada sección.' },
-    { vista: 'hoy', sel: '#nav', t: 'El menú tiene cuatro secciones', p: 'Hoy (lo del día), Cobranza (seguimiento de quien no pagó), Clientes y consulta (cartera y datos) y Administración (ajustes, accesos y reglas). Cada sección tiene pestañas en la parte de arriba.' },
+    { vista: 'hoy', sel: '#nav', t: 'El menú está arriba', p: 'Hoy (lo del día), Cobranza (seguimiento de quien no pagó), Clientes y consulta (cartera y datos) Calculadora y Administración (ajustes, accesos y reglas). Las partes de cada una aparecen en la franja amarilla.' },
     { vista: 'hoy', sel: '.pasos', t: 'Hoy: tu día en tres pasos', p: 'Cada día es igual: 1) cargas los reportes, 2) revisas lo que tenga observaciones y 3) envías. Inicio siempre te marca cuál paso sigue con la etiqueta "Ahora".' },
     { vista: 'hoy', sel: '#cobertura-root', t: 'Hasta dónde llegan tus avisos', p: 'La barra amarilla muestra los días que ya están cubiertos por el Rep1 que cargaste. Cuando se acerca el final, toca descargar uno nuevo. Toca cualquier día para ver qué se descarga y qué avisos salen.' },
     { vista: 'hoy', sel: '#mod-tabs', t: 'Pestañas de Hoy', p: 'Inicio: qué sigue hoy. Cargar reportes: aquí subes el Rep 1 y el Rep 9. Centro de avisos: revisas y envías los avisos. Historial de envíos: todo lo que ya salió, con hora y quién lo mandó; ahí mismo se descarga en Excel para auditoría.' },
@@ -915,7 +920,7 @@ function pasosTour() {
     { vista: 'seg', mod: 'cobranza', sel: '#v-seg .av-tabs', t: 'Seguimiento, por partes', p: 'Sin atender: los avisos que ya vencieron, separados por día de pago, con los que nadie ha anotado qué pasó (aparecen en rojo y también en Inicio y en el Chat). Cobranza administrativa: todos los vencidos del Rep 11, por días. Qué cambió: lo que subió o bajó contra el corte anterior. Promesas de pago: quién prometió pagar y cuándo. Bitácora: todo lo que se ha anotado.' },
     { vista: 'clientes', mod: 'clientes', sel: '#mod-tabs', t: 'Clientes y consulta', p: 'Cartera de clientes: los datos de cada cliente para los envíos, altas de líneas nuevas y liquidaciones. Saldos (Rep9): saldo, vencido y próxima cuota de cada línea. Hoja de trabajo: cómo se calcula cada monto. Datos faltantes: clientes sin correo, STP o tasa.' },
     { vista: 'ajustes', mod: 'admin', sel: '#mod-tabs', t: 'Administración', p: 'Pagos y ajustes: pagos que llegaron después de bajar el Rep 9. Accesos: quién entra y con qué rol. Configuración: cada cuántos días se descarga, a quién se copia, Chat y días inhábiles.' },
-    { vista: 'hoy', sel: '#ctx-reportes', t: 'Estado de tus reportes', p: 'Estas dos etiquetas avisan si el Rep1 y el Rep9 están al día. Si una se pone amarilla, toca cargarla.' },
+    { vista: 'hoy', sel: '#ctx-reportes', t: 'Estado de tus reportes', p: 'Aquí ves si el Rep1 y el Rep9 están al día. Si uno trae una señal de alerta, toca cargarlo.' },
     { vista: 'hoy', sel: '#btn-ayuda2', t: 'Siempre tienes ayuda', p: 'Toca el botón "?" para ver para qué sirve cada sección y qué significa cada palabra. Desde ahí puedes repetir este tutorial cuando quieras.' }
   ];
   return todos.filter(p => vistaVisible(p.vista));
@@ -3637,22 +3642,13 @@ function pintarConfig() {
   }
 }
 
-/* ═══════════════════════ MENÚ LATERAL: contraer y "Tu día" ═════════════════ */
-function guardarRail(v) { try { localStorage.setItem('cobranza_rail', v ? '1' : '0'); } catch (e) {} }
-function leerRail() { try { return localStorage.getItem('cobranza_rail') === '1'; } catch (e) { return false; } }
-function ponerRail(v, guardar) {
-  const app = $('.app'); if (!app) return;
-  app.classList.toggle('rail', !!v);
-  const b = $('#lado-colapsa');
-  if (b) { const t = v ? 'Expandir el menú' : 'Contraer el menú'; b.setAttribute('aria-label', t); b.title = t; b.setAttribute('aria-pressed', v ? 'true' : 'false'); }
-  if (guardar) guardarRail(v);
-}
-ponerRail(leerRail(), false);
-$('#lado-colapsa').addEventListener('click', () => ponerRail(!$('.app').classList.contains('rail'), true));
+/* ═══════════════════════ ENCABEZADO: logo, cuenta y "Tu día" ═════════════ */
+$('#cab-logo').addEventListener('click', () => irA(inicioRol()));
+document.addEventListener('click', e => { const y = $('#cab-yo'); if (y && y.open && !y.contains(e.target)) y.open = false; });
 
 function pintarLadoDia() {
   const box = $('#lado-dia'); if (!box) return;
-  if (!S.estado || !S.estado.inicializado) { box.hidden = true; return; }
+  if (!S.estado || !S.estado.inicializado || sinAcceso() || !vistaVisible('hoy')) { box.hidden = true; return; }
   const P = pasosHoy(), hechos = P.p.filter(x => x.est === 'hecho' || x.est === 'vacio').length, total = P.p.length;
   const todo = hechos === total, act = P.p.find(x => x.est === 'activo' || x.est === 'aviso');
   const circ = 2 * Math.PI * 18, largo = (hechos / total) * circ;
@@ -3662,6 +3658,21 @@ function pintarLadoDia() {
   box.setAttribute('aria-label', 'Tu día: ' + hechos + ' de ' + total + ' pasos. ' + (todo ? 'Todo listo.' : act ? act.t : 'Esperando reportes.'));
   box.innerHTML = '<div class="anillo"><svg viewBox="0 0 44 44"><circle class="fondo" cx="22" cy="22" r="18"/><circle class="avance" cx="22" cy="22" r="18" stroke-dasharray="' + largo.toFixed(1) + ' ' + circ.toFixed(1) + '"/></svg><b>' + (todo ? '✓' : hechos + '/' + total) + '</b></div>' +
     '<div class="tx"><b>' + (todo ? 'Todo listo por hoy' : 'Tu día') + '</b><span>' + esc(todo ? 'No queda nada pendiente.' : act ? 'Sigue: ' + act.t.toLowerCase() : 'Falta cargar reportes.') + '</span></div>';
+  pintarDiaLado();
+}
+/* Los tres pasos del día junto a la lista de avisos. Solo en pantallas anchas (lo decide el CSS). */
+function pintarDiaLado() {
+  const box = $('#dia-lado'); if (!box) return;
+  const ver = !!(S.vista === 'avisos' && S.estado && S.estado.inicializado && !sinAcceso());
+  box.hidden = !ver; box.parentNode.classList.toggle('con-dia', ver);
+  if (!ver) return;
+  const P = pasosHoy(), hecho = x => x.est === 'hecho' || x.est === 'vacio';
+  box.innerHTML = '<h3>Tu día, ' + P.p.filter(hecho).length + ' de ' + P.p.length + '</h3>' + P.p.map(x =>
+    '<button class="dl-paso ' + (hecho(x) ? 'hecho' : x.n === P.ahora ? 'ahora' : '') + '" data-dl="' + x.n + '"><span class="dl-n">' + (hecho(x) ? icoI('check') : x.n) + '</span><span><b>' + x.t + '</b><small>' + esc(x.txt) + '</small></span></button>').join('');
+  $$('[data-dl]', box).forEach(b => b.addEventListener('click', () => {
+    if (b.dataset.dl === '1') { irA('reportes'); return; }
+    S.avTab = b.dataset.dl === '2' ? 'atencion' : 'listos'; pintarAvisos(); window.scrollTo({ top: 0 });
+  }));
 }
 (function () {
   const box = $('#lado-dia'); if (!box) return;
@@ -3678,7 +3689,6 @@ function palOpciones() {
   }));
   ops.push({ g: 'Acciones', ic: 'ayuda', t: 'Ayuda y glosario', s: 'Qué significa cada palabra', k: 'ayuda glosario', f: () => abrirAyuda() });
   ops.push({ g: 'Acciones', ic: 'hoy', t: 'Repetir el tutorial', s: 'Recorrido por todas las secciones', k: 'tutorial recorrido', f: () => abrirTour(0) });
-  ops.push({ g: 'Acciones', ic: 'colapsa', t: $('.app').classList.contains('rail') ? 'Expandir el menú' : 'Contraer el menú', s: 'Más espacio para trabajar', k: 'menu lateral barra', f: () => ponerRail(!$('.app').classList.contains('rail'), true) });
   ops.push({ g: 'Acciones', ic: 'estilo', t: 'Guía de estilo', s: 'Colores, botones y campos de la plataforma', k: 'diseno estilo componentes', f: () => irA('estilo') });
   const c = S.cartera && S.cartera.ok ? S.cartera.lineas : [];
   c.forEach(l => ops.push({ g: 'Clientes', ic: 'persona', t: l.cliente || l.linea, s: 'Línea ' + l.linea, k: l.linea + ' ' + l.cliente, f: () => abrirCliente(l.linea), cli: true }));
@@ -3734,17 +3744,16 @@ document.addEventListener('keydown', e => {
   else if (e.key === 'Enter') { e.preventDefault(); palElegir(PAL.sel); }
 }, true);
 $('#btn-paleta').addEventListener('click', abrirPaleta);
-const bp2 = $('#btn-paleta2'); if (bp2) bp2.addEventListener('click', abrirPaleta);
 
 /* ═══════════════════════ GUÍA DE ESTILO (base para los módulos nuevos) ═════ */
 function pintarEstilo() {
   const col = [['Amarillo Cualli', '--amarillo', '#FDB913'], ['Amarillo fuerte', '--amarillo-fuerte', '#E5A300'], ['Amarillo suave', '--amarillo-suave', '#FFF0C2'], ['Amarillo tenue', '--amarillo-tenue', '#FFF9E6'], ['Tinta oscura', '--g900', '#1F1F1F'], ['Gris 700', '--g700', '#3A3A3A'], ['Gris 500', '--g500', '#6B6B6B'], ['Gris 300', '--g300', '#C8C8C8'], ['Gris 100', '--g100', '#F1F1F1'], ['Fondo', '--fondo', '#EEEDEB'], ['Ladrillo (error)', '--ladrillo', '#B3261E'], ['Papel', '--papel', '#FFFFFF']];
   $('#v-estilo').innerHTML = '<div class="titulo-pag"><div><h2>Guía de estilo</h2><p class="para">Las piezas con las que se arma toda la plataforma. Cada módulo nuevo (calculadora de saldos, bitácora de cobranza) usa estas mismas piezas para verse y comportarse igual.</p></div></div>' +
-    '<div class="ge-sec"><h3>Identidad</h3><p>El logo de Cualli no se redibuja ni se deforma: solo cambia su marco, su halo y su brillo. Va siempre sobre tarjeta blanca.</p><div class="ge-marcas"><div class="ge-marca claro"><div class="logo-tile"><img src="https://cualli.mx/wp-content/uploads/2022/07/cualli-bl@3x.png" alt="Cualli" onerror="this.replaceWith(Object.assign(document.createElement(\'span\'),{className:\'logo-c\',textContent:\'C\'}))"></div><b>Sobre claro</b><small>Marco con halo amarillo</small></div><div class="ge-marca oscuro"><div class="logo-tile"><img src="https://cualli.mx/wp-content/uploads/2022/07/cualli-bl@3x.png" alt="Cualli" onerror="this.replaceWith(Object.assign(document.createElement(\'span\'),{className:\'logo-c\',textContent:\'C\'}))"></div><b>Sobre grafito</b><small>Menú lateral y bienvenida</small></div><div class="ge-marca amarillo"><div class="logo-tile"><img src="https://cualli.mx/wp-content/uploads/2022/07/cualli-bl@3x.png" alt="Cualli" onerror="this.replaceWith(Object.assign(document.createElement(\'span\'),{className:\'logo-c\',textContent:\'C\'}))"></div><b>Sobre amarillo</b><small>Piezas de campaña</small></div></div><div class="ge-fila" style="margin-top:14px"></div></div>' +
+    '<div class="ge-sec"><h3>Identidad</h3><p>El logo de Cualli no se redibuja ni se deforma: va siempre sobre blanco.</p><div class="ge-marcas"><div class="ge-marca claro"><div class="logo-tile"><img src="https://cualli.mx/wp-content/uploads/2022/07/cualli-bl@3x.png" alt="Cualli" onerror="this.replaceWith(Object.assign(document.createElement(\'span\'),{className:\'logo-c\',textContent:\'C\'}))"></div><b>Sobre claro</b><small>Marco con halo amarillo</small></div><div class="ge-marca oscuro"><div class="logo-tile"><img src="https://cualli.mx/wp-content/uploads/2022/07/cualli-bl@3x.png" alt="Cualli" onerror="this.replaceWith(Object.assign(document.createElement(\'span\'),{className:\'logo-c\',textContent:\'C\'}))"></div><b>Sobre grafito</b><small>Portadas y correos</small></div><div class="ge-marca amarillo"><div class="logo-tile"><img src="https://cualli.mx/wp-content/uploads/2022/07/cualli-bl@3x.png" alt="Cualli" onerror="this.replaceWith(Object.assign(document.createElement(\'span\'),{className:\'logo-c\',textContent:\'C\'}))"></div><b>Sobre amarillo</b><small>Piezas de campaña</small></div></div><div class="ge-fila" style="margin-top:14px"></div></div>' +
     '<div class="ge-sec"><h3>Color</h3><p>El amarillo es la acción y la marca. Los grises ordenan. El rojo ladrillo se reserva para errores.</p><div class="ge-colores">' + col.map(c => '<div class="ge-col"><i style="background:var(' + c[1] + ')"></i><div><b>' + c[0] + '</b><code>' + c[2] + '</code><br><code>' + c[1] + '</code></div></div>').join('') + '</div></div>' +
-    '<div class="ge-sec"><h3>Tipografía</h3><p>Poppins para títulos y cifras importantes. IBM Plex Sans para todo lo que se lee.</p><div class="ge-caja ge-tipo">' +
+    '<div class="ge-sec"><h3>Tipografía</h3><p>Schibsted Grotesk para el menú, los títulos y los textos. IBM Plex Sans para las cifras de las tablas, porque alinea los números.</p><div class="ge-caja ge-tipo">' +
     '<div><span>Título de página · 28</span><h2 style="margin:0">Cartera de clientes</h2></div><div><span>Título de panel · 18</span><h3 style="margin:0">Avisos por enviar</h3></div><div><span>Texto · 15</span><p style="margin:0">Se enviaron 42 avisos por $1,284,500.00 sin errores.</p></div><div><span>Apoyo · 13.5</span><p style="margin:0;font-size:13.5px;color:var(--g600)">Último envío hoy a las 10:02 por roberto</p></div></div></div>' +
-    '<div class="ge-sec"><h3>Botones</h3><p>Uno solo principal por pantalla. Al presionar muestran “Guardando…” y luego “Guardado”.</p><div class="ge-caja"><div class="ge-fila">' +
+    '<div class="ge-sec"><h3>Botones</h3><p>Uno solo principal por pantalla: grafito, con su icono en un bloque amarillo. Al presionar muestran “Guardando…” y luego “Guardado”.</p><div class="ge-caja"><div class="ge-fila">' +
     '<button class="btn principal">Guardar cambios</button><button class="btn">Cancelar</button><button class="btn peligro">Eliminar</button><button class="btn principal" disabled>No disponible</button><button class="btn chico">Chico</button><button class="btn principal" id="ge-demo-btn">Probar el guardado</button></div></div></div>' +
     '<div class="ge-sec"><h3>Campos y validación</h3><p>El error aparece al salir del campo, dice qué corregir y no borra lo escrito. Al corregirlo, se confirma en verde.</p><div class="ge-grid2"><div class="ge-caja" id="ge-campos" data-form>' +
     '<div class="campo"><label>Correos del cliente</label><div class="entrada"><input type="text" data-v="correos" value="cliente@empresa" placeholder="uno@correo.com, otro@correo.com"></div><div class="msg"></div></div>' +

@@ -62,14 +62,14 @@ const shot = async (page, n, full) => {
   check('Hoy: tres pasos con el primero activo', (await page.$$('#v-hoy .pasos .paso')).length === 3 && (await page.$$('#v-hoy .pasos .paso.activo')).length === 1);
   check('Hoy: hay dos tarjetas de carga, una por reporte', (await page.$$('#v-hoy .carga-card')).length === 2 && !!(await page.$('[data-archivo="rep1"]')) && !!(await page.$('[data-archivo="rep9"]')));
   check('Hoy: no hay casillas para palomear en la carga', (await page.$$('#v-hoy input[type=checkbox]')).length === 0);
-  check('Menú: cada módulo del menú trae su descripción corta', (await page.$$('.nav-item .nav-txt small')).length === 5);
+  check('Menú: cada módulo del menú trae su descripción corta', (await page.$$eval('.nav-item', b => b.filter(x => x.title.length > 5).length)) === 5);
   check('Inicio: la barra de cobertura marca días cubiertos y al tocar un día da el detalle', await (async () => { await page.waitForSelector('#cobertura-root .cb-dia'); const n = (await page.$$('#cobertura-root .cb-dia')).length; const cub = (await page.$$('#cobertura-root .cb-dia.cub')).length; await page.click('#cobertura-root .cb-dia >> nth=3'); await page.waitForSelector('#cobertura-root .cal-det', { timeout: 4000 }); const ok = (await page.textContent('#cobertura-root .cal-det')).includes('Qué se descarga'); await page.click('#cobertura-root .cb-dia >> nth=3'); const cerr = !(await page.$('#cobertura-root .cal-det')); const tit = await page.textContent('#cobertura-root .cobertura h3'); return n === 14 && (cub > 0 ? /cubiertos hasta/.test(tit) : /Próximos 14 días/.test(tit)) && ok && cerr; })());
   check('Menú: cinco módulos (Hoy, Cobranza, Clientes y consulta, Calculadora, Administración)', (await page.$$('#nav [data-mod]')).length === 5);
   check('Ayuda: botón "?" abre una explicación y se cierra con Esc', await (async () => { await page.evaluate(() => window.scrollTo(0, 0)); await page.waitForTimeout(350); await page.click('#v-hoy button.ayuda >> nth=0'); const a = !!(await page.waitForSelector('.pop', { timeout: 1500 }).catch(() => null)); await page.keyboard.press('Escape'); return a && !(await page.$('.pop')); })());
   check('Ayuda: el modal de ayuda trae glosario', await (async () => { await page.click('#btn-ayuda2'); await page.waitForSelector('.modal .glosario'); const n = (await page.$$('.modal .glosario > *')).length; await page.keyboard.press('Escape'); return n >= 8; })());
   check('Calendario: muestra el mes con sus días y al tocar uno da el detalle', await (async () => { await page.evaluate(() => irA('calendario')); await page.waitForSelector('#v-calendario .cal-dia'); const n = (await page.$$('#v-calendario .cal-dia')).length; await page.click('#v-calendario .cal-dia:not(.fuera) >> nth=3'); await page.waitForTimeout(200); const det = await page.textContent('#v-calendario .cal-det').catch(() => ''); await page.evaluate(() => irA('hoy')); return n >= 28 && det.length > 20; })());
   check('Instalación: sin avisos de archivos desactualizados en el entorno de prueba', (await page.$$('#banners .banner.error')).length === 0);
-  check('Logo de Cualli presente (imagen o letra de respaldo)', !!(await page.$('.lado-marca .logo-tile img, .lado-marca .logo-tile .logo-c')));
+  check('Logo de Cualli presente (imagen o letra de respaldo)', !!(await page.$('.cab-logo img, .cab-logo .logo-c')));
 
   // ── Archivo en la tarjeta equivocada: se avisa y se ofrece usarlo como lo que es
   await page.setInputFiles('[data-archivo="rep1"]', p9);
@@ -298,25 +298,31 @@ const shot = async (page, n, full) => {
     await page.keyboard.press('Escape');
   }
 
-  // ── Menú lateral y buscador
+  // ── Encabezado y buscador
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.evaluate(() => irA('hoy'));
   check('Migas: el título de la barra superior sigue la sección', (await page.textContent('#ctx-sec')) === 'Inicio');
   check('Menú: "Tu día" muestra el avance del día', !!(await page.$('#lado-dia .anillo')));
-  await page.click('#lado-colapsa'); await page.waitForTimeout(500);
-  check('Menú: se puede contraer a solo iconos', await page.evaluate(() => document.querySelector('.app').classList.contains('rail') && document.querySelector('.lado').getBoundingClientRect().width < 100));
-  check('Menú contraído: el nombre "Cobranza / Financiera Cualli" no se asoma junto al logo', await page.evaluate(() => getComputedStyle(document.querySelector('.lado-nombre')).display === 'none'));
-  await shot(page, '24c_menu_contraido');
-  await page.click('#lado-colapsa'); await page.waitForTimeout(500);
-  check('Menú expandido: el logo ocupa todo el ancho y mide al menos 80 px de alto', await page.evaluate(() => { const l = document.querySelector('.lado-marca .logo-tile').getBoundingClientRect(); return l.height >= 80 && l.width >= 200; }));
-  check('Menú: se vuelve a expandir', await page.evaluate(() => !document.querySelector('.app').classList.contains('rail') && document.querySelector('.lado').getBoundingClientRect().width > 200));
+  check('Sin barra lateral: el contenido usa todo el ancho', await page.evaluate(() => !document.querySelector('.lado') && document.querySelector('.contenido').getBoundingClientRect().width === document.documentElement.clientWidth));
+  await page.waitForTimeout(300);
+  check('Menú: el módulo activo se une a la franja amarilla y la sección activa a la página', await page.evaluate(() => { const c = s => getComputedStyle(document.querySelector(s)).backgroundColor; return c('.nav-item[aria-current="page"]') === c('.cab-sec') && c('#mod-tabs [aria-selected="true"]') === c('body'); }));
+  check('Al bajar, la franja de secciones se queda a la vista', await page.evaluate(async () => { window.scrollTo(0, 500); await new Promise(r => setTimeout(r, 200)); const t = document.querySelector('.cab-sec').getBoundingClientRect(); window.scrollTo(0, 0); return Math.abs(t.top) < 1.5 && t.height > 40; }));
+  await page.click('#yo-inicial');
+  const cuentaAbierta = await page.isVisible('#yo-correo'); await page.mouse.click(700, 500);
+  check('Tu cuenta: el correo y el rol se ven al tocar la inicial y se cierra al tocar fuera', cuentaAbierta && !(await page.isVisible('#yo-correo')));
+  await page.evaluate(() => irA('avisos')); await page.waitForSelector('#dia-lado .dl-paso');
+  check('Centro de avisos: los tres pasos del día van al lado', (await page.$$('#dia-lado .dl-paso')).length === 3 && await page.isVisible('#dia-lado'));
+  await page.click('[data-dl="1"]');
+  check('Tu día: "Reportes de hoy" lleva a Cargar reportes y ahí ya no se repite', await page.evaluate(() => S.vista === 'reportes' && document.querySelector('#dia-lado').hidden));
+  check('Botón principal sin icono propio: lleva el bloque amarillo con flecha', await page.evaluate(() => { irA('estilo'); return getComputedStyle(document.querySelector('#v-estilo .btn.principal'), '::before').width === '44px'; }));
+  await page.evaluate(() => irA('hoy'));
   await page.keyboard.press('Control+k');
   await page.waitForSelector('#pal-in');
   await page.keyboard.type('cartera');
   check('Buscador: Ctrl+K abre y filtra secciones', /Cartera de clientes/.test(await page.innerText('#pal-lista')));
   await shot(page, '24d_buscador');
   await page.keyboard.press('Enter');
-  await page.waitForFunction(() => S.vista === 'cartera');
+  await page.waitForFunction(() => S.vista === 'clientes');
   check('Buscador: Enter lleva a la sección', (await page.textContent('#ctx-sec')) === 'Cartera de clientes');
   await page.keyboard.press('/');
   await page.waitForSelector('#pal-in');
@@ -341,8 +347,9 @@ const shot = async (page, n, full) => {
     await pg.close();
   }
   check('Portada: Inicio usa la portada amarilla con el calendario del día y el medidor', await page.evaluate(() => { irA('hoy'); const h = document.querySelector('.hero2'); return !!h && getComputedStyle(h).backgroundImage.indexOf('gradient') >= 0 && !!h.querySelector('.hoja-cal') && !!h.querySelector('.arco-dia svg path.seg'); }));
+  await page.waitForTimeout(300);
   check('Menú: la sección activa se marca en amarillo', await page.evaluate(() => { const a = document.querySelector('.nav-item[aria-current="page"]'); return !!a && /rgb\(25[0-9], 1[0-9][0-9], [0-9]+\)/.test(getComputedStyle(a, '::before').backgroundColor + getComputedStyle(a).backgroundColor); }));
-  check('Barra superior: buscador visible y línea de avance del día', !!(await page.$('#btn-paleta2')) && await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--dia') !== ''));
+  check('Encabezado: buscador visible y línea de avance del día', (await page.isVisible('#btn-paleta')) && await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--dia') !== ''));
   check('Páginas: cada título lleva el icono de su sección', await page.evaluate(() => { irA('cartera'); const h = document.querySelector('#v-cartera .titulo-pag h2'); return !h || getComputedStyle(h, '::before').width === '48px'; }));
 
   // ── Configuración

@@ -2,21 +2,18 @@
 
 Esta guía es la base visual y de comportamiento de toda la plataforma. Cualquier módulo nuevo (calculadora de saldos, bitácora de cobranza, etc.) debe armarse con estas mismas piezas para que se vea y se sienta igual. Dentro de la plataforma, la vista **Guía de estilo** (menú Ctrl K → "Guía de estilo") muestra todo en vivo.
 
-## Identidad (v5: "Arco")
+## Identidad (v6: menú arriba, botones de bloque)
 
-Claro, de oficina de contraloría, con teclas. Lo amarillo marca y lo gris ordena; casi todo es blanco sobre fondo gris cálido, con esquinas cortas. La capa v5 vive al final de `styles.html` (bloque "IDENTIDAD v5") y reemplaza a la v4 sin tocar los nombres de clase.
+Sin barra lateral: el menú va arriba y las tablas usan todo el ancho. Plano, con esquinas de 3 px, reglas grafito de 2 px y sin sombras. La capa v6 vive al final de `styles.html` (bloque "IDENTIDAD v6") y reemplaza a la v5 sin cambiar las clases de los componentes. Las reglas del menú lateral se quitaron del archivo.
 
-- **Logo**: el de Cualli no se redibuja ni se deforma. Va sin marco, directo sobre el blanco del menú (`.logo-tile` transparente).
-- **Menú lateral**: blanco con filo gris; sin cajas de icono. La sección activa tiene fondo amarillo tenue y una barra amarilla de 5 px pegada al borde izquierdo. Contadores rectangulares (esquina 5 px). "Tu día" es una caja plana con anillo grafito.
-- **Botones = teclas de sumadora**: borde de 1.5 px y un "canto" inferior de 3 px que se hunde al pulsar (`translateY(3px)`). Principal = amarillo con canto ocre; oscuro = grafito con canto negro; peligro = ladrillo; `.texto` = plano, sin tecla. Las pastillas, días y pestañas-tarjeta usan la misma lógica (canto de 2–4 px).
-- **Pestañas con cúpula**: regla grafito de 2 px y, sobre la pestaña activa, una pequeña cúpula amarilla (medio arco) apoyada en la línea. Es el guiño al arco del logo sin copiarlo.
-- **Títulos de página**: sin cuadro de icono; la jerarquía la da el tamaño (Poppins 31 px).
-- **Portada de Inicio** (`.hero2`): panel amarillo con anillos concéntricos en la esquina, calendario plano del día y el **medidor del día** (`.arco-dia`, un semicírculo con un tramo por paso: hecho = grafito, el que toca = blanco, falta = tenue; lo arma `arcoDiaHTML(P)` en `app_js.html`). Botón principal grafito sobre el amarillo. En pantallas medianas se oculta el medidor; en móvil también el calendario.
-- **Tablas de libro contable**: encabezado blanco con regla grafito de 2 px, filas con línea fina, resaltado amarillo tenue al pasar, cifras con numerales tabulares alineadas a la derecha.
-- **Pasos de Inicio**: casillas cuadradas; el paso activo lleva borde grafito y barra amarilla a la izquierda; los hechos, check grafito.
-- **Formas**: esquinas cortas (`--r-s 5`, `--r-m 7`, `--r-l 9`, `--r-xl 11`), chips rectangulares de 4–5 px, sin sombras difusas ni brillo bajo el cursor.
-- **Fondo**: gris cálido liso (`--fondo #F0F0EE`), sin puntos ni degradados.
-- **Arranque**: sin pantalla de bienvenida; la plataforma pinta directo.
+- **Logo**: el de Cualli no se redibuja ni se deforma. Va sobre blanco, arriba a la izquierda (`.cab-logo`), y lleva a Inicio.
+- **Encabezado en dos niveles** (`.cab`): arriba los módulos sobre blanco; el activo es amarillo y se une a la franja de abajo. En la franja amarilla (`.cab-sec`) van las secciones del módulo; la activa es del color del fondo y se une a la página. Al bajar, la franja se queda a la vista.
+- **Botones de bloque**: el principal es grafito con el icono en un bloque amarillo que se abre al apuntarlo. Si el botón no trae icono, el CSS le pone una flecha; si es `.peligro`, un bote sobre rojo. Secundario = borde grafito de 2 px que se pinta de amarillo. `.texto` = subrayado. Sobre la portada amarilla el bloque es blanco; en la barra para enviar, el botón es blanco.
+- **Filtros** (`.pildoras`): una sola pieza segmentada, el activo en grafito con su número en amarillo.
+- **Tu día**: anillo en el encabezado (`#lado-dia`) y, en el Centro de avisos con pantalla de 1360 px o más, los tres pasos al lado (`#dia-lado`, los pinta `pintarDiaLado()`).
+- **Portada de Inicio** (`.hero2`): panel amarillo con anillos, calendario del día y medidor (`arcoDiaHTML(P)`).
+- **Cifras de tablas**: IBM Plex Sans con numerales tabulares, alineadas a la derecha (`--f-cifra`). Lo demás va en Schibsted Grotesk.
+- **Fondo**: gris liso (`--fondo #EFEFEE`), sin puntos ni degradados.
 
 ## Principios
 
@@ -33,17 +30,16 @@ Claro, de oficina de contraloría, con teclas. Lo amarillo marca y lo gris orden
 | Grupo | Variables |
 |---|---|
 | Color | `--amarillo #FDB913`, `--amarillo-fuerte #E5A300`, `--amarillo-suave`, `--amarillo-tenue`, `--amarillo-tinta`, grises `--g900 … --g50`, `--fondo #F0F0EE`, `--papel #FFF`, `--ladrillo #B3261E`, `--ladrillo-suave`, `--borde` |
-| Tipografía | `--f-titulo` Poppins (títulos y cifras), `--f-texto` IBM Plex Sans (todo lo demás) |
-| Esquinas | `--r-s 5`, `--r-m 7`, `--r-l 9`, `--r-xl 11` |
+| Tipografía | `--f-titulo` y `--f-texto` Schibsted Grotesk, `--f-cifra` IBM Plex Sans (cifras de tablas) |
+| Esquinas | `--r-s 2`, `--r-m 3`, `--r-l 3`, `--r-xl 4` |
 | Sombras | `--sh-1` (tarjeta), `--sh-2` (elevada), `--sh-3` (ventanas y buscador), `--anillo` (foco amarillo), `--anillo-rojo` (error) |
 | Movimiento | `--mov` (curva), `--t-rapido .14s`, `--t-medio .24s`, `--t-lento .5s` |
-| Estructura | `--lado 272px`, `--lado-min 76px` (menú contraído) |
+| Estructura | `--cab-fila` (alto de la fila del logo), `--cab-sec` (franja amarilla), `--margen` (margen lateral) |
 
 ## Estructura de pantalla
 
-- **Menú lateral** (`.lado`): marca, botón contraer, buscador (Ctrl K), grupos de navegación (`.nav-grupo` → `.nav-item` con `.nav-ic` + `.nav-txt`), tarjeta "Tu día" (`#lado-dia`) y usuario. Contraído (`.app.rail`) deja solo iconos; la preferencia se recuerda en el navegador. En celular pasa a barra superior.
-- **Barra superior** (`.ctx`): migas "Cobranza › Sección" (`#ctx-sec` se actualiza en `irA`), fecha, estado de reportes y botón Ayuda.
-- **Página**: `.titulo-pag` (barra amarilla + título + descripción), luego paneles `.panel` (con `.panel-cab`) sobre fondo `--fondo`.
+- **Encabezado** (`.cab`): fila blanca con logo, módulos (`#nav` → `.nav-item`), "Tu día", buscador (Ctrl K), ayuda y cuenta (`#cab-yo`); franja amarilla con las secciones (`#mod-tabs`), la fecha y el estado de los reportes. En celular los módulos y las secciones se deslizan de lado y la activa queda centrada (`aLaVista`).
+- **Página**: `.titulo-pag` (título + descripción), luego paneles `.panel` (con `.panel-cab`) sobre fondo `--fondo`.
 
 ## Componentes
 
@@ -64,7 +60,7 @@ Claro, de oficina de contraloría, con teclas. Lo amarillo marca y lo gris orden
 
 ## Cómo agregar un módulo nuevo
 
-1. **Menú**: agrega un `<button class="nav-item" data-nav="mimodulo">` con su icono (`<symbol id="i-…">` en `index.html`), nombre y subtítulo, dentro del grupo que corresponda.
+1. **Menú**: agrega la vista al módulo que corresponda en `MODULOS` (`app_js.html`), con su nombre en `TAB_TXT`, su descripción en `TAB_SUB` y su icono en `TAB_IC` (`<symbol id="i-…">` en `index.html`).
 2. **Sección**: agrega `<section class="seccion oculto" id="v-mimodulo">` en `index.html`.
 3. **JS**: agrega `'mimodulo'` a `VISTAS`, una función de pintado a `RENDER` y su nombre/descripción a `GUIA`. El buscador general y las migas lo toman solos.
 4. **Pantalla**: arma con `.titulo-pag`, `.panel`, `.campo`, `.btn`, `accion(...)` y `toast(...)`. No inventes colores, sombras ni esquinas: usa los tokens.
@@ -75,7 +71,7 @@ Un aviso que no se va a mandar (ya pagó, hay convenio, se avisa por otro medio�
 
 ## Pruebas
 
-`pruebas/ui_playwright.js` cubre bienvenida, portada, menú contraído, buscador, guía de estilo, validación de campos, filas de Datos faltantes y fichas. Si cambias una pieza de este sistema, ejecuta las pruebas.
+`pruebas/ui_playwright.js` cubre bienvenida, portada, encabezado, buscador, guía de estilo, validación de campos, filas de Datos faltantes y fichas. Si cambias una pieza de este sistema, ejecuta las pruebas.
 
 
 ## Sin acceso y fuera de horario
@@ -98,5 +94,5 @@ Módulo propio del menú (Calculadora). Una sola pantalla con tres pasos numerad
 - Números de paso: tecla oscura con el número en amarillo (la misma que los botones y la marca de sumadora).
 - Cliente elegido: caja amarillo tenue con regla amarilla a la izquierda (tasa, ID, Rep9 usado).
 - Teclas de atajo (`.calc-rap`): borde inferior de 3 px que se hunde al pulsar. Selector de pena (`.calc-seg`): opción activa en amarillo.
-- Tarjeta de resultado (`.cr-*`): cabecera amarilla con el total en Poppins 34 px y un anillo translúcido (el recurso de la portada), mosaico vigente/vencido (vencido en ladrillo), tabla de libro contable con regla negra sobre el total, avisos en cajas amarillo tenue y dos desplegables ("¿Cómo se calculó?" y "Si no paga ese día").
+- Tarjeta de resultado (`.cr-*`): cabecera amarilla con el total en 34 px y un anillo translúcido (el recurso de la portada), mosaico vigente/vencido (vencido en ladrillo), tabla de libro contable con regla negra sobre el total, avisos en cajas amarillo tenue y dos desplegables ("¿Cómo se calculó?" y "Si no paga ese día").
 - Sin la palabra "tanda" ni "cola de envío" en ningún texto.
