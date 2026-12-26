@@ -5,7 +5,7 @@
  *  nuevas y liquidación de líneas (con motivo y registro).
  * ═══════════════════════════════════════════════════════════════════════════
  *  Hoja Gestion_Lineas (solo se agregan filas; la última de cada línea manda):
- *    A Fecha | B Usuario | C Línea | D Movimiento (ALTA, LIQUIDADA, REACTIVADA) |
+ *    A Fecha | B Usuario | C Línea | D Movimiento (ALTA, LIQUIDADA, REACTIVADA, FONDEO, COBRANZA, NOMBRE, ID) |
  *    E Motivo | F ID del cliente | G Línea relacionada | H Nota
  *  Una línea LIQUIDADA ya no recibe avisos aunque siga en el Rep1 o el Rep9.
  */
@@ -36,13 +36,23 @@ function leerGestion_() {
   })).filter(g => g.linea);
 }
 
-/** Estado vigente por línea: { liquidada, fecha, usuario, motivo, id, relacionada, movimientos[] }. */
+/** Agrega movimientos a Gestion_Lineas en un solo bloque. movs = [{ linea, mov, motivo, id, relacionada, nota }]. */
+function agregarGestion_(movs) {
+  if (!movs.length) return;
+  const sh = asegurarHojaGestion_(), ahora = new Date(), usuario = usuarioActual_().email, num = l => (l ? (Number(l) || l) : '');
+  const r = Math.max(sh.getLastRow(), 2) + 1;
+  sh.getRange(r, 6, movs.length, 1).setNumberFormat('@');   // el ID se guarda tal cual, con sus ceros
+  sh.getRange(r, 1, movs.length, GESTION_HEADERS.length).setValues(filasSeguras_(movs.map(m => [ahora, usuario, num(m.linea), m.mov, m.motivo || '', m.id || '', num(m.relacionada), m.nota || ''])));
+}
+
+/** Estado vigente por línea: { liquidada, fecha, usuario, motivo, id, idManual, relacionada, movimientos[] }. */
 function estadoLineas_() {
   const m = new Map();
   leerGestion_().forEach(g => {
     const x = m.get(g.linea) || { liquidada: false, id: '', movimientos: [] };
     x.movimientos.push(g);
-    if (g.id) x.id = g.id;
+    if (g.mov === 'ID') x.idManual = g.id;   // corregido en la ficha (vacío: vuelve a usarse el del archivo)
+    else if (g.id) x.id = g.id;
     if (g.mov === 'LIQUIDADA') Object.assign(x, { liquidada: true, fecha: g.fecha, usuario: g.usuario, motivo: g.motivo, relacionada: g.relacionada });
     else if (g.mov === 'REACTIVADA') Object.assign(x, { liquidada: false, fecha: g.fecha, usuario: g.usuario, motivo: g.motivo });
     else if (g.mov === 'ALTA' && g.relacionada) x.anterior = g.relacionada;
@@ -85,13 +95,14 @@ function lineasFondeo_() {
   return s;
 }
 
+const MOTIVO_TIPO = { FONDEO: 'Línea de fondeo: no se avisa', COBRANZA: 'Línea de cobranza: sí se avisa' };
+
 /** Marca a mano una línea como Fondeo o Cobranza (queda en Gestion_Lineas). */
 function marcarTipoLinea_(lineaIn, tipo, motivo) {
   const l = normLinea_(lineaIn), t = String(tipo || '').toUpperCase();
   if (!l) return { ok: false, error: 'Indica la línea.' };
   if (t !== 'FONDEO' && t !== 'COBRANZA') return { ok: false, error: 'El tipo debe ser Fondeo o Cobranza.' };
-  const sh = asegurarHojaGestion_();
-  sh.getRange(Math.max(sh.getLastRow(), 2) + 1, 1, 1, GESTION_HEADERS.length).setValues(filasSeguras_([[new Date(), usuarioActual_().email, Number(l) || l, t, String(motivo || (t === 'FONDEO' ? 'Línea de fondeo: no se avisa' : 'Línea de cobranza: sí se avisa')), '', '', '']]));
+  agregarGestion_([{ linea: l, mov: t, motivo: String(motivo || MOTIVO_TIPO[t]) }]);
   registrarCambio_('Gestión', l, 'Tipo de línea', '', t === 'FONDEO' ? 'Fondeo' : 'Cobranza');
   return { ok: true, linea: l, tipo: t };
 }
@@ -167,8 +178,7 @@ function liquidarLinea_(lineaIn, motivo, relacionada) {
   const est = estadoLineas_().get(l);
   if (est && est.liquidada) return { ok: false, error: 'La línea ' + l + ' ya está liquidada desde el ' + est.fecha + '.' };
   const rel = normLinea_(relacionada);
-  const sh = asegurarHojaGestion_();
-  sh.getRange(Math.max(sh.getLastRow(), 2) + 1, 1, 1, GESTION_HEADERS.length).setValues(filasSeguras_([[new Date(), usuarioActual_().email, Number(l) || l, 'LIQUIDADA', mot, '', rel ? (Number(rel) || rel) : '', '']]));
+  agregarGestion_([{ linea: l, mov: 'LIQUIDADA', motivo: mot, relacionada: rel }]);
   registrarCambio_('Gestión', l, 'Liquidada', 'Activa', mot);
   return { ok: true, linea: l };
 }
@@ -179,10 +189,80 @@ function reactivarLinea_(lineaIn, motivo) {
   const est = estadoLineas_().get(l);
   if (!est || !est.liquidada) return { ok: false, error: 'La línea ' + l + ' no está liquidada.' };
   if (mot.length < 4) return { ok: false, campo: 'motivo', error: 'Escribe por qué se reactiva.' };
-  const sh = asegurarHojaGestion_();
-  sh.getRange(Math.max(sh.getLastRow(), 2) + 1, 1, 1, GESTION_HEADERS.length).setValues(filasSeguras_([[new Date(), usuarioActual_().email, Number(l) || l, 'REACTIVADA', mot, '', '', '']]));
+  agregarGestion_([{ linea: l, mov: 'REACTIVADA', motivo: mot }]);
   registrarCambio_('Gestión', l, 'Reactivada', 'Liquidada', mot);
   return { ok: true, linea: l };
+}
+
+/**
+ * Liquida, reactiva o cambia el tipo de varias líneas a la vez, con el mismo motivo.
+ * Las que ya estaban así se omiten y se dice por qué. accion = LIQUIDAR | REACTIVAR | FONDEO | COBRANZA.
+ */
+function accionLineas_(lineasIn, accion, motivo) {
+  const ac = String(accion || '').toUpperCase(), mot = String(motivo || '').trim();
+  const MOV = { LIQUIDAR: 'LIQUIDADA', REACTIVAR: 'REACTIVADA', FONDEO: 'FONDEO', COBRANZA: 'COBRANZA' };
+  if (!MOV[ac]) return { ok: false, error: 'Acción no válida.' };
+  const lineas = Array.from(new Set((Array.isArray(lineasIn) ? lineasIn : []).map(normLinea_).filter(Boolean)));
+  if (!lineas.length) return { ok: false, error: 'Elige al menos una línea.' };
+  if ((ac === 'LIQUIDAR' || ac === 'REACTIVAR') && mot.length < 4) return { ok: false, campo: 'motivo', error: ac === 'LIQUIDAR' ? 'Escribe el motivo de la liquidación.' : 'Escribe por qué se reactivan.' };
+  const est = estadoLineas_(), tipos = tipoLineas_(est), movs = [], cambios = [], omitidas = [];
+  lineas.forEach(l => {
+    const liq = !!(est.get(l) && est.get(l).liquidada), t = tipos.get(l), fondeo = !!(t && t.fondeo);
+    const no = ac === 'LIQUIDAR' && liq ? 'Ya estaba liquidada.' : ac === 'REACTIVAR' && !liq ? 'No estaba liquidada.' : ac === 'FONDEO' && fondeo ? 'Ya era de fondeo.' : ac === 'COBRANZA' && !fondeo ? 'Ya era de cobranza.' : '';
+    if (no) { omitidas.push({ linea: l, motivo: no }); return; }
+    movs.push({ linea: l, mov: MOV[ac], motivo: mot || MOTIVO_TIPO[ac] });
+    cambios.push(ac === 'LIQUIDAR' ? ['Gestión', l, 'Liquidada', 'Activa', mot] : ac === 'REACTIVAR' ? ['Gestión', l, 'Reactivada', 'Liquidada', mot] : ['Gestión', l, 'Tipo de línea', fondeo ? 'Fondeo' : 'Cobranza', ac === 'FONDEO' ? 'Fondeo' : 'Cobranza']);
+  });
+  agregarGestion_(movs);
+  registrarCambios_(cambios);
+  return { ok: true, hechas: movs.length, omitidas: omitidas };
+}
+
+/**
+ * Cambia el nombre o el ID de un cliente desde su ficha. d = { cliente, id }; lo que no venga no se toca.
+ * El nombre se guarda en el catálogo (Correos y Tasas), que es de donde lo toman los avisos. El ID se guarda en
+ * Gestion_Lineas y manda sobre el del archivo de IDs, que no se modifica. Un ID vacío vuelve a usar el del archivo.
+ */
+function guardarIdentidad_(lineaIn, d) {
+  d = d || {};
+  const l = normLinea_(lineaIn);
+  if (!l || !/^\d+$/.test(l)) return { ok: false, error: 'Indica la línea.' };
+  const limpio = t => String(t === null || t === undefined ? '' : t).replace(/\s+/g, ' ').trim();
+  const nombre = limpio(d.cliente), id = limpio(d.id), movs = [], cambios = [];
+  const ss = spreadsheet_(), contacto = leerContactos_().get(l) || null, tasa = leerTasas_().get(l) || null;
+  const r9 = rep9Cargado_(), x9 = r9 ? r9.mapa.get(l) || null : null;
+  const antes = identidadLinea_(l, contacto, tasa, x9), nombreAntes = antes.nombreCatalogo || antes.nombreRep9;
+
+  const cambiaNombre = d.cliente !== undefined && d.cliente !== null && nombre !== nombreAntes;
+  if (cambiaNombre && nombre.length < 3) return { ok: false, campo: 'cliente', error: 'Escribe el nombre del cliente (mínimo 3 letras).' };
+  if (cambiaNombre && nombre.length > 200) return { ok: false, campo: 'cliente', error: 'El nombre es demasiado largo (máximo 200 letras).' };
+  const pideId = d.id !== undefined && d.id !== null;
+  if (pideId && id.length > 40) return { ok: false, campo: 'id', error: 'El ID es demasiado largo (máximo 40 caracteres).' };
+
+  if (cambiaNombre) {
+    const shC = ss.getSheetByName(SHEETS.CORREOS);
+    if (contacto) shC.getRange(contacto.fila, 3, 1, 1).setValues(filasSeguras_([[nombre]]));
+    else {   // la línea solo venía en los reportes: se agrega al catálogo, sin correo ni cuenta todavía
+      const num = x9 ? String(x9[REP9.CLIENTE_ID] || '').replace(/\.0+$/, '') : '';
+      shC.getRange(Math.max(shC.getLastRow(), 2) + 1, 1, 1, 5).setValues(filasSeguras_([[num ? (Number(num) || num) : '', Number(l), nombre, '', '']]));
+    }
+    if (tasa) ss.getSheetByName(SHEETS.TASAS).getRange(tasa.fila, 2, 1, 1).setValues(filasSeguras_([[nombre]]));
+    movs.push({ linea: l, mov: 'NOMBRE', motivo: 'Antes: ' + (nombreAntes || 'sin nombre'), nota: nombre });
+    cambios.push(['Correos', l, 'Nombre del cliente', nombreAntes, nombre]);
+  }
+  if (pideId && id !== antes.id) {
+    const sinPropio = antes.idArchivo || antes.idAlta;              // el que se usaría sin corrección a mano
+    const guardar = id === sinPropio ? '' : id;                     // si es el mismo del archivo, no hace falta corregirlo
+    if (!id && !antes.idManual) return { ok: false, campo: 'id', error: 'Escribe el ID correcto en lugar de borrarlo.' };
+    movs.push({ linea: l, mov: 'ID', motivo: 'Antes: ' + (antes.id || 'sin ID') + (guardar ? '' : sinPropio ? '. Se vuelve a usar ' + sinPropio : ''), id: guardar });
+    cambios.push(['Gestión', l, 'ID del cliente', antes.id, guardar || sinPropio]);
+  }
+  if (!movs.length) return { ok: true, sinCambios: true, linea: l, cliente: nombreAntes, id: antes.id };
+  const eraFondeo = !!(tipoLineas_().get(l) || {}).fondeo;
+  agregarGestion_(movs);
+  registrarCambios_(cambios);
+  const esFondeo = !!(tipoLineas_().get(l) || {}).fondeo;
+  return { ok: true, linea: l, cliente: cambiaNombre ? nombre : nombreAntes, id: identidadLinea_(l, contacto, tasa, x9).id, cambioTipo: eraFondeo !== esFondeo ? (esFondeo ? 'FONDEO' : 'COBRANZA') : '' };
 }
 
 /**

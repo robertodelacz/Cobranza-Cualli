@@ -669,7 +669,7 @@ function calcPreparar_(lineaIn) {
   const com = round2_(num_(fila['*Saldo Comisiones']) + num_(fila['*IVA Saldo Comisiones']));
   const dv = calcDiasVencido_(linea, R.c9.fechaKey);
   const out = {
-    ok: true, linea: linea, cliente: String(fila['Nombre Cliente'] || ''), moneda: String(fila['Moneda'] || 'MXN').toUpperCase(),
+    ok: true, linea: linea, cliente: nombresCatalogo_().get(linea) || String(fila['Nombre Cliente'] || ''), moneda: String(fila['Moneda'] || 'MXN').toUpperCase(),
     corte9: R.c9.fechaKey, corte1: R.c1 ? R.c1.fechaKey : null, rep1Hasta: R.rep1Hasta,
     tasa: t && t.tasa > 0 ? t.tasa : null, tasaOrigen: t && t.tasa > 0 ? 'Catálogo de tasas' : null,
     comisionRep9: com, rep11: dv,
@@ -703,6 +703,7 @@ function calcSaldo_(p) {
     tasaManual: tasa, tasaOrigen: tasaOrigen, pena: { aplica: !!pena.aplica, porcentaje: Number(pena.porcentaje) || 0, comisionCubiertaHasta: pena.comisionCubiertaHasta || null }
   });
   if (!res.ok) return res;
+  res.entrada.cliente = nombresCatalogo_().get(linea) || res.entrada.cliente;   // el nombre del catálogo, igual que en los avisos
   res.otrasLineas = CalcSaldo.lineasDelCliente(R.rep9, Number(linea));
   res.proyeccion = CalcSaldo.proyectarPagoTardio({
     linea: Number(linea), fechaCorte: R.c9.fechaKey, fechaPromesa: p.fechaPromesa, rep9: R.rep9, rep1: R.rep1, rep11: rep11,

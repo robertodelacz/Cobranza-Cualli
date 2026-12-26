@@ -267,7 +267,7 @@ const shot = async (page, n, full) => {
   check('Datos: cada cliente trae sus campos en la misma fila (sin abrir panel)', filas0 > 0 && !!(await page.$('#v-datos .fila-datos input')), filas0 + ' filas');
   check('Datos: barra de avance visible', !!(await page.$('#avance-datos .gran')));
   if (filas0) {
-    const f1 = (await page.$('#v-datos .fila-datos')), inp = await f1.$('input');
+    const f1 = (await page.$('#v-datos .fila-datos')), inp = await f1.$('input[data-campo]');
     await inp.fill('abc'); await inp.press('Tab');
     check('Datos: un valor erróneo se marca en rojo con una explicación', await f1.evaluate(f => !!f.querySelector('.campo.mal .msg, .campo.mal') && /n[úu]mero/i.test(f.textContent)));
     check('Datos: el aviso rojo no borra lo escrito', (await inp.inputValue()) === 'abc');

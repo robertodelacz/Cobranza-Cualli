@@ -76,6 +76,18 @@ function armarCartera_() {
   return { ok: true, corte: r9.corte, lineas: lineas, totales: totales, conAvisos: !!cola };
 }
 
+/** De dónde salen el nombre y el ID de una línea (para la ficha: qué se usa y qué dicen los reportes y el archivo). */
+function identidadLinea_(linea, contacto, tasa, x9) {
+  const archivo = leerIdsArchivo_(), e = estadoLineas_().get(linea) || {};
+  const idArchivo = String((archivo.ids && archivo.ids[linea]) || ''), idManual = e.idManual || '';
+  return {
+    nombreCatalogo: String((contacto && contacto.cliente) || (tasa && tasa.nombre) || '').trim(),
+    nombreRep9: x9 ? String(x9[REP9.NOMBRE] || '').trim() : '',
+    id: idManual || idArchivo || e.id || '', idManual: idManual, idArchivo: idArchivo, idAlta: e.id || '',
+    archivoIds: archivo.ok ? 'ok' : archivo.sinConfig ? 'sin' : 'error', prefijosFondeo: prefijosFondeo_()
+  };
+}
+
 /** Todo lo que se sabe de una línea, para la ficha del cliente. */
 function armarFichaCliente_(lineaIn) {
   const linea = normLinea_(lineaIn);
@@ -100,7 +112,7 @@ function armarFichaCliente_(lineaIn) {
     cuotas: cuotas.map(i => ({ key: i.key, fechaNominal: i.fechaNominal, fechaPago: i.fechaPago, diasHabiles: i.diasHabiles, estado: i.estado, accion: i.accion, total: i.total, moneda: i.moneda, previo: i.previo, vispera: i.vispera })),
     avisos: avisos, ajustes: ajustes, historial: (function () { try { return historialSaldosLinea_(linea, 40); } catch (e) { logErr_('historial saldos', e); return []; } })(),
     contacto: { correo: contacto ? contacto.correo : '', stp: contacto ? contacto.stp : '' },
-    tasa: tasa ? tasa.tasa : null,
+    tasa: tasa ? tasa.tasa : null, identidad: identidadLinea_(linea, contacto, tasa, x),
     gestion: (function () {
       try {
         const est = estadoLineas_(), e = est.get(linea), t = tipoLineas_(est).get(linea);
@@ -219,12 +231,12 @@ function armarHojaTrabajo_() {
 function armarSaldosVencidos_() {
   const r9 = rep9Cargado_();
   if (!r9) return { ok: false, codigo: 'SIN_REP9', error: 'Todavía no hay un Rep9 cargado.' };
-  const filas = [], totales = {};
+  const filas = [], totales = {}, nombres = nombresCatalogo_();
   r9.rows.forEach(x => {
     const linea = normLinea_(x[REP9.LINEA]); if (!linea) return;
     const moneda = String(x[REP9.MONEDA] || 'MXN').trim().toUpperCase() || 'MXN';
     const f = {
-      linea: linea, cliente: String(x[REP9.NOMBRE] || ''), moneda: moneda,
+      linea: linea, cliente: nombres.get(linea) || String(x[REP9.NOMBRE] || ''), moneda: moneda,
       capVigente: round2_(num_(x[REP9.CAP_VIGENTE])), capVencido: round2_(num_(x[REP9.CAP_VENCIDO])),
       intVencido: round2_(num_(x[REP9.INT_VENCIDO])), ivaIntVencido: round2_(num_(x[REP9.IVA_INT_VENCIDO])),
       moratorios: round2_(num_(x[REP9.MORATORIOS])), ivaMoratorios: round2_(num_(x[REP9.IVA_MORATORIOS])),

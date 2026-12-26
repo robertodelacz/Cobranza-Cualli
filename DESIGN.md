@@ -99,3 +99,16 @@ Módulo propio del menú (Calculadora). Una sola pantalla con tres pasos numerad
 - Teclas de atajo (`.calc-rap`): borde inferior de 3 px que se hunde al pulsar. Selector de pena (`.calc-seg`): opción activa en amarillo.
 - Tarjeta de resultado (`.cr-*`): cabecera amarilla con el total en 34 px y un anillo translúcido (el recurso de la portada), mosaico vigente/vencido (vencido en ladrillo), tabla de libro contable con regla negra sobre el total, avisos en cajas amarillo tenue y dos desplegables ("¿Cómo se calculó?" y "Si no paga ese día").
 - Sin la palabra "tanda" ni "cola de envío" en ningún texto.
+
+## Elegir varios
+
+Una sola pieza para todas las listas (`casilla`, `casillaGrupo` y `enlazarMarcas` en app_js): casilla por fila, casilla por grupo (con estado intermedio) y la barra oscura de abajo con lo que se puede hacer.
+
+- La barra solo aparece cuando hay algo elegido: cuántos, cuánto suman, "Elegir los N" (todo el filtro, no solo lo que se ve), "Quitar selección" y las acciones. Mientras está visible se esconde la barra de envío.
+- Lo elegido se conserva al buscar o filtrar y la barra dice si algo no está a la vista. Fila elegida: fondo amarillo tenue con regla amarilla a la izquierda.
+- Toda acción sobre varios abre una ventana con la lista completa antes de confirmar (salvo restaurar, que no quita nada), y en el servidor se guarda de una vez.
+- Dónde: Cartera de clientes, Datos faltantes, Centro de avisos, Próximos vencimientos, Seguimiento (Sin atender, Cobranza administrativa y Promesas) y Pagos y ajustes. A propósito no: reenviar correos y quitar accesos van uno por uno; Saldos, Hoja de trabajo y Bitácora son de consulta.
+
+## Nombre e ID en la ficha del cliente
+
+Primer bloque de la ficha, siempre editable con permiso de catálogo. Debajo de cada campo se dice de dónde sale el dato. El nombre se guarda en el catálogo (Correos y Tasas) y manda sobre los reportes en toda la plataforma; el ID corregido se guarda en Gestion_Lineas y manda sobre el archivo de IDs, que nunca se modifica.

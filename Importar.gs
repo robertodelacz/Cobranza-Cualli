@@ -245,7 +245,7 @@ function catalogoClientes_() {
   const toma = (linea, f) => { const x = m.get(linea) || { linea: linea, cliente: '', numCliente: '', moneda: '', saldoTotal: null, enRep9: false, tasa: null, stp: '', correo: '' }; Object.keys(f).forEach(k => { if (f[k] !== '' && f[k] !== null && f[k] !== undefined) x[k] = f[k]; }); m.set(linea, x); };
   tasas.forEach((t, linea) => toma(linea, { cliente: t.nombre, tasa: t.tasa > 0 ? t.tasa : null }));
   contactos.forEach((c, linea) => toma(linea, { cliente: c.cliente, numCliente: c.numCliente, correo: c.correo, stp: c.stp }));
-  if (r9) r9.mapa.forEach((x, linea) => toma(linea, { cliente: String(x[REP9.NOMBRE] || '').trim(), numCliente: String(x[REP9.CLIENTE_ID] || '').replace(/\.0+$/, ''), moneda: String(x[REP9.MONEDA] || '').trim().toUpperCase(), saldoTotal: saldosDeRep9_(x).saldoTotal, enRep9: true }));
+  if (r9) r9.mapa.forEach((x, linea) => toma(linea, { cliente: (m.get(linea) && m.get(linea).cliente) || String(x[REP9.NOMBRE] || '').trim(), numCliente: String(x[REP9.CLIENTE_ID] || '').replace(/\.0+$/, ''), moneda: String(x[REP9.MONEDA] || '').trim().toUpperCase(), saldoTotal: saldosDeRep9_(x).saldoTotal, enRep9: true }));
   const filas = Array.from(m.values()).map(x => Object.assign(x, { id: ids[x.linea] || '' }));
   filas.sort((a, b) => (a.cliente < b.cliente ? -1 : a.cliente > b.cliente ? 1 : (a.linea < b.linea ? -1 : 1)));
   return { ok: true, filas: filas, corteRep9: r9 ? r9.corte.fechaKey : null, total: filas.length };

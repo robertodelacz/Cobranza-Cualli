@@ -220,26 +220,42 @@ function leerSeguimiento_() {
  * Agrega una anotación. reg = { linea, cliente, tipo, fechaRef, monto, comentario, origen, cuota }.
  * Un pago cierra las promesas abiertas de la línea (cumplidas); una promesa nueva reprograma la anterior.
  */
-function agregarSeguimiento_(reg, usuario) {
+function agregarSeguimiento_(reg, usuario) { return agregarSeguimientos_([reg], usuario)[0]; }
+
+/**
+ * Agrega varias anotaciones de una vez (una sola lectura y una sola escritura de la hoja). Un pago cierra las
+ * promesas abiertas de su línea; una promesa nueva deja las anteriores como reprogramadas. Devuelve los IDs.
+ */
+function agregarSeguimientos_(regs, usuario) {
+  if (!regs.length) return [];
   const sh = asegurarHojaSeguimiento_();
   const ahora = new Date(), todos = leerSeguimiento_(), usados = new Set(todos.map(x => x.id));
-  let id; let n = 0;
-  do { id = 'SG-' + Utilities.formatDate(ahora, TZ, 'yyyyMMddHHmmss') + '-' + (10 + (n++)) + Math.floor(Math.random() * 90 + 10); } while (usados.has(id));
-  const linea = normLinea_(reg.linea);
-  const abiertas = todos.filter(x => x.linea === linea && x.tipo === 'PROMESA' && x.estado === 'ABIERTA');
-  const cierre = (x, estado) => { sh.getRange(x.fila, 12, 1, 3).setValues([[estado, usuario, ahora]]); sh.getRange(x.fila, 14).setNumberFormat('yyyy-mm-dd hh:mm'); };
-  if (reg.tipo === 'PAGO') abiertas.forEach(x => cierre(x, 'CUMPLIDA'));
-  if (reg.tipo === 'PROMESA') abiertas.forEach(x => cierre(x, 'REPROGRAMADA'));
-  const fila = [id, ahora, usuario, linea, reg.cliente || '', reg.tipo, reg.fechaRef ? fechaDeKey_(reg.fechaRef) : '', reg.monto === null || reg.monto === undefined || reg.monto === '' ? '' : num_(reg.monto),
-    String(reg.comentario || '').trim(), reg.origen || 'Bitácora', reg.cuota ? fechaDeKey_(reg.cuota) : '', reg.tipo === 'PROMESA' ? 'ABIERTA' : '', '', ''];
-  const r = Math.max(sh.getLastRow(), 1) + 1;
-  sh.getRange(r, 1, 1, SEGUIMIENTO_HEADERS.length).setValues(filasSeguras_([fila]));
-  sh.getRange(r, 2).setNumberFormat('yyyy-mm-dd hh:mm');
-  sh.getRange(r, 7).setNumberFormat('dd/mm/yyyy');
-  sh.getRange(r, 8).setNumberFormat('$#,##0.00');
-  sh.getRange(r, 11).setNumberFormat('dd/mm/yyyy');
-  sh.getRange(r, 4).setNumberFormat('@').setValue(linea);
-  return id;
+  const sello = 'SG-' + Utilities.formatDate(ahora, TZ, 'yyyyMMddHHmmss') + '-';
+  const abiertas = new Map(), cierres = new Map(), filas = [], ids = [];
+  todos.forEach(x => { if (x.tipo !== 'PROMESA' || x.estado !== 'ABIERTA') return; if (!abiertas.has(x.linea)) abiertas.set(x.linea, []); abiertas.get(x.linea).push(estado => cierres.set(x.fila, estado)); });
+  regs.forEach((reg, n) => {
+    let id; let v = 0;
+    do { id = sello + (10 + n + (v++)) + Math.floor(Math.random() * 90 + 10); } while (usados.has(id));
+    usados.add(id); ids.push(id);
+    const linea = normLinea_(reg.linea);
+    const fila = [id, ahora, usuario, linea, reg.cliente || '', reg.tipo, reg.fechaRef ? fechaDeKey_(reg.fechaRef) : '', reg.monto === null || reg.monto === undefined || reg.monto === '' ? '' : num_(reg.monto),
+      String(reg.comentario || '').trim(), reg.origen || 'Bitácora', reg.cuota ? fechaDeKey_(reg.cuota) : '', reg.tipo === 'PROMESA' ? 'ABIERTA' : '', '', ''];
+    if (reg.tipo === 'PAGO' || reg.tipo === 'PROMESA') {
+      (abiertas.get(linea) || []).forEach(cerrar => cerrar(reg.tipo === 'PAGO' ? 'CUMPLIDA' : 'REPROGRAMADA'));
+      abiertas.set(linea, reg.tipo === 'PROMESA' ? [estado => { fila[11] = estado; fila[12] = usuario; fila[13] = ahora; }] : []);
+    }
+    filas.push(fila);
+  });
+  cierres.forEach((estado, f) => { sh.getRange(f, 12, 1, 3).setValues([[estado, usuario, ahora]]); sh.getRange(f, 14).setNumberFormat('yyyy-mm-dd hh:mm'); });
+  const r = Math.max(sh.getLastRow(), 1) + 1, m = filas.length;
+  sh.getRange(r, 4, m, 1).setNumberFormat('@');
+  sh.getRange(r, 1, m, SEGUIMIENTO_HEADERS.length).setValues(filasSeguras_(filas));
+  sh.getRange(r, 2, m, 1).setNumberFormat('yyyy-mm-dd hh:mm');
+  sh.getRange(r, 7, m, 1).setNumberFormat('dd/mm/yyyy');
+  sh.getRange(r, 8, m, 1).setNumberFormat('$#,##0.00');
+  sh.getRange(r, 11, m, 1).setNumberFormat('dd/mm/yyyy');
+  sh.getRange(r, 14, m, 1).setNumberFormat('yyyy-mm-dd hh:mm');
+  return ids;
 }
 
 /** Si se restaura un aviso descartado, lo que se anotó por ese descarte se anula. */
@@ -322,6 +338,8 @@ function armarSeguimiento_() {
   const r11 = leerRep11_();
   const lineas = r11.cargado ? lineasRep11_(r11.filas) : [];
   const F = r11.cargado ? r11.corte.fechaReporte : null;
+  const nombres = nombresCatalogo_();
+  lineas.forEach(l => { l.cliente = nombres.get(l.linea) || l.cliente; });
   const mapa = new Map(lineas.map(l => [l.linea, l]));
   const seg = leerSeguimiento_();
   const porLinea = new Map();
@@ -361,7 +379,7 @@ function armarSeguimiento_() {
     // ¿Alguien anotó algo de ESTA cuota? (una anotación sin cuota cuenta si es de ese día de pago en adelante)
     const deCuota = ent.filter(x => x.estado !== 'ANULADA' && (x.cuota === a.venc || (!x.cuota && x.fecha.slice(0, 10) >= pago)));
     const ult = deCuota.length ? deCuota[deCuota.length - 1] : null;
-    porConfirmar.push({ linea: a.linea, cliente: a.cliente || (l ? l.cliente : ''), cuota: a.venc, pagoDia: pago, total: a.total, previo: a.previo, vispera: a.vispera,
+    porConfirmar.push({ linea: a.linea, cliente: nombres.get(a.linea) || a.cliente || (l ? l.cliente : ''), cuota: a.venc, pagoDia: pago, total: a.total, previo: a.previo, vispera: a.vispera,
       estado: st, dias: l ? l.dias : null, rango: l ? l.rango : null, vencido: l ? l.vencido : null, moneda: l ? l.moneda : 'MXN', gestion: g.estado,
       promesaFecha: g.promesa ? g.promesa.fechaRef : null, diasDesdePago: diffDays_(pago, hoy), sinGestion: !ult,
       accion: ult ? { tipo: ult.tipo, tipoTxt: ult.tipoTxt, fecha: ult.fecha, usuario: ult.usuario, comentario: ult.comentario } : null });
@@ -369,7 +387,7 @@ function armarSeguimiento_() {
   porConfirmar.sort((a, b) => a.cuota < b.cuota ? -1 : a.cuota > b.cuota ? 1 : 0);
 
   // Promesas abiertas
-  const promesas = seg.filter(x => x.tipo === 'PROMESA' && x.estado === 'ABIERTA').map(x => ({ id: x.id, linea: x.linea, cliente: x.cliente, fechaRef: x.fechaRef, monto: x.monto,
+  const promesas = seg.filter(x => x.tipo === 'PROMESA' && x.estado === 'ABIERTA').map(x => ({ id: x.id, linea: x.linea, cliente: nombres.get(x.linea) || x.cliente, fechaRef: x.fechaRef, monto: x.monto,
     comentario: x.comentario, usuario: x.usuario, creada: x.fecha, cuota: x.cuota, dias: x.fechaRef ? diffDays_(hoy, x.fechaRef) : null,
     enRep11: mapa.has(x.linea), vencido: mapa.has(x.linea) ? mapa.get(x.linea).vencido : null, moneda: mapa.has(x.linea) ? mapa.get(x.linea).moneda : 'MXN' }))
     .sort((a, b) => (a.fechaRef || '9999') < (b.fechaRef || '9999') ? -1 : 1);
@@ -500,6 +518,7 @@ function armarCarteraVencida_(fecha) {
   leerSeguimiento_().forEach(x => { if (!x.linea) return; if (!seg.has(x.linea)) seg.set(x.linea, []); seg.get(x.linea).push(x); });
   const pesos = o => { const r = {}; Object.keys(o).forEach(k => r[k] = { n: o[k].n, monto: o[k].cent / 100 }); return r; };
 
+  const nombres = nombresCatalogo_();
   const lineas = [];
   act.lineas.forEach(l => {
     if (l.contratos === 0) return;                                   // ningún contrato llega al mínimo de días
@@ -513,7 +532,7 @@ function armarCarteraVencida_(fecha) {
     (liquidados.get(l.linea) || []).forEach(x => detalle.push({ contrato: x.contrato, vencido: x.cent / 100, dias: x.dias, cuenta: true, evento: 'LIQUIDADO' }));
     detalle.sort((a, b) => (a.cuenta === b.cuenta ? 0 : a.cuenta ? -1 : 1) || (a.contrato < b.contrato ? -1 : 1));
     lineas.push({
-      linea: l.linea, numCliente: l.numCliente, cliente: l.cliente, moneda: l.moneda, saldo: l.cent / 100, dias: l.dias, contratos: l.contratos,
+      linea: l.linea, numCliente: l.numCliente, cliente: nombres.get(l.linea) || l.cliente, moneda: l.moneda, saldo: l.cent / 100, dias: l.dias, contratos: l.contratos,
       evento: !pre ? null : prevCuenta ? 'PERMANECE' : (p ? 'CRUZO' : 'NUEVA'),
       saldoPrevio: pre ? previoCent / 100 : null, diasPrevios: prevCuenta ? p.dias : null,
       deltaSaldo: pre ? (l.cent - previoCent) / 100 : null, deltaDias: prevCuenta ? l.dias - p.dias : null,
@@ -531,7 +550,7 @@ function armarCarteraVencida_(fecha) {
     if (p.contratos === 0 || act.lineas.has(p.linea) && act.lineas.get(p.linea).contratos > 0) return;
     const enAct = act.lineas.get(p.linea);
     const g = estadoGestion_(seg.get(p.linea) || [], !!enAct, hoy);
-    salidas.push({ linea: p.linea, numCliente: p.numCliente, cliente: p.cliente, moneda: p.moneda, saldoPrevio: p.cent / 100, diasPrevios: p.dias,
+    salidas.push({ linea: p.linea, numCliente: p.numCliente, cliente: nombres.get(p.linea) || p.cliente, moneda: p.moneda, saldoPrevio: p.cent / 100, diasPrevios: p.dias,
       motivo: enAct ? 'SOLO_RECIENTES' : 'NO_APARECE', gestion: g.estado, ultimo: g.ultimo ? { tipoTxt: g.ultimo.tipoTxt, fecha: g.ultimo.fecha } : null });
   });
   salidas.sort((a, b) => b.saldoPrevio - a.saldoPrevio);

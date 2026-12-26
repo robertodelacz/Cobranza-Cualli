@@ -330,14 +330,14 @@ function auditarCatalogos_() {
   const rep9 = sh9 ? leerCache_(sh9, 30) : [];
   const tasas = leerTasas_(), contactos = leerContactos_();
   const out = { cartera: rep9.length, sinTasa: [], sinCorreo: [], correoInvalido: [], sinStp: [], tasasDuplicadas: [], contactosDuplicados: [], fondeo: 0 };
-  const fondeo = lineasFondeo_(), liquidadas = lineasLiquidadas_();
+  const fondeo = lineasFondeo_(), liquidadas = lineasLiquidadas_(), nombres = nombresCatalogo_(contactos, tasas);
   rep9.forEach(r => {
     const l = normLinea_(r[REP9.LINEA]);
     if (!l) return;
     if (liquidadas.has(l)) { out.cartera--; return; }
     const esFondeo = fondeo.has(l);
     if (esFondeo) out.fondeo++;
-    const nombre = String(r[REP9.NOMBRE] || '');
+    const nombre = nombres.get(l) || String(r[REP9.NOMBRE] || '');
     const saldo = num_(r[REP9.SALDO_TOTAL]);
     const base = { linea: l, cliente: nombre, saldo: saldo, moneda: String(r[REP9.MONEDA] || '') };
     if (!tasas.has(l)) out.sinTasa.push(base);

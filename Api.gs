@@ -35,17 +35,17 @@ function archivosDesactualizados_() {
     ['Config', () => typeof cfg_ === 'function' && typeof VERSION === 'string', 'cfg_'],
     ['Calendario', () => typeof cargarCalendario_ === 'function', 'cargarCalendario_'],
     ['Tandas', () => typeof longitudTanda_ === 'function', 'longitudTanda_'],
-    ['Datos', () => typeof round2_ === 'function', 'round2_'],
+    ['Datos', () => typeof nombresCatalogo_ === 'function', 'nombresCatalogo_'],
     ['Motor', () => typeof calcularCola_ === 'function', 'calcularCola_'],
-    ['Cartera', () => typeof armarHojaTrabajo_ === 'function', 'armarHojaTrabajo_'],
+    ['Cartera', () => typeof identidadLinea_ === 'function', 'identidadLinea_'],
     ['Email', () => typeof construirCorreo_ === 'function', 'construirCorreo_'],
     ['Sender', () => typeof previsualizar_ === 'function', 'previsualizar_'],
     ['Chat', () => typeof chatEnviar_ === 'function', 'chatEnviar_'],
     ['Setup', () => typeof inicializarV2 === 'function', 'inicializarV2'],
     ['Seguridad', () => typeof protegerHojasCriticas_ === 'function', 'protegerHojasCriticas_'],
-    ['Seguimiento', () => typeof armarExporteEnvios_ === 'function', 'armarExporteEnvios_'],
+    ['Seguimiento', () => typeof agregarSeguimientos_ === 'function', 'agregarSeguimientos_'],
     ['Importar', () => typeof aplicarImportacion === 'function', 'aplicarImportacion'],
-    ['Clientes', () => typeof armarCarteraClientes_ === 'function', 'armarCarteraClientes_']
+    ['Clientes', () => typeof accionLineas_ === 'function', 'accionLineas_']
   ];
   return centinelas.filter(c => { try { return !c[1](); } catch (e) { return true; } }).map(c => ({ archivo: c[0], funcion: c[2] }));
 }
@@ -320,7 +320,7 @@ function descartarAvisos(keys, motivo, detalle, fecha) {
       }
       // Lo que se supo del cliente (pagó o prometió pagar) también queda en la bitácora de seguimiento.
       let seguimiento = 0;
-      pendSeg.forEach(p => { try { agregarSeguimiento_({ linea: p.linea, cliente: p.cliente, tipo: p.tipo, fechaRef: p.fechaRef, cuota: p.cuota, comentario: p.comentario, origen: 'Descarte ' + p.id }, u.email); seguimiento++; } catch (e) { logErr_('seguimiento desde descarte', e); } });
+      try { seguimiento = agregarSeguimientos_(pendSeg.map(p => ({ linea: p.linea, cliente: p.cliente, tipo: p.tipo, fechaRef: p.fechaRef, cuota: p.cuota, comentario: p.comentario, origen: 'Descarte ' + p.id })), u.email).length; } catch (e) { logErr_('seguimiento desde descarte', e); }
       return { ok: true, descartados: filas.length, omitidos: omitidos, seguimiento: seguimiento };
     });
   });
@@ -328,17 +328,26 @@ function descartarAvisos(keys, motivo, detalle, fecha) {
 
 /** Regresa un aviso descartado a la cola (si todavía le toca, vuelve a aparecer). */
 function restaurarDescarte(id) {
+  const r = restaurarDescartes([id]);
+  if (!r.ok) return r;
+  return r.restaurados ? { ok: true, id: String(id) } : { ok: false, error: 'Ese descarte ya no está activo.' };
+}
+
+/** Lo mismo para varios descartes a la vez. Los que ya no estaban activos se omiten. */
+function restaurarDescartes(ids) {
   return envolver_(() => {
     requerir_('enviar');
-    const u = usuarioActual_();
+    const u = usuarioActual_(), pedidos = new Set((Array.isArray(ids) ? ids : []).map(String).filter(Boolean));
+    if (!pedidos.size) return { ok: false, error: 'Elige al menos un aviso para restaurar.' };
     return conCandado_(() => {
-      const d = leerDescartes_().find(x => x.id === String(id || '') && x.estado === 'ACTIVO');
-      if (!d) return { ok: false, error: 'Ese descarte ya no está activo.' };
+      const activos = leerDescartes_().filter(x => pedidos.has(x.id) && x.estado === 'ACTIVO');
       const sh = spreadsheet_().getSheetByName(SHEETS.DESCARTES);
-      sh.getRange(d.fila, 11, 1, 3).setValues([['RESTAURADO', u.email, new Date()]]);
-      sh.getRange(d.fila, 13).setNumberFormat('yyyy-mm-dd hh:mm');
-      anularSeguimientoDeDescarte_(d.id, u.email);
-      return { ok: true, id: d.id };
+      activos.forEach(d => {
+        sh.getRange(d.fila, 11, 1, 3).setValues([['RESTAURADO', u.email, new Date()]]);
+        sh.getRange(d.fila, 13).setNumberFormat('yyyy-mm-dd hh:mm');
+        anularSeguimientoDeDescarte_(d.id, u.email);
+      });
+      return { ok: true, restaurados: activos.length, omitidos: pedidos.size - activos.length };
     });
   });
 }
@@ -379,6 +388,28 @@ function anularAjuste(id, motivo) {
     const m = String(motivo || '').trim();
     if (m.length < 5) return { ok: false, error: 'Escribe por qué se anula (mínimo 5 caracteres).' };
     return conCandado_(() => { cambiarEstadoAjuste_(String(id), 'ANULADO', m); return { ok: true }; });
+  });
+}
+
+/** Aprueba o anula varios ajustes. Cada uno se revisa por separado: los que no se puedan se devuelven con su razón. */
+function resolverAjustes(ids, accion, motivo) {
+  return envolver_(() => {
+    const aprobar = accion === 'APROBAR', m = String(motivo || '').trim();
+    if (!aprobar && accion !== 'ANULAR') return { ok: false, error: 'Acción no válida.' };
+    requerir_(aprobar ? 'aprobar' : 'ajustar');
+    if (!aprobar && m.length < 5) return { ok: false, error: 'Escribe por qué se anulan (mínimo 5 caracteres).' };
+    const lista = Array.from(new Set((Array.isArray(ids) ? ids : []).map(String).filter(Boolean)));
+    if (!lista.length) return { ok: false, error: 'Elige al menos un ajuste.' };
+    return conCandado_(() => {
+      const omitidos = [], estados = new Map(leerAjustes_().map(a => [a.id, a.estado])); let hechos = 0;
+      lista.forEach(id => {
+        try {
+          if (!aprobar && ['ACTIVO', 'PENDIENTE'].indexOf(estados.get(id)) < 0) throw new Error('El ajuste ya estaba anulado.');
+          cambiarEstadoAjuste_(id, aprobar ? 'ACTIVO' : 'ANULADO', m); hechos++;
+        } catch (e) { omitidos.push({ id: id, motivo: String(e && e.message || e) }); }
+      });
+      return { ok: true, hechos: hechos, omitidos: omitidos };
+    });
   });
 }
 
@@ -447,10 +478,14 @@ function getFichaLinea(linea) {
   });
 }
 
-function registrarCambio_(hoja, linea, campo, antes, despues) {
+function registrarCambio_(hoja, linea, campo, antes, despues) { registrarCambios_([[hoja, linea, campo, antes, despues]]); }
+
+/** Varios cambios en un solo bloque. filas = [[hoja, línea, campo, antes, después]]. */
+function registrarCambios_(filas) {
   const sh = spreadsheet_().getSheetByName(SHEETS.CAMBIOS);
-  if (!sh) return;
-  sh.getRange(Math.max(sh.getLastRow(), 1) + 1, 1, 1, 7).setValues(filasSeguras_([[new Date(), usuarioActual_().email, hoja, linea, campo, antes, despues]]));
+  if (!sh || !filas.length) return;
+  const ahora = new Date(), usuario = usuarioActual_().email;
+  sh.getRange(Math.max(sh.getLastRow(), 1) + 1, 1, filas.length, 7).setValues(filasSeguras_(filas.map(f => [ahora, usuario].concat(f))));
 }
 
 function guardarTasa(linea, nombre, tasa) {
@@ -491,7 +526,7 @@ function guardarContacto(linea, cliente, correos, stp) {
       const previo = leerContactos_().get(l);
       if (previo) {
         sh.getRange(previo.fila, 5).setNumberFormat('@');
-        sh.getRange(previo.fila, 3, 1, 3).setValues(filasSeguras_([[cliente || previo.cliente, lista.join(', '), cuenta]]));
+        sh.getRange(previo.fila, 3, 1, 3).setValues(filasSeguras_([[previo.cliente || cliente, lista.join(', '), cuenta]]));
         registrarCambio_('Correos', l, 'Correos / STP', previo.correo + ' | ' + previo.stp, lista.join(', ') + ' | ' + cuenta);
       } else {
         const sh9 = spreadsheet_().getSheetByName(SHEETS.CACHE_REP9);
@@ -653,57 +688,90 @@ function getSeguimientoLinea(linea) { return envolver_(() => { requerir_('ver');
 function validarRep11(rows) { return envolver_(() => { requerir_('seguimiento'); return validarRep11_(rows); }); }
 function guardarRep11(rows, meta) { return envolver_(() => { requerir_('seguimiento'); return conCandado_(() => guardarRep11_(rows, meta || {})); }); }
 
+/** Revisa lo que se va a anotar (sin la línea). Devuelve { error } o los datos ya limpios. */
+function validarSeguimiento_(reg) {
+  const tipo = String(reg.tipo || ''), hoy = hoyKey_();
+  const fechaRef = String(reg.fechaRef || '').trim(), coment = String(reg.comentario || '').trim();
+  if (!TIPOS_SEG[tipo]) return { error: 'Elige qué pasó con el cliente.' };
+  if (tipo === 'PAGO' || tipo === 'PROMESA') {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(fechaRef)) return { error: tipo === 'PAGO' ? 'Indica el día en que pagó.' : 'Indica el día que prometió pagar.' };
+    if (tipo === 'PAGO' && fechaRef > hoy) return { error: 'El día de pago no puede ser futuro.' };
+    if (tipo === 'PROMESA' && fechaRef < hoy) return { error: 'La fecha prometida no puede ser anterior a hoy.' };
+    if (tipo === 'PROMESA' && diffDays_(hoy, fechaRef) > 365) return { error: 'Esa fecha prometida está demasiado lejos. Revísala.' };
+  }
+  if ((tipo === 'NOTA' || tipo === 'ACUERDO') && coment.length < 3) return { error: 'Escribe un comentario.' };
+  const monto = reg.monto === '' || reg.monto === null || reg.monto === undefined ? '' : num_(reg.monto);
+  if (monto !== '' && monto < 0) return { error: 'El monto no puede ser negativo.' };
+  return { tipo: tipo, fechaRef: fechaRef, comentario: coment, monto: monto };
+}
+const cuotaSeg_ = c => /^\d{4}-\d{2}-\d{2}$/.test(String(c || '')) ? String(c) : '';
+
 /** reg = { linea, tipo, fechaRef, monto, comentario, cuota }. Una anotación de la bitácora de cobranza. */
 function registrarSeguimiento(reg) {
   return envolver_(() => {
     requerir_('seguimiento');
     reg = reg || {};
-    const linea = normLinea_(reg.linea), tipo = String(reg.tipo || ''), hoy = hoyKey_();
-    const fechaRef = String(reg.fechaRef || '').trim(), coment = String(reg.comentario || '').trim();
+    const linea = normLinea_(reg.linea);
     if (!linea || !/^\d+$/.test(linea)) return { ok: false, error: 'Falta la línea de crédito.' };
-    if (!TIPOS_SEG[tipo]) return { ok: false, error: 'Elige qué pasó con el cliente.' };
-    if (tipo === 'PAGO' || tipo === 'PROMESA') {
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(fechaRef)) return { ok: false, error: tipo === 'PAGO' ? 'Indica el día en que pagó.' : 'Indica el día que prometió pagar.' };
-      if (tipo === 'PAGO' && fechaRef > hoy) return { ok: false, error: 'El día de pago no puede ser futuro.' };
-      if (tipo === 'PROMESA' && fechaRef < hoy) return { ok: false, error: 'La fecha prometida no puede ser anterior a hoy.' };
-      if (tipo === 'PROMESA' && diffDays_(hoy, fechaRef) > 365) return { ok: false, error: 'Esa fecha prometida está demasiado lejos. Revísala.' };
-    }
-    if ((tipo === 'NOTA' || tipo === 'ACUERDO') && coment.length < 3) return { ok: false, error: 'Escribe un comentario.' };
-    const monto = reg.monto === '' || reg.monto === null || reg.monto === undefined ? '' : num_(reg.monto);
-    if (monto !== '' && monto < 0) return { ok: false, error: 'El monto no puede ser negativo.' };
-    const cuota = /^\d{4}-\d{2}-\d{2}$/.test(String(reg.cuota || '')) ? String(reg.cuota) : '';
+    const v = validarSeguimiento_(reg);
+    if (v.error) return { ok: false, error: v.error };
     const u = usuarioActual_();
     return conCandado_(() => {
       let cliente = String(reg.cliente || '').slice(0, 200);
       if (!cliente) { const l = lineasRep11_(leerRep11_().filas).find(x => x.linea === linea); cliente = l ? l.cliente : ''; }
-      const id = agregarSeguimiento_({ linea: linea, cliente: cliente, tipo: tipo, fechaRef: fechaRef, monto: monto, comentario: coment, origen: 'Bitácora', cuota: cuota }, u.email);
+      const id = agregarSeguimiento_({ linea: linea, cliente: cliente, tipo: v.tipo, fechaRef: v.fechaRef, monto: v.monto, comentario: v.comentario, origen: 'Bitácora', cuota: cuotaSeg_(reg.cuota) }, u.email);
       return { ok: true, id: id };
     });
   });
 }
 
-/** Cierra una promesa: INCUMPLIDA, o REPROGRAMADA con nueva fecha (la nueva queda como promesa abierta). */
-function cerrarPromesa(id, resultado, nuevaFecha, nota) {
+/** La misma anotación para varios clientes. items = [{ linea, cliente, cuota }]; reg = { tipo, fechaRef, comentario }. */
+function registrarSeguimientoVarios(items, reg) {
   return envolver_(() => {
     requerir_('seguimiento');
-    const u = usuarioActual_(), res = String(resultado || ''), hoy = hoyKey_();
+    const vistos = new Set(), lista = [];
+    (Array.isArray(items) ? items : []).forEach(it => {
+      const linea = normLinea_(it && it.linea), cuota = cuotaSeg_(it && it.cuota), k = linea + '|' + cuota;
+      if (!linea || !/^\d+$/.test(linea) || vistos.has(k)) return;
+      vistos.add(k); lista.push({ linea: linea, cuota: cuota, cliente: String(it.cliente || '').slice(0, 200) });
+    });
+    if (!lista.length) return { ok: false, error: 'Elige al menos un cliente.' };
+    const v = validarSeguimiento_(Object.assign({}, reg, { monto: '' }));   // el monto es de cada cliente: no se anota igual para todos
+    if (v.error) return { ok: false, error: v.error };
+    const u = usuarioActual_();
+    return conCandado_(() => ({ ok: true, anotados: agregarSeguimientos_(lista.map(x => Object.assign(x, { tipo: v.tipo, fechaRef: v.fechaRef, monto: '', comentario: v.comentario, origen: 'Bitácora' })), u.email).length }));
+  });
+}
+
+/** Cierra una promesa: INCUMPLIDA, o REPROGRAMADA con nueva fecha (la nueva queda como promesa abierta). */
+function cerrarPromesa(id, resultado, nuevaFecha, nota) {
+  const r = cerrarPromesas([id], resultado, nuevaFecha, nota);
+  if (!r.ok) return r;
+  return r.cerradas ? { ok: true } : { ok: false, error: 'Esa promesa ya está cerrada.' };
+}
+
+/** Cierra varias promesas con el mismo resultado. Las que ya estaban cerradas se omiten. */
+function cerrarPromesas(ids, resultado, nuevaFecha, nota) {
+  return envolver_(() => {
+    requerir_('seguimiento');
+    const u = usuarioActual_(), res = String(resultado || ''), hoy = hoyKey_(), txt = String(nota || '').trim();
+    const pedidas = new Set((Array.isArray(ids) ? ids : []).map(String).filter(Boolean));
+    if (!pedidas.size) return { ok: false, error: 'Elige al menos una promesa.' };
     if (['INCUMPLIDA', 'REPROGRAMADA'].indexOf(res) < 0) return { ok: false, error: 'Resultado no válido.' };
     if (res === 'REPROGRAMADA') {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(String(nuevaFecha || ''))) return { ok: false, error: 'Indica la nueva fecha prometida.' };
       if (nuevaFecha < hoy) return { ok: false, error: 'La nueva fecha no puede ser anterior a hoy.' };
     }
     return conCandado_(() => {
-      const p = leerSeguimiento_().find(x => x.id === String(id || '') && x.tipo === 'PROMESA' && x.estado === 'ABIERTA');
-      if (!p) return { ok: false, error: 'Esa promesa ya está cerrada.' };
+      const ps = leerSeguimiento_().filter(x => pedidas.has(x.id) && x.tipo === 'PROMESA' && x.estado === 'ABIERTA');
       if (res === 'REPROGRAMADA') {
-        agregarSeguimiento_({ linea: p.linea, cliente: p.cliente, tipo: 'PROMESA', fechaRef: nuevaFecha, monto: p.monto, comentario: String(nota || '').trim() || 'Reprogramada', origen: 'Bitácora', cuota: p.cuota }, u.email);
+        agregarSeguimientos_(ps.map(p => ({ linea: p.linea, cliente: p.cliente, tipo: 'PROMESA', fechaRef: nuevaFecha, monto: p.monto, comentario: txt || 'Reprogramada', origen: 'Bitácora', cuota: p.cuota })), u.email);
       } else {
         const sh = spreadsheet_().getSheetByName(SHEETS.SEGUIMIENTO);
-        sh.getRange(p.fila, 12, 1, 3).setValues([['INCUMPLIDA', u.email, new Date()]]);
-        sh.getRange(p.fila, 14).setNumberFormat('yyyy-mm-dd hh:mm');
-        if (String(nota || '').trim()) agregarSeguimiento_({ linea: p.linea, cliente: p.cliente, tipo: 'NOTA', comentario: 'Promesa incumplida: ' + String(nota).trim(), origen: 'Bitácora' }, u.email);
+        ps.forEach(p => { sh.getRange(p.fila, 12, 1, 3).setValues([['INCUMPLIDA', u.email, new Date()]]); sh.getRange(p.fila, 14).setNumberFormat('yyyy-mm-dd hh:mm'); });
+        if (txt) agregarSeguimientos_(ps.map(p => ({ linea: p.linea, cliente: p.cliente, tipo: 'NOTA', comentario: 'Promesa incumplida: ' + txt, origen: 'Bitácora' })), u.email);
       }
-      return { ok: true };
+      return { ok: true, cerradas: ps.length, omitidas: pedidas.size - ps.length };
     });
   });
 }
@@ -716,13 +784,9 @@ function confirmarPagosProbables(items) {
     return conCandado_(() => {
       const s = armarSeguimiento_();
       const validos = new Map(s.porConfirmar.filter(x => x.estado === 'PROBABLE_PAGO').map(x => [x.linea + '|' + x.cuota, x]));
-      let n = 0;
-      (Array.isArray(items) ? items : []).forEach(it => {
-        const x = validos.get(String(it.linea) + '|' + String(it.cuota)); if (!x) return;
-        agregarSeguimiento_({ linea: x.linea, cliente: x.cliente, tipo: 'PAGO', fechaRef: '', cuota: x.cuota, comentario: 'Ya no aparece en el Rep 11 del ' + fechaDMA_(s.rep11.fechaReporte), origen: 'Rep 11' }, u.email);
-        n++;
-      });
-      return { ok: true, confirmados: n };
+      const pagos = (Array.isArray(items) ? items : []).map(it => validos.get(String(it.linea) + '|' + String(it.cuota))).filter((x, n, a) => x && a.indexOf(x) === n);
+      agregarSeguimientos_(pagos.map(x => ({ linea: x.linea, cliente: x.cliente, tipo: 'PAGO', fechaRef: '', cuota: x.cuota, comentario: 'Ya no aparece en el Rep 11 del ' + fechaDMA_(s.rep11.fechaReporte), origen: 'Rep 11' })), u.email);
+      return { ok: true, confirmados: pagos.length };
     });
   });
 }
@@ -752,6 +816,10 @@ function altaLinea(d) {
   });
 }
 function liquidarLinea(linea, motivo, relacionada) { return envolver_(() => { requerir_('catalogo'); return conCandado_(() => liquidarLinea_(linea, motivo, relacionada)); }); }
+/** Liquidar, reactivar, o marcar como fondeo o cobranza varias líneas a la vez. */
+function accionLineas(lineas, accion, motivo) { return envolver_(() => { requerir_('catalogo'); return conCandado_(() => accionLineas_(lineas, accion, motivo)); }); }
+/** Cambiar el nombre o el ID de un cliente desde su ficha. d = { cliente, id }. */
+function guardarIdentidad(linea, d) { return envolver_(() => { requerir_('catalogo'); return conCandado_(() => guardarIdentidad_(linea, d)); }); }
 function reactivarLinea(linea, motivo) { return envolver_(() => { requerir_('catalogo'); return conCandado_(() => reactivarLinea_(linea, motivo)); }); }
 
 function getFichaCliente(linea) { return envolver_(() => { requerir_('ver'); return armarFichaCliente_(linea); }); }

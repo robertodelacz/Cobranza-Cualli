@@ -180,7 +180,7 @@ function letraACol_(L) { return String(L || '').trim().toUpperCase().split('').r
  * Devuelve { ok, ids: { línea: ID }, total, duplicadas }. Nunca lanza: si falla, devuelve ok:false con el motivo,
  * para que la plataforma siga funcionando sin el ID.
  */
-function leerIdsClientes_(forzar) {
+function leerIdsArchivo_(forzar) {
   const crudo = cfgStr_('ID_ARCHIVO_SHEETS', '');
   if (!crudo) return { ok: false, sinConfig: true, ids: {}, error: 'No hay archivo de IDs configurado.' };
   const m = crudo.match(/\/d\/([A-Za-z0-9_-]+)/), archivoId = m ? m[1] : crudo.trim();
@@ -211,6 +211,20 @@ function leerIdsClientes_(forzar) {
     logErr_('ids de clientes', e);
     return { ok: false, ids: {}, error: 'No pude abrir el archivo de IDs: ' + String(e && e.message ? e.message : e) + ' Revisa que esté compartido con la cuenta que instaló la plataforma.' };
   }
+}
+
+/**
+ * El ID de cada línea, como lo usa toda la plataforma. Manda, en este orden: el ID corregido a mano en la
+ * ficha del cliente, el del archivo de IDs y el que se capturó al dar de alta la línea.
+ * Si el archivo no se pudo leer pero hay IDs propios, esos se siguen usando (error dice qué pasó con el archivo).
+ */
+function leerIdsClientes_(forzar) {
+  const r = leerIdsArchivo_(forzar), propios = {}, manuales = {};
+  try {
+    estadoLineas_().forEach((x, l) => { if (x.id) propios[l] = x.id; if (x.idManual) manuales[l] = x.idManual; });
+  } catch (e) { logErr_('ids de la ficha', e); }
+  if (!Object.keys(propios).length && !Object.keys(manuales).length) return r;
+  return Object.assign({}, r, { ok: true, ids: Object.assign({}, propios, r.ids || {}, manuales) });
 }
 
 // ─── HISTÓRICO (cada carga deja su foto; nunca se borra) ───────────────────
@@ -409,6 +423,17 @@ function leerContactos_() {
     map.set(linea, { numCliente: r[0], cliente: r[2], correo: String(r[3] || '').trim(), stp: String(r[4] || '').trim(), fila: i + 3, duplicado: false });
   });
   return map;
+}
+
+/**
+ * Map línea → nombre del cliente en el catálogo (hoja Correos y, si ahí no está, hoja Tasas).
+ * Es el nombre que sale en los avisos; los reportes solo se usan para las líneas que no están en el catálogo.
+ */
+function nombresCatalogo_(contactos, tasas) {
+  const m = new Map(), toma = (n, l) => { const t = String(n === null || n === undefined ? '' : n).trim(); if (t) m.set(l, t); };
+  (tasas || leerTasas_()).forEach((t, l) => toma(t.nombre, l));
+  (contactos || leerContactos_()).forEach((c, l) => toma(c.cliente, l));
+  return m;
 }
 
 // ─── AJUSTES DE SALDO ──────────────────────────────────────────────────────
