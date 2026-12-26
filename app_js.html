@@ -260,7 +260,7 @@ const vistasDe = m => m.vistas.filter(vistaVisible);
 const inicioRol = () => (rolActual() === 'COBRANZA' ? 'seg' : 'hoy');
 function pintarNav() {
   const nav = $('#nav'); if (!nav) return;
-  nav.innerHTML = MODULOS.filter(m => vistasDe(m).length).map(m => '<button class="nav-item" data-mod="' + m.id + '" title="' + esc(m.s) + '"><span class="nav-txt">' + m.n + '</span><span class="cuenta oculto" id="cm-' + m.id + '"></span></button>').join('');
+  nav.innerHTML = MODULOS.filter(m => vistasDe(m).length).map(m => '<button class="nav-item" data-mod="' + m.id + '" title="' + esc(m.s) + '"><svg class="nav-ic" aria-hidden="true"><use href="#i-' + m.ic + '"/></svg><span class="nav-txt">' + m.n + '</span><span class="cuenta oculto" id="cm-' + m.id + '"></span></button>').join('');
   marcarNav(); contadores();
 }
 function marcarNav() { const a = moduloDe(S.vista); $$('#nav button').forEach(b => b.setAttribute('aria-current', a && b.dataset.mod === a.id ? 'page' : 'false')); }
@@ -275,7 +275,7 @@ function pintarTabsMod() {
   const m = moduloDe(S.vista), vs = m ? vistasDe(m) : [];
   if (!vs.length || sinAcceso()) { raiz.innerHTML = ''; raiz.hidden = true; return; }
   raiz.hidden = false;
-  raiz.innerHTML = '<div class="pestanas mod-pest" role="tablist" aria-label="' + esc(m.n) + '">' + vs.map(v => '<button role="tab" data-nav="' + v + '" aria-selected="' + (v === S.vista) + '" title="' + esc(TAB_SUB[v] || '') + '">' + TAB_TXT[v] + cuentaTab(v) + '</button>').join('') + '</div>';
+  raiz.innerHTML = '<div class="pestanas mod-pest" role="tablist" aria-label="' + esc(m.n) + '">' + vs.map(v => '<button role="tab" data-nav="' + v + '" aria-selected="' + (v === S.vista) + '" title="' + esc(TAB_SUB[v] || '') + '"><svg class="tab-ic" aria-hidden="true"><use href="#i-' + TAB_IC[v] + '"/></svg>' + TAB_TXT[v] + cuentaTab(v) + '</button>').join('') + '</div>';
 }
 const VISTAS = ['hoy', 'reportes', 'avisos', 'calendario', 'venc', 'seg', 'hoja', 'calc', 'clientes', 'cartera', 'historial', 'ajustes', 'datos', 'accesos', 'config', 'estilo'];
 const NOMBRE_VISTA = { hoy: 'Inicio', estilo: 'Guía de estilo' };
@@ -580,11 +580,34 @@ function kpisHoyHTML() {
   const it = S.cola.items, hoyList = it.filter(i => i.accion), g = grupos();
   const tot = montoPrincipal(it, i => i.total), cap = montoPrincipal(it, i => i.desglose.capVencido), mor = montoPrincipal(it, i => i.desglose.moratoriosAcum + i.desglose.moratoriosProy);
   const conVenc = it.filter(i => i.desglose.capVencido > 0.005).length;
+  const aten = g.revisar.length + g.bloqueadas.length;
+  const k = (cls, ic, t, v, m) => '<div class="kpi ' + cls + '"><div class="k-t"><span class="t">' + t + '</span><span class="k-ic">' + icoI(ic) + '</span></div><div class="v ' + (cls === 'k-rojo' ? 'rojo' : '') + '">' + v + '</div><div class="m">' + m + '</div></div>';
   return '<div class="kpis">' +
-    '<div class="kpi dest"><div class="t">Por cobrar en el periodo</div><div class="v">' + tot.v + '</div><div class="m">' + pl(it.length, 'cuota', 'cuotas') + (tot.extra ? ', ' + esc(tot.extra) : '') + '</div></div>' +
-    '<div class="kpi"><div class="t">Capital vencido incluido</div><div class="v ' + (conVenc ? 'rojo' : '') + '">' + cap.v + '</div><div class="m">' + pl(conVenc, 'cliente', 'clientes') + ' con atraso' + (cap.extra ? ', ' + esc(cap.extra) : '') + '</div></div>' +
-    '<div class="kpi"><div class="t">Moratorios incluidos</div><div class="v">' + mor.v + '</div><div class="m">Acumulados más los del periodo</div></div>' +
-    '<div class="kpi"><div class="t">Avisos por enviar hoy</div><div class="v">' + hoyList.length + '</div><div class="m">' + (g.revisar.length + g.bloqueadas.length ? pl(g.revisar.length + g.bloqueadas.length, 'necesita atención', 'necesitan atención') : 'Ninguno con observaciones') + '</div></div></div>';
+    k('dest', 'cartera', 'Por cobrar en el periodo', tot.v, pl(it.length, 'cuota', 'cuotas') + (tot.extra ? ', ' + esc(tot.extra) : '')) +
+    k(conVenc ? 'k-rojo' : '', 'historial', 'Capital vencido incluido', cap.v, pl(conVenc, 'cliente', 'clientes') + ' con atraso' + (cap.extra ? ', ' + esc(cap.extra) : '')) +
+    k('k-naranja', 'calc', 'Moratorios incluidos', mor.v, 'Acumulados más los del periodo') +
+    k('k-verde', 'enviar', 'Avisos por enviar hoy', hoyList.length, aten ? pl(aten, 'necesita atención', 'necesitan atención') : 'Ninguno con observaciones') + '</div>';
+}
+
+/* Cuánto se espera cobrar cada día de pago, en la moneda con más cuotas. */
+function dineroBreve(n, mon) {
+  const s = mon === 'USD' ? 'US$' : '$', v = Number(n) || 0;
+  return v >= 999500 ? s + (v / 1e6).toFixed(1) + ' M' : v >= 1000 ? s + Math.round(v / 1000) + ' mil' : s + Math.round(v);
+}
+function pagosDiaHTML() {
+  const hoy = S.estado.tanda.hoy, it = S.cola.items.filter(i => i.fechaPago >= hoy);
+  if (!it.length) return '';
+  const cuotas = {}; it.forEach(i => { cuotas[i.moneda] = (cuotas[i.moneda] || 0) + 1; });
+  const mon = Object.keys(cuotas).sort((a, b) => cuotas[b] - cuotas[a])[0];
+  const dias = agruparPor(it.filter(i => i.moneda === mon), i => i.fechaPago).slice(0, 8).map(d => ({ f: d[0], n: d[1].length, v: d[1].reduce((a, i) => a + (Number(i.total) || 0), 0) }));
+  const max = Math.max.apply(null, dias.map(d => d.v)) || 1;
+  return '<div class="panel pagos-dia"><div class="panel-cab"><div><h3>Por cobrar cada día de pago</h3><p>' + (mon === 'USD' ? 'En dólares' : 'En pesos') + ', con lo atrasado y los moratorios incluidos</p></div><button class="btn chico" data-ir="venc">Ver vencimientos</button></div><div class="pd-barras">' +
+    dias.map(d => '<button class="pd-dia" data-ir="venc" title="' + esc(dLarga(d.f) + ': ' + dinero(d.v, mon) + ', ' + pl(d.n, 'cuota', 'cuotas')) + '"><b>' + dineroBreve(d.v, mon) + '</b><span class="pd-b"><i style="height:' + Math.max(3, Math.round(d.v / max * 100)) + '%"></i></span><span>' + (d.f === hoy ? 'Hoy' : dCorta(d.f)) + '</span><small>' + pl(d.n, 'cuota', 'cuotas') + '</small></button>').join('') + '</div></div>';
+}
+function panoramaHTML() {
+  if (!(S.cola && S.cola.ok && S.cola.items.length)) return '';
+  const barras = pagosDiaHTML();
+  return barras ? '<div class="panorama">' + barras + kpisHoyHTML() + '</div>' : '<div style="margin-top:18px">' + kpisHoyHTML() + '</div>';
 }
 
 function pendientesHTML() {
@@ -779,7 +802,6 @@ function pintarHoy() {
   else if (P.aten) acc = '<button class="btn oscuro grande" data-av-ir="atencion">Revisar ' + pl(P.aten, 'pendiente', 'pendientes') + '</button>';
   const d = pk(t.hoy);
   const pasos = P.p.map(x => { const cl = x.est === 'activo' && x.n !== P.ahora ? 'pend' : x.est; return '<button class="paso ' + cl + '" data-ir="' + (x.n === 1 ? 'reportes' : 'avisos') + '"><div class="p-top"><span class="p-num">' + (x.est === 'hecho' ? '✓' : x.est === 'vacio' ? '–' : x.est === 'aviso' ? (x.rutina ? '↓' : '!') : x.n) + '</span><span class="p-t">' + x.t + '</span><span class="p-badge">' + esc(x.badge || '') + '</span></div><span class="p-est">' + esc(x.txt) + '</span></button>'; }).join('');
-  const masMontos = kpisHoyHTML();
   const masCargas = P.ahora === 1 ? '' : '<div class="cargas" data-cargas style="margin-bottom:18px">' + tarjetaCarga('rep1') + tarjetaCarga('rep9') + '</div>';
   raiz.innerHTML = alertaSinGestionHTML() +
     '<div class="hero2"><div class="hoja-cal" aria-hidden="true"><span class="mes">' + MES[d.getUTCMonth()] + '</span><span class="num">' + d.getUTCDate() + '</span><span class="dow">' + DOW_L[d.getUTCDay()] + '</span></div><div>' +
@@ -788,8 +810,9 @@ function pintarHoy() {
     (tourVisto() ? '' : '<button class="link-tuto" id="ver-tutorial">' + icoI('ayuda') + 'Primera vez aquí: ver el tutorial (3 minutos)</button>') + '</div>' + arcoDiaHTML(P) + '</div>' +
     (P.ahora === 0 ? '<div class="pasos pasos-mini" role="list" aria-label="Tu día">' + P.p.map(x => '<span class="pm" role="listitem">' + ico('ok') + esc(x.n === 1 ? 'Reportes al día' : x.n === 2 ? 'Nada por revisar' : 'Hoy no sale ningún aviso') + '</span>').join('') + '</div>'
       : '<div class="pasos" role="list" aria-label="Tu día en tres pasos">' + pasos + '</div>' + detallePasoHTML(P, t)) +
+    panoramaHTML() +
     '<div id="cobertura-root" class="cobertura-root"></div>' +
-    '<details class="plegable"><summary>' + ico('info') + '<h3>Más detalles</h3><span class="cuantos">Montos, reportes cargados y cartera</span><span class="mas">Ver ' + ico('abajo') + '</span></summary><div class="panel-cuerpo">' + masMontos + masCargas + carteraResumenHTML() + '</div></details>';
+    '<details class="plegable"><summary>' + ico('info') + '<h3>Más detalles</h3><span class="cuantos">Reportes cargados y cartera</span><span class="mas">Ver ' + ico('abajo') + '</span></summary><div class="panel-cuerpo">' + masCargas + carteraResumenHTML() + '</div></details>';
   enlazarGeneral(raiz); enlazarCargas(raiz);
   const en = $('[data-enviar-listos]', raiz); if (en) en.addEventListener('click', () => confirmarEnvio(grupos().listos.map(i => i.key)));
   const sgb = $('[data-sin-gestion]', raiz); if (sgb) sgb.addEventListener('click', () => { S.segTab = 'confirmar'; S.segVer = 'sin'; irA('seg'); });
@@ -1021,7 +1044,7 @@ function tarjetaCarga(tp) {
   } else {
     cuerpo = (permitido ? zonaHTML(tp, false) : '<p class="nota">Tu rol no permite cargar reportes.</p>') + filtroAyudaHTML(tp);
   }
-  return '<article class="carga-card"><div class="cc-cab"><div class="cc-sello">' + R.sello + '</div><div><h3>' + R.n + ayudaBtn(tp) + '</h3><p>' + R.sub + '</p></div>' + chip + '</div><div class="cc-cuerpo">' + cuerpo + '</div></article>';
+  return '<article class="carga-card s-' + tp + '"><div class="cc-cab"><div class="cc-sello">' + R.sello + '</div><div><h3>' + R.n + ayudaBtn(tp) + '</h3><p>' + R.sub + '</p></div>' + chip + '</div><div class="cc-cuerpo">' + cuerpo + '</div></article>';
 }
 
 function repintarCargas() {
@@ -3747,13 +3770,13 @@ $('#btn-paleta').addEventListener('click', abrirPaleta);
 
 /* ═══════════════════════ GUÍA DE ESTILO (base para los módulos nuevos) ═════ */
 function pintarEstilo() {
-  const col = [['Amarillo Cualli', '--amarillo', '#FDB913'], ['Amarillo fuerte', '--amarillo-fuerte', '#E5A300'], ['Amarillo suave', '--amarillo-suave', '#FFF0C2'], ['Amarillo tenue', '--amarillo-tenue', '#FFF9E6'], ['Tinta oscura', '--g900', '#1F1F1F'], ['Gris 700', '--g700', '#3A3A3A'], ['Gris 500', '--g500', '#6B6B6B'], ['Gris 300', '--g300', '#C8C8C8'], ['Gris 100', '--g100', '#F1F1F1'], ['Fondo', '--fondo', '#EEEDEB'], ['Ladrillo (error)', '--ladrillo', '#B3261E'], ['Papel', '--papel', '#FFFFFF']];
+  const col = [['Amarillo Cualli', '--amarillo', '#FDB913'], ['Amarillo fuerte', '--amarillo-fuerte', '#E5A300'], ['Amarillo suave', '--amarillo-suave', '#FFF0C2'], ['Amarillo tenue', '--amarillo-tenue', '#FFF9E6'], ['Tinta oscura', '--g900', '#1F1F1F'], ['Gris 700', '--g700', '#353A40'], ['Gris 500', '--g500', '#626A73'], ['Gris 300', '--g300', '#C3CAD2'], ['Gris 100', '--g100', '#EDF1F5'], ['Fondo', '--fondo', '#F1F5F6'], ['Verde (hecho, Excel)', '--verde', '#17794A'], ['Naranja (por vencer)', '--naranja', '#EE7F1A'], ['Ladrillo (falta o venció)', '--ladrillo', '#B3261E'], ['Papel', '--papel', '#FFFFFF']];
   $('#v-estilo').innerHTML = '<div class="titulo-pag"><div><h2>Guía de estilo</h2><p class="para">Las piezas con las que se arma toda la plataforma. Cada módulo nuevo (calculadora de saldos, bitácora de cobranza) usa estas mismas piezas para verse y comportarse igual.</p></div></div>' +
     '<div class="ge-sec"><h3>Identidad</h3><p>El logo de Cualli no se redibuja ni se deforma: va siempre sobre blanco.</p><div class="ge-marcas"><div class="ge-marca claro"><div class="logo-tile"><img src="https://cualli.mx/wp-content/uploads/2022/07/cualli-bl@3x.png" alt="Cualli" onerror="this.replaceWith(Object.assign(document.createElement(\'span\'),{className:\'logo-c\',textContent:\'C\'}))"></div><b>Sobre claro</b><small>Marco con halo amarillo</small></div><div class="ge-marca oscuro"><div class="logo-tile"><img src="https://cualli.mx/wp-content/uploads/2022/07/cualli-bl@3x.png" alt="Cualli" onerror="this.replaceWith(Object.assign(document.createElement(\'span\'),{className:\'logo-c\',textContent:\'C\'}))"></div><b>Sobre grafito</b><small>Portadas y correos</small></div><div class="ge-marca amarillo"><div class="logo-tile"><img src="https://cualli.mx/wp-content/uploads/2022/07/cualli-bl@3x.png" alt="Cualli" onerror="this.replaceWith(Object.assign(document.createElement(\'span\'),{className:\'logo-c\',textContent:\'C\'}))"></div><b>Sobre amarillo</b><small>Piezas de campaña</small></div></div><div class="ge-fila" style="margin-top:14px"></div></div>' +
-    '<div class="ge-sec"><h3>Color</h3><p>El amarillo es la acción y la marca. Los grises ordenan. El rojo ladrillo se reserva para errores.</p><div class="ge-colores">' + col.map(c => '<div class="ge-col"><i style="background:var(' + c[1] + ')"></i><div><b>' + c[0] + '</b><code>' + c[2] + '</code><br><code>' + c[1] + '</code></div></div>').join('') + '</div></div>' +
+    '<div class="ge-sec"><h3>Color</h3><p>El amarillo es la acción y la marca. El verde dice que algo ya quedó o baja a Excel, el naranja que está por vencer y el rojo ladrillo que falta o venció. Los grises ordenan.</p><div class="ge-colores">' + col.map(c => '<div class="ge-col"><i style="background:var(' + c[1] + ')"></i><div><b>' + c[0] + '</b><code>' + c[2] + '</code><br><code>' + c[1] + '</code></div></div>').join('') + '</div></div>' +
     '<div class="ge-sec"><h3>Tipografía</h3><p>Schibsted Grotesk para el menú, los títulos y los textos. IBM Plex Sans para las cifras de las tablas, porque alinea los números.</p><div class="ge-caja ge-tipo">' +
     '<div><span>Título de página · 28</span><h2 style="margin:0">Cartera de clientes</h2></div><div><span>Título de panel · 18</span><h3 style="margin:0">Avisos por enviar</h3></div><div><span>Texto · 15</span><p style="margin:0">Se enviaron 42 avisos por $1,284,500.00 sin errores.</p></div><div><span>Apoyo · 13.5</span><p style="margin:0;font-size:13.5px;color:var(--g600)">Último envío hoy a las 10:02 por roberto</p></div></div></div>' +
-    '<div class="ge-sec"><h3>Botones</h3><p>Uno solo principal por pantalla: grafito, con su icono en un bloque amarillo. Al presionar muestran “Guardando…” y luego “Guardado”.</p><div class="ge-caja"><div class="ge-fila">' +
+    '<div class="ge-sec"><h3>Botones</h3><p>Uno solo principal por pantalla: amarillo, con su icono en un bloque grafito. Los demás van en amarillo claro; los de Excel, en verde; los que descartan, con contorno rojo. Al presionar muestran “Guardando…” y luego “Guardado”.</p><div class="ge-caja"><div class="ge-fila">' +
     '<button class="btn principal">Guardar cambios</button><button class="btn">Cancelar</button><button class="btn peligro">Eliminar</button><button class="btn principal" disabled>No disponible</button><button class="btn chico">Chico</button><button class="btn principal" id="ge-demo-btn">Probar el guardado</button></div></div></div>' +
     '<div class="ge-sec"><h3>Campos y validación</h3><p>El error aparece al salir del campo, dice qué corregir y no borra lo escrito. Al corregirlo, se confirma en verde.</p><div class="ge-grid2"><div class="ge-caja" id="ge-campos" data-form>' +
     '<div class="campo"><label>Correos del cliente</label><div class="entrada"><input type="text" data-v="correos" value="cliente@empresa" placeholder="uno@correo.com, otro@correo.com"></div><div class="msg"></div></div>' +

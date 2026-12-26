@@ -2,22 +2,25 @@
 
 Esta guía es la base visual y de comportamiento de toda la plataforma. Cualquier módulo nuevo (calculadora de saldos, bitácora de cobranza, etc.) debe armarse con estas mismas piezas para que se vea y se sienta igual. Dentro de la plataforma, la vista **Guía de estilo** (menú Ctrl K → "Guía de estilo") muestra todo en vivo.
 
-## Identidad (v6: menú arriba, botones de bloque)
+## Identidad (v7: menú arriba, con color)
 
-Sin barra lateral: el menú va arriba y las tablas usan todo el ancho. Plano, con esquinas de 3 px, reglas grafito de 2 px y sin sombras. La capa v6 vive al final de `styles.html` (bloque "IDENTIDAD v6") y reemplaza a la v5 sin cambiar las clases de los componentes. Las reglas del menú lateral se quitaron del archivo.
+El menú va arriba y las tablas usan todo el ancho (hasta 2200 px; en monitores más anchos se centra junto con el menú). La capa v7 vive al final de `styles.html` (bloque "IDENTIDAD v7"), encima de la v6, y no cambia las clases de los componentes.
 
+- **Fondo**: gris frío (`--fondo #F1F5F6`). Nada de grises cálidos: en algunos monitores se ven rosados.
+- **Color con significado**: amarillo = actuar y marca; verde (`--verde`) = hecho, enviado, al día, y todo lo que baja a Excel; naranja (`--naranja`) = segundo aviso, pendiente o por vencer; rojo ladrillo = falta, venció o descartar.
 - **Logo**: el de Cualli no se redibuja ni se deforma. Va sobre blanco, arriba a la izquierda (`.cab-logo`), y lleva a Inicio.
-- **Encabezado en dos niveles** (`.cab`): arriba los módulos sobre blanco; el activo es amarillo y se une a la franja de abajo. En la franja amarilla (`.cab-sec`) van las secciones del módulo; la activa es del color del fondo y se une a la página. Al bajar, la franja se queda a la vista.
-- **Botones de bloque**: el principal es grafito con el icono en un bloque amarillo que se abre al apuntarlo. Si el botón no trae icono, el CSS le pone una flecha; si es `.peligro`, un bote sobre rojo. Secundario = borde grafito de 2 px que se pinta de amarillo. `.texto` = subrayado. Sobre la portada amarilla el bloque es blanco; en la barra para enviar, el botón es blanco.
-- **Filtros** (`.pildoras`): una sola pieza segmentada, el activo en grafito con su número en amarillo.
+- **Encabezado en dos niveles** (`.cab`): arriba los módulos con su icono; el activo es amarillo y se une a la franja de abajo. En la franja amarilla (`.cab-sec`) van las secciones con su icono; la activa es del color del fondo y se une a la página. Al bajar, la franja se queda a la vista.
+- **Botones**: principal = amarillo con el icono en un bloque grafito (blanco sobre fondo oscuro) que se abre al apuntarlo; si no trae icono, el CSS le pone una flecha. Secundario = amarillo claro. Descargas e importación de Excel = verde. Descartar = contorno rojo que se llena al apuntarlo. Cancelar, cerrar y limpiar = blanco. `.texto` = sin fondo hasta apuntarlo.
+- **Filtros** (`.pildoras`): caja blanca con el activo en amarillo y su número en grafito.
+- **Pestañas-tarjeta** (`.av-tab`): cada una con el color de lo que contiene; la elegida lleva contorno grafito y base amarilla.
+- **Título de página**: icono de la sección en una pieza amarilla de 52 px (`--ic` por vista).
+- **Portada de Inicio** (`.hero2`): grafito con el arco del logo, calendario del día y medidor (`arcoDiaHTML(P)`). Debajo, los tres pasos y el panorama (`panoramaHTML()`): lo que se cobra cada día de pago (`pagosDiaHTML()`) y los montos (`kpisHoyHTML()`).
 - **Tu día**: anillo en el encabezado (`#lado-dia`) y, en el Centro de avisos con pantalla de 1360 px o más, los tres pasos al lado (`#dia-lado`, los pinta `pintarDiaLado()`).
-- **Portada de Inicio** (`.hero2`): panel amarillo con anillos, calendario del día y medidor (`arcoDiaHTML(P)`).
 - **Cifras de tablas**: IBM Plex Sans con numerales tabulares, alineadas a la derecha (`--f-cifra`). Lo demás va en Schibsted Grotesk.
-- **Fondo**: gris liso (`--fondo #EFEFEE`), sin puntos ni degradados.
 
 ## Principios
 
-1. **Amarillo Cualli = acción y marca; grises = orden; rojo ladrillo = solo errores.** Nunca se usa #364494.
+1. **Amarillo Cualli = acción y marca; verde = hecho o Excel; naranja = pendiente o por vencer; rojo ladrillo = falta o venció; grises = orden.** Nunca se usa #364494.
 2. **Un solo botón principal por pantalla.** El resto son botones secundarios.
 3. **Cada acción responde.** Botón → "Guardando…" → "Guardado" → la sección se cierra o cambia a una confirmación. Nunca "guarda y no pasa nada".
 4. **El error se explica junto al campo**, aparece al salir del campo (no mientras se escribe), no borra lo escrito y dice qué corregir.
@@ -29,9 +32,9 @@ Sin barra lateral: el menú va arriba y las tablas usan todo el ancho. Plano, co
 
 | Grupo | Variables |
 |---|---|
-| Color | `--amarillo #FDB913`, `--amarillo-fuerte #E5A300`, `--amarillo-suave`, `--amarillo-tenue`, `--amarillo-tinta`, grises `--g900 … --g50`, `--fondo #F0F0EE`, `--papel #FFF`, `--ladrillo #B3261E`, `--ladrillo-suave`, `--borde` |
+| Color | `--amarillo #FDB913`, `--amarillo-fuerte #E5A300`, `--amarillo-suave`, `--amarillo-tenue`, `--amarillo-tinta`, grises `--g900 … --g50`, `--fondo #F1F5F6`, `--verde`, `--naranja` (con su `-suave` y su tinta), `--papel #FFF`, `--ladrillo #B3261E`, `--ladrillo-suave`, `--borde` |
 | Tipografía | `--f-titulo` y `--f-texto` Schibsted Grotesk, `--f-cifra` IBM Plex Sans (cifras de tablas) |
-| Esquinas | `--r-s 2`, `--r-m 3`, `--r-l 3`, `--r-xl 4` |
+| Esquinas | `--r-s 5`, `--r-m 8` (botones y campos), `--r-l 12` (tarjetas), `--r-xl 16` (portada y ventanas) |
 | Sombras | `--sh-1` (tarjeta), `--sh-2` (elevada), `--sh-3` (ventanas y buscador), `--anillo` (foco amarillo), `--anillo-rojo` (error) |
 | Movimiento | `--mov` (curva), `--t-rapido .14s`, `--t-medio .24s`, `--t-lento .5s` |
 | Estructura | `--cab-fila` (alto de la fila del logo), `--cab-sec` (franja amarilla), `--margen` (margen lateral) |
@@ -50,7 +53,7 @@ Sin barra lateral: el menú va arriba y las tablas usan todo el ancho. Plano, co
 | Campo | `.campo` > `label` + `.entrada` (`.pre` / `.suf`) + `.msg`; estados `.mal`, `.bien` | Se valida con `data-v="correos\|stp\|tasa\|monto\|motivo\|linea\|num"` |
 | Formulario | contenedor con `data-form`; botón con `data-enviar-form` | `enlazarValidacion(raiz)`, `validarForm(raiz)` (sacude y enfoca el primer error), `errorServidor(input, texto)` para errores que devuelve el servidor |
 | Aviso (toast) | `toast(texto)` / `toast(texto, 'error')` | Abajo a la derecha, con icono, cierre y barra de tiempo; máximo 4 |
-| Chips | `.chip`, `.oscuro`, `.amarillo`, `.suave`, `.rojo` | Estados cortos |
+| Chips | `.chip`, `.oscuro` (verde: hecho), `.amarillo` (naranja: atención), `.suave` (amarillo claro), `.rojo` | Estados cortos |
 | Vacío / éxito | `vacioHTML(icono, titulo, texto, ok)`, `.exito-panel` | Un estado vacío siempre indica el siguiente paso |
 | Carga de datos | `.sk` (esqueleto) | Preferir esqueleto al texto "Cargando…" |
 | Carga de archivos | `.zona`, `.carga-proceso`, `.carga-listo` | Arrastrar/clic → leyendo → revisando → guardando → confirmación |

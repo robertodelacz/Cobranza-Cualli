@@ -97,6 +97,11 @@ const shot = async (page, n, full) => {
   check('Hoy: anuncia cuántos avisos salen hoy', /Hoy sal(e|en) \d+ aviso/i.test(h1b), h1b);
   check('Hoy: los dos reportes aparecen al día en la barra superior', (await page.$$eval('#ctx-reportes .ctx-rep', e => e.length)) === 1 && /Rep1/.test(await page.textContent('#ctx-reportes')) && /Rep9/.test(await page.textContent('#ctx-reportes')) && !/sin cargar|vencido|incompleto/.test(await page.textContent('#ctx-reportes')), await page.textContent('#ctx-reportes'));
   check('Hoy: tarjetas de KPI', (await page.$$('#v-hoy .kpi')).length === 4);
+  check('Hoy: la gráfica suma lo mismo que las cuotas de cada día de pago', await page.evaluate(() => {
+    const hoy = S.estado.tanda.hoy, por = {}; S.cola.items.filter(i => i.fechaPago >= hoy && i.moneda === 'MXN').forEach(i => { por[i.fechaPago] = (por[i.fechaPago] || 0) + i.total; });
+    const b = Array.from(document.querySelectorAll('#v-hoy .pd-dia')), k = Object.keys(por).sort().slice(0, 8);
+    return b.length === k.length && b.length > 0 && b.every((x, n) => x.title.indexOf(dinero(por[k[n]], 'MXN')) > 0);
+  }));
   check('Hoy: resumen de cartera visible', !!(await page.$('#v-hoy .cc-datos')));
 
   // ── Reportes: dos tarjetas, ver contenido, historial de cargas
@@ -346,11 +351,11 @@ const shot = async (page, n, full) => {
     check('Sin pantalla de bienvenida: la plataforma pinta directo', !(await pg.$('#splash')) && !!(await pg.$('#v-hoy h1')));
     await pg.close();
   }
-  check('Portada: Inicio usa la portada amarilla con el calendario del día y el medidor', await page.evaluate(() => { irA('hoy'); const h = document.querySelector('.hero2'); return !!h && getComputedStyle(h).backgroundImage.indexOf('gradient') >= 0 && !!h.querySelector('.hoja-cal') && !!h.querySelector('.arco-dia svg path.seg'); }));
+  check('Portada: Inicio usa la portada con el calendario del día y el medidor', await page.evaluate(() => { irA('hoy'); const h = document.querySelector('.hero2'); return !!h && getComputedStyle(h).backgroundImage.indexOf('gradient') >= 0 && !!h.querySelector('.hoja-cal') && !!h.querySelector('.arco-dia svg path.seg'); }));
   await page.waitForTimeout(300);
   check('Menú: la sección activa se marca en amarillo', await page.evaluate(() => { const a = document.querySelector('.nav-item[aria-current="page"]'); return !!a && /rgb\(25[0-9], 1[0-9][0-9], [0-9]+\)/.test(getComputedStyle(a, '::before').backgroundColor + getComputedStyle(a).backgroundColor); }));
   check('Encabezado: buscador visible y línea de avance del día', (await page.isVisible('#btn-paleta')) && await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--dia') !== ''));
-  check('Páginas: cada título lleva el icono de su sección', await page.evaluate(() => { irA('cartera'); const h = document.querySelector('#v-cartera .titulo-pag h2'); return !h || getComputedStyle(h, '::before').width === '48px'; }));
+  check('Páginas: cada título lleva el icono de su sección', await page.evaluate(() => { irA('cartera'); const h = document.querySelector('#v-cartera .titulo-pag h2'); return !h || getComputedStyle(h, '::before').width === '52px'; }));
 
   // ── Configuración
   await page.evaluate(() => irA('config'));
