@@ -237,8 +237,9 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') { if ($('#mo
 /* ─── Arranque y navegación ────────────────────────────────────────────── */
 /* ─── Módulos del menú: 4 secciones grandes; lo de cada una va en pestañas ─────────────── */
 const MODULOS = [
-  { id: 'hoy', n: 'Hoy', s: 'Reportes, avisos e historial de envíos', ic: 'hoy', vistas: ['hoy', 'reportes', 'avisos', 'historial'] },
-  { id: 'cobranza', n: 'Cobranza', s: 'Seguimiento y próximos pagos', ic: 'seg', vistas: ['seg', 'venc', 'calendario'] },
+  { id: 'hoy', n: 'Envío de avisos', s: 'Reportes, avisos e historial de envíos', ic: 'hoy', vistas: ['hoy', 'reportes', 'avisos', 'historial'] },
+  { id: 'calendario', n: 'Calendario', s: 'Cuándo descargar cada reporte y qué avisos salen', ic: 'calendario', vistas: ['calendario'] },
+  { id: 'cobranza', n: 'Cobranza', s: 'Seguimiento y próximos pagos', ic: 'seg', vistas: ['seg', 'venc'] },
   { id: 'clientes', n: 'Clientes y consulta', s: 'Cartera de clientes, saldos y datos faltantes', ic: 'cartera', vistas: ['clientes', 'cartera', 'hoja', 'datos'] },
   { id: 'calculadora', n: 'Calculadora', s: 'Cuánto paga un cliente en una fecha', ic: 'calc', vistas: ['calc'] },
   { id: 'admin', n: 'Administración', s: 'Pagos, accesos y reglas', ic: 'config', vistas: ['ajustes', 'accesos', 'config'] }
@@ -832,8 +833,9 @@ const GUIA_MOD = [
     historial: 'Registro de cada correo que salió, con quién lo mandó y a qué hora. Desde aquí se reenvía un aviso y se descarga todo en Excel para auditoría.' } },
   { id: 'cobranza', p: 'Qué pasó con los clientes después del aviso y quién sigue vencido.', v: {
     seg: 'El trabajo de cobranza. "Sin atender": avisos cuyo día de pago ya pasó, separados por ese día, para anotar qué pasó con cada uno; se puede descargar en Excel. "Cobranza administrativa": todos los vencidos del Rep 11, por días. "Qué cambió": lo que subió o bajó contra el corte anterior. "Promesas de pago" y "Bitácora": lo que se ha anotado de cada cliente. Aquí también se carga el Rep 11.',
-    venc: 'Qué cuotas vencen en los próximos días y cuánto debe pagar cada cliente, con el desglose de cada monto.',
-    calendario: 'Qué días se descarga cada reporte y qué avisos salen cada día.' } },
+    venc: 'Qué cuotas vencen en los próximos días y cuánto debe pagar cada cliente, con el desglose de cada monto.' } },
+  { id: 'calendario', p: 'Qué días se descarga cada reporte y qué avisos salen cada día.', v: {
+    calendario: 'Toca un día para ver qué reportes bajar, qué avisos salen con su fecha de pago y, en días pasados, cuántos salieron.' } },
   { id: 'clientes', p: 'Consultar a un cliente y mantener sus datos al día.', v: {
     clientes: 'Todos tus clientes con su línea, tasa, cuenta STP y correos: lo que usan los avisos. Aquí das de alta una línea nueva (si el cliente ya existía, te propone sus datos) y, desde el detalle del cliente, marcas una línea como liquidada con su motivo.',
     cartera: 'Todas las líneas del Rep9 con su saldo, lo vencido y su próxima cuota. Toca una para ver su ficha. Con "Importar desde Excel" actualizas la tasa, la cuenta STP y los correos de varios clientes a la vez; ahí mismo puedes bajar el catálogo completo con fórmulas que lo llenan desde tu Maestro.',
@@ -859,7 +861,7 @@ function abrirAyuda() {
   const claves = ['rep1', 'rep9', 'aviso1', 'aviso2', 'vence', 'cubre', 'listos', 'revisar', 'bloqueados'];
   const cuerpo = '<div class="ayuda-inicio"><button data-tour><span>' + icoI('ayuda') + '</span><span><b>Ver el tutorial</b><small>Recorrido por todas las secciones.</small></span></button>' +
     '<button data-ir-ayuda="calendario"><span>' + icoI('calendario') + '</span><span><b>Ver el calendario</b><small>Cuándo descargar y qué avisos salen.</small></span></button></div>' +
-    '<h4 class="sec">Tus primeros avisos, en cinco pasos</h4><ol style="margin:0;padding-left:20px;line-height:1.7"><li>Entra a <b>Calendario</b> y mira qué se descarga hoy y con qué fechas.</li><li>Baja el <b>Rep1</b> y el <b>Rep9</b> de tu sistema con esas fechas.</li><li>Ve a <b>Cargar reportes</b> y arrastra cada archivo a su tarjeta.</li><li>En el <b>Centro de avisos</b> revisa la lista y quita los que no quieras mandar.</li><li>Pulsa <b>Enviar</b>. Los correos salen y quedan en el <b>Historial de envíos</b> (en la misma sección Hoy).</li></ol>' +
+    '<h4 class="sec">Tus primeros avisos, en cinco pasos</h4><ol style="margin:0;padding-left:20px;line-height:1.7"><li>Entra a <b>Calendario</b> y mira qué se descarga hoy y con qué fechas.</li><li>Baja el <b>Rep1</b> y el <b>Rep9</b> de tu sistema con esas fechas.</li><li>Ve a <b>Cargar reportes</b> y arrastra cada archivo a su tarjeta.</li><li>En el <b>Centro de avisos</b> revisa la lista y quita los que no quieras mandar.</li><li>Pulsa <b>Enviar</b>. Los correos salen y quedan en el <b>Historial de envíos</b> (en la misma sección Envío de avisos).</li></ol>' +
     '<h4 class="sec">Qué significa cada palabra</h4><div class="glosario">' + claves.map(k => '<div><b>' + esc(gl[k][0]) + '</b><p>' + esc(gl[k][1]).replace(/\n/g, '<br>') + '</p></div>').join('') + '</div>' +
     '<h4 class="sec">Para qué sirve cada sección</h4>' + ayudaSeccionesHTML();
   const velo = abrirModal({ titulo: 'Ayuda', ancho: true, sinFoco: true, cuerpo: cuerpo, pie: '<button class="btn" data-cerrar>Cerrar</button>' });

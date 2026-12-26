@@ -2269,4 +2269,8 @@ body:has(.con-marcas > .barra-sel:not([hidden])) .toasts { bottom: 128px; }
 @media (min-width: 1041px) and (max-width: 1280px) { :root { --logo-an: 140px; } .pestanas.mod-pest button { padding: 0 13px; } .pestanas.mod-pest button .tab-ic { display: none; } .cab-logo img, .cab-logo .logo-c { height: 96px; } }
 @media (max-width: 1040px) { .cab-logo { height: 58px; } .cab-logo .logo-c { font-size: 15px; } .cab-logo .logo-c::before { border-width: 6px; } :root { --cab-fila: 126px; } }
 @media (prefers-reduced-motion: reduce) { .cab-logo, .cab-logo img, .cab-logo .logo-c { transition: none; } }
+/* Menú con 6 opciones (Calendario en primer nivel): en pantallas medianas se quitan los iconos para que quepa. */
+@media (min-width: 1041px) and (max-width: 1720px) { .nav-item .nav-ic { display: none; } .nav-item { padding: 0 14px; } }
+@media (min-width: 1041px) and (max-width: 1340px) { .nav-item { padding: 0 11px; font-size: 15px; } }
+@media (max-width: 1780px) { .cab-dia .tx { display: none; } .cab-dia { padding: 2px; margin-right: 2px; } }
 </style>
