@@ -851,8 +851,36 @@ function getCalendarioMes(anio, mes) {
     const ctx = contextoCalendario_(hoy);
     const celdas = [];
     for (let k = ini; k <= fin; k = addDays_(k, 1)) celdas.push(celdaCalendario_(k, ctx, primero, ultimo));
+    let env = {}; try { env = enviosPorDia_(ini, fin < hoy ? fin : hoy); } catch (e) { logErr_('envíos del calendario', e); }
+    celdas.forEach(c => { if (c.fecha <= hoy) c.envios = env[c.fecha] || { total: 0, a1: 0, a2: 0, reenv: 0, prueba: 0, error: 0, grupos: {} }; });
     return { ok: true, anio: a, mes: m, hoy: hoy, natural: ctx.natural, a1: ctx.a1, a2: ctx.a2, coberturaHasta: ctx.ult, celdas: celdas };
   });
+}
+
+/**
+ * Resumen de la bitácora por día de envío (para el calendario): cuántos avisos reales salieron,
+ * de qué tipo, cuántos de prueba y con error, y por grupo "A1|vencimiento" o "A2|vencimiento".
+ */
+function enviosPorDia_(desde, hasta) {
+  const out = {};
+  if (!desde || !hasta || hasta < desde) return out;
+  const sh = spreadsheet_().getSheetByName(SHEETS.BITACORA);
+  if (!sh || sh.getLastRow() < 3) return out;
+  sh.getRange(3, 1, sh.getLastRow() - 2, 8).getValues().forEach(r => {
+    if (Object.prototype.toString.call(r[0]) !== '[object Date]') return;
+    const f = Utilities.formatDate(r[0], TZ, 'yyyy-MM-dd');
+    if (f < desde || f > hasta) return;
+    const tipo = String(r[2] || ''), st = String(r[7] || ''), vence = fechaKeyDeHoja_(r[1]) || '';
+    const d = out[f] || (out[f] = { total: 0, a1: 0, a2: 0, reenv: 0, prueba: 0, error: 0, grupos: {} });
+    if (st === 'ERROR') { d.error++; return; }
+    if (st === 'ENVIADO_PRUEBA') { d.prueba++; return; }
+    if (st !== 'ENVIADO') return;
+    d.total++;
+    const g = tipo === 'REENVIO' ? 'R' : esTipoPrevio_(tipo) ? 'A1' : esTipoVispera_(tipo) ? 'A2' : '';
+    if (g === 'A1') d.a1++; else if (g === 'A2') d.a2++; else if (g === 'R') d.reenv++;
+    if (g) d.grupos[g + '|' + vence] = (d.grupos[g + '|' + vence] || 0) + 1;
+  });
+  return out;
 }
 
 /** Lo que comparten todas las celdas del calendario: reglas de avisos y hasta dónde alcanza el Rep1 cargado. */

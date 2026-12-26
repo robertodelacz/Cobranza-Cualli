@@ -2236,4 +2236,12 @@ body:has(.con-marcas > .barra-sel:not([hidden])) .toasts { bottom: 128px; }
   .vc-item.con-mk > .mk, .vc-enc.con-mk > .mk, .sg-enc.con-mk > .mk { left: 5px; }
   .vc-item.con-mk > .vc-fila, .vc-enc.con-mk, .sg-enc.con-mk { padding-left: 44px; }
 }
+.cal-av { display: flex; align-items: flex-start; gap: 12px; padding: 8px 0; border-top: 1px dashed var(--g200); }
+.cal-av:first-of-type, .cal-res + .cal-av { border-top: 0; }
+.cal-av-t { font-style: normal; flex: 0 0 74px; font-size: 12.5px; font-weight: 600; color: var(--g500); padding-top: 2px; }
+.cal-av-f { flex: 1; display: flex; flex-direction: column; gap: 2px; }
+.cal-av-f small { font-size: 12.5px; color: var(--g500); line-height: 1.4; }
+.cal-av-n { font-style: normal; flex: none; }
+.cal-res { font-size: 13.5px; color: var(--g600); margin: 0 0 6px; }
+.cal-res-err { color: #A1241C; font-size: inherit; }
 </style>

@@ -885,10 +885,20 @@ function detalleDiaHTML(c, r) {
     bajar = '<p>' + (pasado ? 'Se descargaba' : 'Descarga') + ' el <b>Rep1</b> con vencimientos del <span class="rango"><b>' + dma(v.desde) + '</b><button class="copiar" data-copiar="' + dma(v.desde) + '">copiar</button> al <b>' + dma(v.hasta) + '</b><button class="copiar" data-copiar="' + dma(v.hasta) + '">copiar</button></span>.</p><p>Y también el <b>Rep9</b> de saldos, con corte de ese día y todas las líneas.</p>';
   } else if (c.habil) bajar = '<p>Solo el <b>Rep9</b> de saldos, con corte de ese día y todas las líneas. No toca Rep1.' + (c.esHoy && atrasoRep1() ? ' Ojo: el Rep1 que hay cargado no alcanza para los avisos de hoy.' : ' El de la descarga anterior sigue valiendo.') + '</p>';
   else bajar = '<p><b>Nada.</b> Es ' + esc((c.motivo || 'día inhábil').toLowerCase()) + '. ' + (nat ? 'Los avisos de ese día salen solos con los reportes del último día hábil.' : 'No sale ningún aviso.') + '</p>';
-  const quien = a => 'a quienes ' + verbo + ' el <b>' + dLarga(a.vence) + '</b>' + (a.paga !== a.vence ? ' <span style="color:var(--g500)">(paga el ' + dLarga(a.paga) + ')</span>' : '');
+  // Cada aviso lleva la fecha de pago (la que dice el correo). Si vence en día inhábil, el vencimiento queda como nota.
+  const env = c.envios || null, g = env ? env.grupos || {} : {};
+  const linea = (tipo, cod, a) => {
+    const n = env ? (g[cod + '|' + a.vence] || 0) : null;
+    return '<div class="cal-av"><em class="cal-av-t">' + tipo + '</em><div class="cal-av-f"><b>Paga el ' + dLarga(a.paga) + '</b>' +
+      (a.paga !== a.vence ? '<small>Vence el ' + dLarga(a.vence) + ' (inhábil): se paga el siguiente día hábil.</small>' : '') + '</div>' +
+      (n === null ? '' : '<em class="chip ' + (n ? 'oscuro' : '') + ' cal-av-n">' + (n ? pl(n, 'enviado', 'enviados') : (c.esHoy ? 'Ninguno aún' : 'Ninguno')) + '</em>') + '</div>';
+  };
+  const resumen = env && (env.total || env.prueba || env.error || c.a1.length || c.a2.length)
+    ? '<p class="cal-res">' + (env.total ? (c.esHoy ? 'Hoy van ' : 'Salieron ') + '<b>' + pl(env.total, 'aviso', 'avisos') + '</b>' + (env.reenv ? ', ' + pl(env.reenv, 'reenvío', 'reenvíos') : '') : (c.esHoy ? 'Todavía no sale ningún aviso hoy' : 'No salió ningún aviso')) +
+      (env.prueba ? ' · ' + pl(env.prueba, 'de prueba', 'de prueba') : '') + (env.error ? ' · <span class="cal-res-err">' + pl(env.error, 'con error', 'con error') + '</span>' : '') + '.</p>' : '';
   const avisos = c.a1.length || c.a2.length
-    ? c.a2.map(a => '<p>2.º aviso ' + quien(a) + '</p>').join('') + c.a1.map(a => '<p>1.er aviso ' + quien(a) + '</p>').join('')
-    : '<p>No sale ningún aviso: es un día inhábil.</p>';
+    ? resumen + c.a2.map(a => linea('2.º aviso', 'A2', a)).join('') + c.a1.map(a => linea('1.er aviso', 'A1', a)).join('')
+    : resumen + '<p>No sale ningún aviso: es un día inhábil.</p>';
   let cob = '';
   if (c.fecha >= hoy) {
     const prev = r.celdas.filter(x => x.descarga && x.fecha <= c.fecha).pop();
