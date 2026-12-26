@@ -2236,6 +2236,8 @@ body:has(.con-marcas > .barra-sel:not([hidden])) .toasts { bottom: 128px; }
   .vc-item.con-mk > .mk, .vc-enc.con-mk > .mk, .sg-enc.con-mk > .mk { left: 5px; }
   .vc-item.con-mk > .vc-fila, .vc-enc.con-mk, .sg-enc.con-mk { padding-left: 44px; }
 }
+
+/* ── Calendario: detalle de los avisos del día ── */
 .cal-av { display: flex; align-items: flex-start; gap: 12px; padding: 8px 0; border-top: 1px dashed var(--g200); }
 .cal-av:first-of-type, .cal-res + .cal-av { border-top: 0; }
 .cal-av-t { font-style: normal; flex: 0 0 74px; font-size: 12.5px; font-weight: 600; color: var(--g500); padding-top: 2px; }
@@ -2244,4 +2246,27 @@ body:has(.con-marcas > .barra-sel:not([hidden])) .toasts { bottom: 128px; }
 .cal-av-n { font-style: normal; flex: none; }
 .cal-res { font-size: 13.5px; color: var(--g600); margin: 0 0 6px; }
 .cal-res-err { color: #A1241C; font-size: inherit; }
+
+/* ── Logo: colgante blanco con filo amarillo, sobre los dos niveles del menú ── */
+.cab-logo .logo-c { position: relative; display: block; width: auto; height: 100%; aspect-ratio: .95; font: 800 27px/1 var(--f-titulo); letter-spacing: -.04em; color: #4A4B4D; padding-top: 50%; text-align: center; }
+.cab-logo .logo-c::before { content: ""; position: absolute; left: 4%; right: 4%; top: 2%; height: 42%; border: 10px solid var(--amarillo); border-bottom: 0; border-radius: 100px 100px 0 0; }
+@media (min-width: 1041px) {
+  :root { --logo-an: 172px; }
+  .cab-fila, .cab-sec { padding-left: calc(var(--margen) + var(--logo-an) + 14px); }
+  .cab-logo {
+    position: absolute; left: var(--margen); top: 0; z-index: 2; width: var(--logo-an); height: calc(var(--cab-fila) + var(--cab-sec) + 18px);
+    display: grid; place-items: center; padding: 8px 0 20px; background: #fff; border-bottom: 7px solid var(--amarillo); border-radius: 0 0 50% 50% / 0 0 44px 44px;
+    filter: drop-shadow(0 9px 9px rgba(23, 32, 44, .16)); transition: top .22s var(--mov), height .22s var(--mov), padding .22s var(--mov);
+  }
+  .cab-logo img, .cab-logo .logo-c { height: 106px; transition: height .22s var(--mov); }
+  .cab-logo:hover { border-bottom-color: #E9A200; }
+  .cab.fija .cab-logo { top: var(--cab-fila); height: calc(var(--cab-sec) + 14px); padding: 4px 0 8px; border-bottom-width: 5px; border-radius: 0 0 50% 50% / 0 0 26px 26px; }
+  .cab.fija .cab-logo img { height: 48px; }
+  .cab.fija .cab-logo .logo-c { height: 52px; font-size: 14px; }
+  .cab.fija .cab-logo .logo-c::before { border-width: 5px; }
+}
+@media (max-width: 1600px) { .cab-fecha { display: none; } }
+@media (min-width: 1041px) and (max-width: 1280px) { :root { --logo-an: 140px; } .pestanas.mod-pest button { padding: 0 13px; } .pestanas.mod-pest button .tab-ic { display: none; } .cab-logo img, .cab-logo .logo-c { height: 96px; } }
+@media (max-width: 1040px) { .cab-logo { height: 58px; } .cab-logo .logo-c { font-size: 15px; } .cab-logo .logo-c::before { border-width: 6px; } :root { --cab-fila: 126px; } }
+@media (prefers-reduced-motion: reduce) { .cab-logo, .cab-logo img, .cab-logo .logo-c { transition: none; } }
 </style>

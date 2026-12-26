@@ -112,3 +112,7 @@ Una sola pieza para todas las listas (`casilla`, `casillaGrupo` y `enlazarMarcas
 ## Nombre e ID en la ficha del cliente
 
 Primer bloque de la ficha, siempre editable con permiso de catálogo. Debajo de cada campo se dice de dónde sale el dato. El nombre se guarda en el catálogo (Correos y Tasas) y manda sobre los reportes en toda la plataforma; el ID corregido se guarda en Gestion_Lineas y manda sobre el archivo de IDs, que nunca se modifica.
+
+## Logo
+
+En computadora el logo va en un colgante blanco de base curva con filo amarillo que cubre los dos niveles del menú (idea de la opción B, "La ruta del día"). Al bajar, se encoge y se queda en la franja amarilla (`.cab.fija`). En pantallas de menos de 1040 px va sin colgante. Si la imagen no carga, se dibujan el arco y el nombre.

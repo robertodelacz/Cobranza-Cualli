@@ -3894,6 +3894,9 @@ function pintarConfig() {
 }
 
 /* ═══════════════════════ ENCABEZADO: logo, cuenta y "Tu día" ═════════════ */
+// Al bajar solo queda la franja amarilla: el logo se encoge y se acomoda en ella.
+const cab = $('.cab'), fijar = () => cab.classList.toggle('fija', window.scrollY > 40);
+window.addEventListener('scroll', fijar, { passive: true }); fijar();
 $('#cab-logo').addEventListener('click', () => irA(inicioRol()));
 document.addEventListener('click', e => { const y = $('#cab-yo'); if (y && y.open && !y.contains(e.target)) y.open = false; });
 
