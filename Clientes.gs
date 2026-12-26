@@ -46,9 +46,54 @@ function estadoLineas_() {
     if (g.mov === 'LIQUIDADA') Object.assign(x, { liquidada: true, fecha: g.fecha, usuario: g.usuario, motivo: g.motivo, relacionada: g.relacionada });
     else if (g.mov === 'REACTIVADA') Object.assign(x, { liquidada: false, fecha: g.fecha, usuario: g.usuario, motivo: g.motivo });
     else if (g.mov === 'ALTA' && g.relacionada) x.anterior = g.relacionada;
+    else if (g.mov === 'FONDEO' || g.mov === 'COBRANZA') Object.assign(x, { tipoManual: g.mov, tipoFecha: g.fecha, tipoMotivo: g.motivo, tipoUsuario: g.usuario });
     m.set(g.linea, x);
   });
   return m;
+}
+
+// ─── Líneas de fondeo ─────────────────────────────────────────────────────
+// Una línea es de fondeo si su ID empieza con un prefijo de FONDEO_PREFIJOS_ID (por omisión "C-")
+// o si se marcó a mano. Una marca manual "Cobranza" gana sobre el ID.
+
+function prefijosFondeo_() { return cfgStr_('FONDEO_PREFIJOS_ID', '').split(/[,;]/).map(x => x.trim().toUpperCase()).filter(Boolean); }
+
+/** Map línea → { fondeo, por: 'ID' | 'MANUAL', id }, para todas las líneas que conoce la plataforma (aunque FONDEO_ACTIVO esté apagado). */
+function tipoLineas_(est, ids) {
+  est = est || estadoLineas_();
+  if (!ids) { ids = {}; try { const r = leerIdsClientes_(); if (r && r.ok && r.ids) ids = r.ids; } catch (e) {} }
+  const pref = prefijosFondeo_(), m = new Map();
+  const lineas = new Set(Object.keys(ids));
+  est.forEach((x, l) => lineas.add(l));
+  lineas.forEach(l => {
+    const e = est.get(l), id = String(ids[l] || (e && e.id) || '').trim();
+    const porId = !!id && pref.some(p => id.toUpperCase().indexOf(p) === 0);
+    const manual = e && e.tipoManual;
+    const fondeo = manual ? manual === 'FONDEO' : porId;
+    if (fondeo || manual) m.set(l, { fondeo: fondeo, por: manual ? 'MANUAL' : 'ID', id: id, porId: porId, motivo: e && e.tipoMotivo || '' });
+  });
+  return m;
+}
+
+function fondeoActivo_() { return cfgBool_('FONDEO_ACTIVO', false); }
+
+/** Líneas de fondeo (Set) que el motor no avisa. Vacío si FONDEO_ACTIVO está apagado. */
+function lineasFondeo_() {
+  const s = new Set();
+  if (!fondeoActivo_()) return s;
+  try { tipoLineas_().forEach((x, l) => { if (x.fondeo) s.add(l); }); } catch (e) { logErr_('lineas fondeo', e); }
+  return s;
+}
+
+/** Marca a mano una línea como Fondeo o Cobranza (queda en Gestion_Lineas). */
+function marcarTipoLinea_(lineaIn, tipo, motivo) {
+  const l = normLinea_(lineaIn), t = String(tipo || '').toUpperCase();
+  if (!l) return { ok: false, error: 'Indica la línea.' };
+  if (t !== 'FONDEO' && t !== 'COBRANZA') return { ok: false, error: 'El tipo debe ser Fondeo o Cobranza.' };
+  const sh = asegurarHojaGestion_();
+  sh.getRange(Math.max(sh.getLastRow(), 2) + 1, 1, 1, GESTION_HEADERS.length).setValues(filasSeguras_([[new Date(), usuarioActual_().email, Number(l) || l, t, String(motivo || (t === 'FONDEO' ? 'Línea de fondeo: no se avisa' : 'Línea de cobranza: sí se avisa')), '', '', '']]));
+  registrarCambio_('Gestión', l, 'Tipo de línea', '', t === 'FONDEO' ? 'Fondeo' : 'Cobranza');
+  return { ok: true, linea: l, tipo: t };
 }
 
 /** Líneas liquidadas (Set), para que el motor no las avise. */
@@ -68,6 +113,7 @@ function armarCarteraClientes_() {
   const base = catalogoClientes_();
   const est = estadoLineas_();
   let ids = {}; try { const r = leerIdsClientes_(); if (r && r.ok && r.ids) ids = r.ids; } catch (e) {}
+  const tipos = tipoLineas_(est, ids), activoF = fondeoActivo_();
   const filas = base.filas.map(x => {
     const e = est.get(x.linea) || null;
     const correos = parsearDestinatarios_(x.correo);
@@ -75,19 +121,23 @@ function armarCarteraClientes_() {
     if (!(x.tasa > 0)) faltan.push('tasa');
     if (!/^\d{18}$/.test(String(x.stp || ''))) faltan.push('cuenta STP');
     if (!correos.length) faltan.push('correo');
-    return {
+    const out = {
       linea: x.linea, cliente: x.cliente, numCliente: String(x.numCliente || ''), id: ids[x.linea] || (e && e.id) || '',
       moneda: x.moneda, enRep9: x.enRep9, saldoTotal: x.saldoTotal,
       tasa: x.tasa, stp: x.stp, correo: x.correo, faltan: faltan,
       estado: e && e.liquidada ? 'LIQUIDADA' : 'ACTIVA',
       liquidacion: e && e.liquidada ? { fecha: e.fecha, usuario: e.usuario, motivo: e.motivo, relacionada: e.relacionada || '' } : null,
-      anterior: e && e.anterior ? e.anterior : ''
+      anterior: e && e.anterior ? e.anterior : '',
+      tipo: tipos.get(x.linea) && tipos.get(x.linea).fondeo ? 'FONDEO' : 'COBRANZA', tipoPor: tipos.get(x.linea) ? tipos.get(x.linea).por : ''
     };
+    if (activoF && out.tipo === 'FONDEO') out.faltan = out.faltan.filter(k => k === 'tasa');   // sin avisos: no necesita correo ni STP
+    return out;
   });
-  const activas = filas.filter(f => f.estado === 'ACTIVA');
+  const activas = filas.filter(f => f.estado === 'ACTIVA' && !(activoF && f.tipo === 'FONDEO'));
   return {
     ok: true, filas: filas, corteRep9: base.corteRep9,
-    resumen: { total: filas.length, activas: activas.length, liquidadas: filas.length - activas.length, completas: activas.filter(f => !f.faltan.length).length, incompletas: activas.filter(f => f.faltan.length).length }
+    fondeoActivo: activoF, prefijosFondeo: prefijosFondeo_(),
+    resumen: { total: filas.length, activas: activas.length, liquidadas: filas.filter(f => f.estado === 'LIQUIDADA').length, fondeo: filas.filter(f => f.estado === 'ACTIVA' && f.tipo === 'FONDEO').length, completas: activas.filter(f => !f.faltan.length).length, incompletas: activas.filter(f => f.faltan.length).length }
   };
 }
 

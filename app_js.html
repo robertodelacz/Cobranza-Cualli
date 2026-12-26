@@ -2162,8 +2162,8 @@ function exportarHoja() {
 }
 
 /* ═══════════════════════ CARTERA ═══════════════════════════════════════════ */
-const CHIP_ESTADO = { LISTA: ['amarillo', 'Aviso listo'], REVISAR: ['suave', 'Por revisar'], BLOQUEADA: ['rojo', 'No se puede enviar'], PROGRAMADA: ['', 'Aviso programado'], ESPERA_VISPERA: ['', 'Espera segundo aviso'], COMPLETA: ['oscuro', 'Avisos enviados'], VENCE_HOY: ['suave', 'Vence hoy'], VENCIDA: ['', 'Ya venció'], DESCARTADA: ['', 'Descartado'] };
-const ESTADO_TXT = { LISTA: 'Aviso listo para enviar', REVISAR: 'Se puede enviar, con observaciones', BLOQUEADA: 'No se puede enviar todavía', PROGRAMADA: 'Aviso programado', ESPERA_VISPERA: 'Espera su segundo aviso', COMPLETA: 'Avisos enviados', VENCE_HOY: 'Vence hoy', VENCIDA: 'Ya venció', DESCARTADA: 'Envío descartado' };
+const CHIP_ESTADO = { LISTA: ['amarillo', 'Aviso listo'], REVISAR: ['suave', 'Por revisar'], BLOQUEADA: ['rojo', 'No se puede enviar'], PROGRAMADA: ['', 'Aviso programado'], ESPERA_VISPERA: ['', 'Espera segundo aviso'], COMPLETA: ['oscuro', 'Avisos enviados'], VENCE_HOY: ['suave', 'Vence hoy'], VENCIDA: ['', 'Ya venció'], DESCARTADA: ['', 'Descartado'], FONDEO: ['suave', 'Fondeo, sin avisos'] };
+const ESTADO_TXT = { LISTA: 'Aviso listo para enviar', REVISAR: 'Se puede enviar, con observaciones', BLOQUEADA: 'No se puede enviar todavía', PROGRAMADA: 'Aviso programado', ESPERA_VISPERA: 'Espera su segundo aviso', COMPLETA: 'Avisos enviados', VENCE_HOY: 'Vence hoy', VENCIDA: 'Ya venció', DESCARTADA: 'Envío descartado', FONDEO: 'Línea de fondeo: no se avisa' };
 const FLECHA = '<svg width="18" height="18" aria-hidden="true" style="color:var(--g400)"><use href="#g-der"/></svg>';
 
 async function cargarCartera() {
@@ -2233,9 +2233,9 @@ async function descargarCatalogoDepuracion(btn) {
   if (!r || !r.ok) { toast('No pude armar el catálogo: ' + ((r && r.error) || 'error desconocido'), 'error'); return; }
   const tasaTxt = t => t > 0 ? (Math.round(t * 1e6) / 1e4) + '%' : '';
   const cab = ['No. de línea', 'Núm. de cliente', 'Nombre del cliente', 'Tasa', 'Clabe STP', 'Correo o correos', 'Estado de la línea',
-    'ID del cliente', 'Línea anterior', 'Liquidada el', 'Motivo de liquidación', 'En el Rep9 cargado', 'Saldo total (Rep9)', 'Moneda', 'Líneas activas del mismo cliente', 'Qué revisar'];
+    'ID del cliente', 'Tipo de línea', 'Línea anterior', 'Liquidada el', 'Motivo de liquidación', 'En el Rep9 cargado', 'Saldo total (Rep9)', 'Moneda', 'Líneas activas del mismo cliente', 'Qué revisar'];
   const fila = f => [String(f.linea), String(f.numCliente || '').replace(/\.0+$/, ''), f.cliente || '', tasaTxt(f.tasa), String(f.stp || ''), f.correo || '', f.estado === 'LIQUIDADA' ? 'Liquidada' : 'Activa',
-    ccliId(f), f.anterior || '', f.liquidacion ? f.liquidacion.fecha.slice(0, 10) : '', f.liquidacion ? f.liquidacion.motivo : '', f.enRep9 ? 'Sí' : 'No', f.saldoTotal == null ? '' : f.saldoTotal, f.moneda || '', f.lineasActivasCliente || '', f.observaciones || ''];
+    ccliId(f), f.tipo === 'FONDEO' ? 'Fondeo (sin avisos)' : 'Cobranza', f.anterior || '', f.liquidacion ? f.liquidacion.fecha.slice(0, 10) : '', f.liquidacion ? f.liquidacion.motivo : '', f.enRep9 ? 'Sí' : 'No', f.saldoTotal == null ? '' : f.saldoTotal, f.moneda || '', f.lineasActivasCliente || '', f.observaciones || ''];
   const todas = r.filas.slice().sort((a, b) => (a.cliente || '').localeCompare(b.cliente || '') || (a.linea < b.linea ? -1 : 1));
   const revisar = todas.filter(f => f.observaciones);
   const hoy = (S.estado && S.estado.tanda ? S.estado.tanda.hoy : new Date().toISOString().slice(0, 10));
@@ -2258,30 +2258,38 @@ function pintarClientes() {
   const F = {
     activas: ['Activas', f => f.estado === 'ACTIVA'],
     faltan: ['Faltan datos', f => f.estado === 'ACTIVA' && f.faltan.length > 0],
+    fondeo: ['Fondeo', f => f.estado === 'ACTIVA' && f.tipo === 'FONDEO'],
     liquidadas: ['Liquidadas', f => f.estado === 'LIQUIDADA'],
     todas: ['Todas', () => true]
   };
   const q = S.busqueda.trim().toLowerCase();
   const base = c.filas.filter(f => !q || (f.linea + ' ' + f.cliente + ' ' + ccliId(f) + ' ' + f.numCliente + ' ' + f.correo).toLowerCase().indexOf(q) >= 0);
+  if (!F[S.filtroCcli]) S.filtroCcli = 'activas';
   const lista = base.filter(F[S.filtroCcli][1]);
   const r = c.resumen;
+  const fon = c.fondeoActivo, pref = (c.prefijosFondeo || []).join(', ');
+  const bannerF = r.fondeo || fon ? '<div class="banner' + (fon ? '' : ' aviso') + '" id="ccli-fondeo">' + ico('info') + '<span>' +
+    (fon ? '<b>Líneas de fondeo apartadas:</b> ' + pl(r.fondeo, 'línea no recibe', 'líneas no reciben') + ' avisos ni cuentan en Datos faltantes. Sus saldos e intereses siguen en Saldos, Hoja de trabajo y Calculadora.'
+         : '<b>Encontré ' + pl(r.fondeo, 'línea de fondeo', 'líneas de fondeo') + '</b>' + (pref ? ' (ID que empieza con ' + esc(pref) + ')' : '') + '. Todavía reciben avisos. Revísalas en el filtro Fondeo: si alguna sí es de cobranza, ábrela y márcala como Cobranza. Cuando estés conforme, aparta las de fondeo.') +
+    '</span>' + (can('config') ? '<span class="acciones" style="margin:0 0 0 auto;flex-shrink:0">' + (S.filtroCcli !== 'fondeo' && r.fondeo ? '<button class="btn chico" data-ver-fondeo>Ver la lista</button>' : '') + '<button class="btn chico ' + (fon ? '' : 'principal') + '" data-activar-fondeo="' + (fon ? '0' : '1') + '">' + (fon ? 'Volver a avisarles' : 'Apartar las de fondeo') + '</button></span>' : '') + '</div>' : '';
   const kp = '<div class="kpi dest"><div class="t">Líneas activas</div><div class="v">' + r.activas + '</div><div class="m">reciben avisos</div></div>' +
     '<div class="kpi"><div class="t">Con datos completos</div><div class="v">' + r.completas + '</div><div class="m">tasa, cuenta STP y correo</div></div>' +
     '<div class="kpi"><div class="t">Faltan datos</div><div class="v ' + (r.incompletas ? 'rojo' : '') + '">' + r.incompletas + '</div><div class="m">no se les puede avisar bien</div></div>' +
-    '<div class="kpi"><div class="t">Liquidadas</div><div class="v">' + r.liquidadas + '</div><div class="m">ya no reciben avisos</div></div>';
+    '<div class="kpi"><div class="t">Liquidadas</div><div class="v">' + r.liquidadas + '</div><div class="m">ya no reciben avisos</div></div>' +
+    (r.fondeo ? '<div class="kpi"><div class="t">Fondeo</div><div class="v">' + r.fondeo + '</div><div class="m">' + (fon ? 'solo cálculo, sin avisos' : 'por revisar, aún con avisos') + '</div></div>' : '');
   const fila = f => {
-    const liq = f.estado === 'LIQUIDADA', idv = ccliId(f);
+    const liq = f.estado === 'LIQUIDADA', idv = ccliId(f), esF = !liq && f.tipo === 'FONDEO';
     const correos = String(f.correo || '').split(',').map(x => x.trim()).filter(Boolean);
     return '<tr class="clic' + (liq ? ' ccli-liq' : '') + '" data-linea="' + esc(f.linea) + '"><td><div class="quien"><b title="' + esc(f.cliente) + '">' + esc(f.cliente || 'Sin nombre') + '</b><small>' + (idv ? 'ID ' + esc(idv) + ' · ' : '') + 'Línea ' + esc(f.linea) + (f.anterior ? ' · antes ' + esc(f.anterior) : '') + '</small></div></td>' +
       '<td class="der num">' + (f.tasa > 0 ? pct(f.tasa) : '<span class="ccli-falta">Falta</span>') + '</td>' +
       '<td class="num oculta-m">' + (f.stp ? esc(f.stp) : '<span class="ccli-falta">Falta</span>') + '</td>' +
       '<td class="oculta-m"><div class="ccli-correos" title="' + esc(correos.join(', ')) + '">' + (correos.length ? esc(correos[0]) + (correos.length > 1 ? ' <small>+' + (correos.length - 1) + '</small>' : '') : '<span class="ccli-falta">Falta</span>') + '</div></td>' +
-      '<td>' + (liq ? '<span class="chip" title="' + esc(f.liquidacion.motivo) + '">Liquidada ' + esc(dm(f.liquidacion.fecha.slice(0, 10))) + '</span>' : f.faltan.length ? '<span class="chip rojo">Falta ' + esc(f.faltan.join(', ')) + '</span>' : '<span class="chip oscuro">Lista para avisos</span>') + '</td>' +
+      '<td>' + (liq ? '<span class="chip" title="' + esc(f.liquidacion.motivo) + '">Liquidada ' + esc(dm(f.liquidacion.fecha.slice(0, 10))) + '</span>' : esF ? '<span class="chip suave" title="' + (f.tipoPor === 'MANUAL' ? 'Marcada a mano' : 'Por su ID') + '">Fondeo' + (fon ? ', sin avisos' : ', por revisar') + '</span>' + (f.faltan.length ? ' <span class="chip rojo">Falta ' + esc(f.faltan.join(', ')) + '</span>' : '') : f.faltan.length ? '<span class="chip rojo">Falta ' + esc(f.faltan.join(', ')) + '</span>' : '<span class="chip oscuro">Lista para avisos</span>') + '</td>' +
       '<td class="der">' + FLECHA + '</td></tr>';
   };
   raiz.innerHTML = ccliCab(pl(r.total, 'línea', 'líneas') + ' en la cartera. Toca una para ver el detalle, editar sus datos o marcarla como liquidada.') +
-    '<div class="kpis">' + kp + '</div>' +
-    '<div class="herramientas"><div class="pildoras">' + Object.keys(F).map(k => '<button aria-pressed="' + (S.filtroCcli === k) + '" data-fcc="' + k + '">' + F[k][0] + '<b>' + base.filter(F[k][1]).length + '</b></button>').join('') + '</div><input class="buscar" type="search" placeholder="Buscar por cliente, línea, ID o correo" value="' + esc(S.busqueda) + '" aria-label="Buscar"></div>' +
+    '<div class="kpis">' + kp + '</div>' + bannerF +
+    '<div class="herramientas"><div class="pildoras">' + Object.keys(F).filter(k => k !== 'fondeo' || r.fondeo).map(k => '<button aria-pressed="' + (S.filtroCcli === k) + '" data-fcc="' + k + '">' + F[k][0] + '<b>' + base.filter(F[k][1]).length + '</b></button>').join('') + '</div><input class="buscar" type="search" placeholder="Buscar por cliente, línea, ID o correo" value="' + esc(S.busqueda) + '" aria-label="Buscar"></div>' +
     (lista.length ? '<div class="tabla-wrap"><table class="tabla"><thead><tr><th>Cliente</th><th class="der">Tasa</th><th class="oculta-m">Cuenta STP</th><th class="oculta-m">Correos</th><th>Estado</th><th></th></tr></thead><tbody>' +
       lista.slice(0, S.mostrarCcli).map(fila).join('') + '</tbody></table></div>'
       : '<div class="panel"><div class="vacio"><b>Sin resultados</b>Cambia el filtro o la búsqueda.' + (puedeAlta() && q ? '<div style="margin-top:14px"><button class="btn principal" data-alta-cliente-q>Dar de alta "' + esc(S.busqueda.trim()) + '"</button></div>' : '') + '</div></div>') +
@@ -2292,6 +2300,15 @@ function pintarClientes() {
   $$('tr[data-linea]', raiz).forEach(f => f.addEventListener('click', () => abrirCliente(f.dataset.linea)));
   const mas = $('[data-mas]', raiz); if (mas) mas.addEventListener('click', () => { S.mostrarCcli += 120; pintarClientes(); });
   const aq = $('[data-alta-cliente-q]', raiz); if (aq) aq.addEventListener('click', () => abrirAltaCliente(S.busqueda.trim()));
+  const vf = $('[data-ver-fondeo]', raiz); if (vf) vf.addEventListener('click', () => { S.filtroCcli = 'fondeo'; S.mostrarCcli = 80; pintarClientes(); });
+  const af = $('[data-activar-fondeo]', raiz);
+  if (af) af.addEventListener('click', async () => {
+    const on = af.dataset.activarFondeo === '1';
+    const r2 = await accion(af, () => api('setConfig', 'FONDEO_ACTIVO', on ? 'TRUE' : 'FALSE'), { cargando: 'Guardando…' });
+    if (!r2 || !r2.ok) { toast((r2 && r2.error) || 'No se pudo guardar.', 'error'); return; }
+    toast(on ? 'Listo: las líneas de fondeo ya no reciben avisos.' : 'Las líneas de fondeo vuelven a recibir avisos.');
+    refrescarTrasGestion();
+  });
 }
 function refrescarTrasGestion() {
   S.ccli = null; S.cartera = null; S.hoja = null; S.datos = null;
@@ -2380,15 +2397,27 @@ function abrirAltaCliente(buscarIni) {
 /* ─── Liquidar o reactivar una línea (desde el detalle del cliente) ─────── */
 function gestionLineaHTML(f) {
   const g = f.gestion || { liquidada: false, movimientos: [] };
-  const movTxt = { ALTA: 'Alta', LIQUIDADA: 'Liquidada', REACTIVADA: 'Reactivada' };
+  const movTxt = { ALTA: 'Alta', LIQUIDADA: 'Liquidada', REACTIVADA: 'Reactivada', FONDEO: 'Marcada como fondeo', COBRANZA: 'Marcada como cobranza' };
   const hist = g.movimientos && g.movimientos.length ? '<ul class="linea-tiempo" style="margin-top:12px">' + g.movimientos.slice().reverse().map(m => '<li><span class="num">' + esc(dma(m.fecha.slice(0, 10))) + '</span><span>' + (movTxt[m.mov] || esc(m.mov)) + (m.relacionada ? ' (línea ' + esc(m.relacionada) + ')' : '') + '<br><small>' + esc(m.motivo) + ' · ' + esc(m.usuario) + '</small></span></li>').join('') + '</ul>' : '';
   const editable = can('catalogo');
+  const tipoHTML = g.liquidada ? '' : '<div id="fc-tipo" style="margin-top:16px;padding-top:14px;border-top:1px solid var(--linea, #e5e5e5)"><h3 style="font-size:1em">Tipo de línea</h3>' +
+    (g.fondeo ? '<p><span class="chip suave">Fondeo</span> ' + (g.fondeoActivo ? 'No recibe avisos.' : 'Todavía recibe avisos: falta apartar las de fondeo en Cartera de clientes.') + '</p><p class="explica">' + (g.tipoPor === 'MANUAL' ? 'Se marcó a mano.' : 'Por su ID' + (g.id ? ' (' + esc(g.id) + ')' : '') + '.') + ' Su saldo e intereses siguen en Saldos, Hoja de trabajo y Calculadora.</p>'
+      : '<p><span class="chip oscuro">Cobranza</span> Recibe avisos.' + (g.tipoPor === 'MANUAL' && g.porId ? ' Se marcó a mano aunque su ID parece de fondeo.' : '') + '</p>') +
+    (editable ? '<div class="acciones" style="margin-top:8px"><button class="btn chico" data-tipo-linea="' + (g.fondeo ? 'COBRANZA' : 'FONDEO') + '">' + (g.fondeo ? 'Es de cobranza: sí avisar' : 'Es de fondeo: no avisar') + '</button></div>' : '') + '</div>';
   if (g.liquidada) return '<div class="bloque" id="fc-gestion"><h3>Estado de la línea</h3><p>Liquidada el ' + esc(g.fecha) + ' por ' + esc(g.usuario) + '.</p><p class="explica">Motivo: ' + esc(g.motivo) + '</p>' +
     (editable ? '<div id="fc-gest-form"><button class="btn" data-reactivar>Reactivar la línea</button></div>' : '') + hist + '</div>';
   return '<div class="bloque" id="fc-gestion"><h3>Estado de la línea</h3><p class="explica" style="margin:-4px 0 12px">Activa: recibe avisos. Si cartera ya la liquidó, márcala aquí para que deje de recibirlos y quede registro del motivo.' + (g.anterior ? ' Viene de la línea ' + esc(g.anterior) + '.' : '') + '</p>' +
-    (editable ? '<div id="fc-gest-form"><button class="btn" data-liquidar>Marcar como liquidada</button></div>' : '') + hist + '</div>';
+    (editable ? '<div id="fc-gest-form"><button class="btn" data-liquidar>Marcar como liquidada</button></div>' : '') + tipoHTML + hist + '</div>';
 }
 function enlazarGestionLinea(cuerpo, f) {
+  const tl = $('[data-tipo-linea]', cuerpo);
+  if (tl) tl.addEventListener('click', async () => {
+    const t = tl.dataset.tipoLinea;
+    const r = await accion(tl, () => api('marcarTipoLinea', f.linea, t, ''), { cargando: 'Guardando…' });
+    if (!r || !r.ok) { toast((r && r.error) || 'No se pudo guardar.', 'error'); return; }
+    toast('Línea ' + f.linea + (t === 'FONDEO' ? ' marcada como fondeo.' : ' marcada como cobranza: sí recibe avisos.'));
+    refrescarTrasGestion(); abrirCliente(f.linea);
+  });
   const box = $('#fc-gest-form', cuerpo); if (!box) return;
   const formulario = (reactivar) => {
     box.innerHTML = '<div data-form><div class="campo"><label for="fc-motivo">' + (reactivar ? 'Por qué se reactiva' : 'Motivo de la liquidación') + '</label><input id="fc-motivo" placeholder="' + (reactivar ? 'Por ejemplo: se marcó por error' : 'Por ejemplo: liquidó y abrió la línea 101500') + '" autocomplete="off"></div>' +
@@ -3429,6 +3458,9 @@ const CONFIG_TABS = [
     { t: 'Descarga de reportes', p: [
       ['DIAS_DESCARGA', 'Días en que descargas el Rep1', 'El Rep9 se baja todos los días hábiles. El Rep1 solo en los días que marques aquí y ese día te llega un recordatorio por Chat. Si bajas más rango (por ejemplo todo el mes), un solo Rep1 sirve para varios días.', 'dias', 'h'],
       ['AVISOS_DESDE_VENCIMIENTO', 'Avisar solo lo que vence desde', 'Arranque en producción: las cuotas que vencen antes de esta fecha no se avisan aunque vengan en el Rep1. En modo prueba no aplica: ahí salen todas. Vacío = sin límite.', 'fecha', 'c']] },
+    { t: 'Líneas de fondeo', p: [
+      ['FONDEO_ACTIVO', 'Apartar las líneas de fondeo', 'Encendido: las líneas de fondeo no reciben avisos ni cuentan en Datos faltantes. Sus saldos e intereses siguen en Saldos, Hoja de trabajo y Calculadora. Revisa la lista en Cartera de clientes antes de encenderlo.', 'bool', 'c'],
+      ['FONDEO_PREFIJOS_ID', 'ID que identifica una línea de fondeo', 'Cómo empieza el ID del cliente (por ejemplo C-). Varios separados por coma. Vacío: solo las que marques a mano en la ficha.', 'txt', 'c']] },
     { t: 'Cuándo sale cada aviso', p: [
       ['CONTEO_DIAS_AVISO', 'Contar los días como', 'Naturales: días de calendario antes del vencimiento; el aviso sale ese día exacto aunque sea sábado o domingo (necesita el envío automático encendido) y dice que se paga el siguiente día hábil. Hábiles: solo días de trabajo antes del pago.', 'sel:NATURALES,HABILES', 'c'],
       ['DIAS_TIPO_T_MENOS_5', 'Primer aviso: cuántos días antes', '', 'num', 'c'],

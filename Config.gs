@@ -35,6 +35,8 @@ const SHEETS = {
 // Parámetros nuevos de la v2. inicializarV2() los agrega a Config SOLO si no existen.
 const CONFIG_DEFAULTS = [
   ['DIAS_DESCARGA', '3,1', 'Días de la semana en que descargas el Rep1 (1 = lunes … 5 = viernes), separados por coma. Calendario 2026-2027: 3,1 = miércoles y lunes. El Rep9 se baja cada día hábil con corte de hoy. Si el día es inhábil, pasa al siguiente hábil. Vacío = usar TANDA_DIAS_HABILES.'],
+  ['FONDEO_ACTIVO', false, 'TRUE = las líneas de fondeo (por ID o marcadas a mano) no reciben avisos ni cuentan en Datos faltantes; siguen en Saldos, Hoja de trabajo y Calculadora.'],
+  ['FONDEO_PREFIJOS_ID', 'C-', 'Inicio del ID de cliente que identifica una línea de fondeo (varios separados por coma). Vacío = solo las marcadas a mano.'],
   ['AVISOS_DESDE_VENCIMIENTO', '2026-12-28', 'Fecha aaaa-mm-dd: solo se avisan las cuotas que vencen en esta fecha o después (arranque en producción). Las anteriores no salen aunque vengan en el Rep1. En MODO_PRUEBA no aplica. Vacío = sin límite.'],
   ['CONTEO_DIAS_AVISO', 'NATURALES', 'Cómo se cuentan los días de los avisos: NATURALES = días de calendario antes de la fecha de pago; el aviso sale ese día exacto aunque sea sábado, domingo o inhábil (con ENVIO_AUTOMATICO encendido, usando los reportes del último día hábil); HABILES = días hábiles antes del pago.'],
   ['TANDA_DIAS_HABILES', 1, 'Solo si DIAS_DESCARGA está vacío: cada cuántos días hábiles se descarga un Rep1 nuevo (1 = todos los días hábiles).'],

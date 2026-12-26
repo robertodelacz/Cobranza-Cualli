@@ -48,7 +48,7 @@ function armarCartera_() {
   if (!r9) return { ok: false, codigo: 'SIN_REP9', error: 'Todavía no hay un Rep9 cargado. Súbelo en Hoy para ver la cartera.' };
   const contactos = leerContactos_(), tasas = leerTasas_();
   let cola = null;
-  try { const c = calcularCola_(); if (c.ok) cola = c; } catch (e) {}
+  try { const c = calcularCola_({ incluirFondeo: true }); if (c.ok) cola = c; } catch (e) {}
   const porLinea = new Map();
   if (cola) cola.items.forEach(i => { if (!porLinea.has(i.linea)) porLinea.set(i.linea, []); porLinea.get(i.linea).push(i); });
   const lineas = [];
@@ -85,7 +85,7 @@ function armarFichaCliente_(lineaIn) {
   const contactos = leerContactos_(), tasas = leerTasas_();
   const contacto = contactos.get(linea) || null, tasa = tasas.get(linea) || null;
   let cola = null;
-  try { const c = calcularCola_(); if (c.ok) cola = c; } catch (e) {}
+  try { const c = calcularCola_({ incluirFondeo: true }); if (c.ok) cola = c; } catch (e) {}
   const cuotas = cola ? cola.items.filter(i => i.linea === linea).sort((a, b) => a.fechaPago < b.fechaPago ? -1 : 1) : [];
   const avisos = bitacoraRegistros_(2000).filter(b => b.linea === linea).reverse().slice(0, 40);
   const c9id = r9 ? r9.corte.corteId : '';
@@ -101,7 +101,13 @@ function armarFichaCliente_(lineaIn) {
     avisos: avisos, ajustes: ajustes, historial: (function () { try { return historialSaldosLinea_(linea, 40); } catch (e) { logErr_('historial saldos', e); return []; } })(),
     contacto: { correo: contacto ? contacto.correo : '', stp: contacto ? contacto.stp : '' },
     tasa: tasa ? tasa.tasa : null,
-    gestion: (function () { try { const e = estadoLineas_().get(linea); return e ? { liquidada: e.liquidada, fecha: e.fecha || '', usuario: e.usuario || '', motivo: e.motivo || '', relacionada: e.relacionada || '', anterior: e.anterior || '', movimientos: e.movimientos } : { liquidada: false, movimientos: [] }; } catch (err) { return { liquidada: false, movimientos: [] }; } })()
+    gestion: (function () {
+      try {
+        const est = estadoLineas_(), e = est.get(linea), t = tipoLineas_(est).get(linea);
+        const g = e ? { liquidada: e.liquidada, fecha: e.fecha || '', usuario: e.usuario || '', motivo: e.motivo || '', relacionada: e.relacionada || '', anterior: e.anterior || '', movimientos: e.movimientos } : { liquidada: false, movimientos: [] };
+        return Object.assign(g, { fondeo: !!(t && t.fondeo), tipoPor: t ? t.por : '', porId: !!(t && t.porId), id: t ? t.id : '', fondeoActivo: fondeoActivo_() });
+      } catch (err) { return { liquidada: false, movimientos: [] }; }
+    })()
   };
 }
 
@@ -183,7 +189,7 @@ function armarResumenInicio_() {
 
 /** Una fila por cuota del Rep1 con las mismas columnas de la hoja de Sheets. */
 function armarHojaTrabajo_() {
-  const cola = calcularCola_();
+  const cola = calcularCola_({ incluirFondeo: true });
   if (!cola.ok) return cola;
   const filas = cola.items.map(i => {
     const t = i.traza, d = i.desglose;

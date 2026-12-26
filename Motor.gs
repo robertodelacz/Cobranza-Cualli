@@ -88,7 +88,8 @@ function calendarioAvisos_(nominal, dh, reg, dias, hoy, vigenciaHasta) {
 }
 
 /** Último día hábil en que los reportes cargados todavía permiten enviar. */
-function calcularCola_() {
+function calcularCola_(opts) {
+  opts = opts || {};
   const hoy = hoyKey_();
   const ss = spreadsheet_();
   const sh1 = ss.getSheetByName(SHEETS.CACHE_REP1);
@@ -134,9 +135,11 @@ function calcularCola_() {
   const advertencias = [];
   const desdeVenc = avisosDesdeVencimiento_();
   const liquidadas = lineasLiquidadas_();
+  const fondeo = lineasFondeo_();
   rep1.forEach(r => {
     const linea = normLinea_(r[REP1.LINEA]);
     if (!linea || liquidadas.has(linea)) return;   // línea liquidada: ya no se avisa
+    if (fondeo.has(linea) && !opts.incluirFondeo) return;   // fondeo: no es cobranza (la hoja de trabajo y la ficha sí la piden)
     const nominal = fechaKeyDeHoja_(r[REP1.FECHA_VENC]);
     if (!nominal) { advertencias.push('Línea ' + linea + ': fecha de vencimiento inválida.'); return; }
     if (desdeVenc && nominal < desdeVenc) return;   // antes del arranque en producción: no se avisa
@@ -275,13 +278,15 @@ function calcularCola_() {
 
     // Descartado a propósito por la coordinadora: sale de la cola y no vuelve a estorbar (se restaura desde Descartados).
     // También se puede descartar por adelantado el aviso que viene (p. ej. el cliente ya pagó antes de su segundo aviso).
-    const proximoAviso = accion || (estado === 'ESPERA_VISPERA' ? 'VISPERA' : estado === 'PROGRAMADA' ? 'PREVENTIVO' : null);
+    const proximoAviso = fondeo.has(linea) ? null : accion || (estado === 'ESPERA_VISPERA' ? 'VISPERA' : estado === 'PROGRAMADA' ? 'PREVENTIVO' : null);
     let descarte = null, accionDescartada = null;
     if (proximoAviso) {
       const d = descartes.get(key + '|' + proximoAviso);
       if (d) { descarte = d; accionDescartada = proximoAviso; accion = null; estado = 'DESCARTADA'; }
     }
 
+    const esFondeo = fondeo.has(linea);
+    if (esFondeo) { estado = 'FONDEO'; accion = null; programadaPara = null; nota = 'Línea de fondeo: no se avisa.'; }
     const tieneVencido = (capVencido + intVencidos + moratoriosAcum + moratoriosProy) > 0.005;
     return {
       key: key, linea: linea, cliente: (contacto && contacto.cliente) || nombreRep1 || (x9 ? String(x9[REP9.NOMBRE] || '') : ''),
@@ -293,7 +298,7 @@ function calcularCola_() {
       bloqueos: bloqueos, alertas: alertas, destinatarios: destinatarios, cuentaSTP: contacto ? contacto.stp : '',
       tasaContrato: tasaContrato, tasaMoratoria: tasaMoratoria, diasProy: Math.max(0, diasProy),
       desglose: desglose, traza: traza, ajustes: ajustesAplicados, plantilla: tieneVencido ? 'B' : 'A',
-      sinRep9: !x9, sinTasa: !tasaInfo, multiCuota: lineasConVarias.has(linea), total: total
+      sinRep9: !x9, sinTasa: !tasaInfo, multiCuota: lineasConVarias.has(linea), total: total, fondeo: esFondeo
     };
   });
 
@@ -324,16 +329,21 @@ function auditarCatalogos_() {
   const sh9 = spreadsheet_().getSheetByName(SHEETS.CACHE_REP9);
   const rep9 = sh9 ? leerCache_(sh9, 30) : [];
   const tasas = leerTasas_(), contactos = leerContactos_();
-  const out = { cartera: rep9.length, sinTasa: [], sinCorreo: [], correoInvalido: [], sinStp: [], tasasDuplicadas: [], contactosDuplicados: [] };
+  const out = { cartera: rep9.length, sinTasa: [], sinCorreo: [], correoInvalido: [], sinStp: [], tasasDuplicadas: [], contactosDuplicados: [], fondeo: 0 };
+  const fondeo = lineasFondeo_(), liquidadas = lineasLiquidadas_();
   rep9.forEach(r => {
     const l = normLinea_(r[REP9.LINEA]);
     if (!l) return;
+    if (liquidadas.has(l)) { out.cartera--; return; }
+    const esFondeo = fondeo.has(l);
+    if (esFondeo) out.fondeo++;
     const nombre = String(r[REP9.NOMBRE] || '');
     const saldo = num_(r[REP9.SALDO_TOTAL]);
     const base = { linea: l, cliente: nombre, saldo: saldo, moneda: String(r[REP9.MONEDA] || '') };
     if (!tasas.has(l)) out.sinTasa.push(base);
     const c = contactos.get(l);
     if (c) { base.correo = c.correo || ''; base.stp = c.stp || ''; }   // lo que ya hay, para completar solo lo que falta
+    if (esFondeo) return;   // fondeo: no necesita correo ni STP (la tasa sí, para el cálculo)
     if (!c) out.sinCorreo.push(base);
     else {
       if (!c.correo) out.sinCorreo.push(base);

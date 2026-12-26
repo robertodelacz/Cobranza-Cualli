@@ -535,6 +535,7 @@ const VALIDADORES_CONFIG = {
   DIAS_TIPO_T_MENOS_1: v => /^\d+$/.test(v) && Number(v) >= 1 && Number(v) <= 15,
   TANDA_ANCHOR_FECHA: v => v === '' || /^\d{4}-\d{2}-\d{2}$/.test(v),
   AVISOS_DESDE_VENCIMIENTO: v => v === '' || /^\d{4}-\d{2}-\d{2}$/.test(v),
+  FONDEO_PREFIJOS_ID: v => v.length <= 60,
   HORA_CONTACTO_DESDE: v => /^\d+$/.test(v) && Number(v) >= 7 && Number(v) <= 21,
   HORA_CONTACTO_HASTA: v => /^\d+$/.test(v) && Number(v) >= 8 && Number(v) <= 22,
   ALERTA_CUOTA_CORREOS: v => /^\d+$/.test(v) && Number(v) <= 2000,
@@ -741,6 +742,7 @@ function calcSaldo(payload) { return envolver_(() => { requerir_('ver'); return 
 // ─── CARTERA DE CLIENTES (catálogo, altas y liquidaciones) ─────────────────
 function getCarteraClientes() { return envolver_(() => { requerir_('ver'); return armarCarteraClientes_(); }); }
 function getCatalogoDepuracion() { return envolver_(() => { requerir_('ver'); return armarCatalogoDepuracion_(); }); }
+function marcarTipoLinea(linea, tipo, motivo) { return envolver_(() => { requerir_('catalogo'); return conCandado_(() => marcarTipoLinea_(linea, tipo, motivo)); }); }
 function sugerirDatosCliente(texto) { return envolver_(() => { requerir_('catalogo'); return sugerirDatosCliente_(texto); }); }
 function altaLinea(d) {
   return envolver_(() => {
