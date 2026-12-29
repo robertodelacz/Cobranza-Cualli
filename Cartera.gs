@@ -15,7 +15,8 @@ function bitacoraRegistros_(limite) {
     fechaVenc: fechaKeyDeHoja_(r[1]) || '', tipo: String(r[2] || ''), linea: normLinea_(r[3]), cliente: String(r[4] || ''),
     correos: String(r[5] || ''), total: num_(r[6]), status: String(r[7] || ''), mensaje: String(r[8] || ''),
     usuario: String(r[9] || ''), corteRep1: String(r[10] || ''), corteRep9: String(r[11] || ''), moneda: String(r[12] || 'MXN'),
-    diasHab: r[13], origen: String(r[17] || ''), pagoEfectivo: fechaKeyDeHoja_(r[19]) || ''
+    diasHab: r[13], cuota: num_(r[14]), vencido: num_(r[15]), moratorios: num_(r[16]),
+    origen: String(r[17] || ''), idAviso: String(r[18] || ''), pagoEfectivo: fechaKeyDeHoja_(r[19]) || ''
   }));
 }
 

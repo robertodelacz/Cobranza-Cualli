@@ -2280,4 +2280,12 @@ body:has(.con-marcas > .barra-sel:not([hidden])) .toasts { bottom: 128px; }
 @keyframes gira-act { to { transform: rotate(360deg); } }
 /* Fondo gris para que contrasten los paneles blancos */
 :root { --fondo: #E4E8EC; }
+/* Detalle de un envío (Historial) */
+.det-l { margin: 0; display: grid; gap: 8px; }
+.det-f { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 12px; align-items: baseline; }
+.det-f dt { color: var(--g500); font-size: 13.5px; }
+.det-f dd { margin: 0; color: var(--g900); overflow-wrap: anywhere; }
+.det-f dd small { color: var(--g500); }
+.det-correo { display: inline-block; margin: 0 6px 4px 0; padding: 2px 8px; border-radius: 6px; background: var(--g100); font-size: 13.5px; }
+.hist-acc { display: inline-flex; align-items: center; gap: 10px; }
 </style>

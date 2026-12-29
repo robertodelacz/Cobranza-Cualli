@@ -3554,10 +3554,10 @@ function pintarHistorial() {
   regs.forEach(r => {
     const d = fechaDe(r.timestamp);
     if (d !== dia) { cierra(); dia = d; abierto = true; h += '<p class="dia-cab">' + (d ? dLargaAnio(d) : 'Sin fecha') + '</p><div class="tabla-wrap"><table class="tabla"><tbody>'; }
-    h += '<tr><td class="num" style="color:var(--g500);width:64px">' + horaDe(r.timestamp) + '</td><td>' + quienHTML({ cliente: r.cliente, linea: r.linea }) + '</td>' +
+    h += '<tr class="clic" data-hist="' + b.registros.indexOf(r) + '" title="Ver el detalle del envío"><td class="num" style="color:var(--g500);width:64px">' + horaDe(r.timestamp) + '</td><td>' + quienHTML({ cliente: r.cliente, linea: r.linea }) + '</td>' +
       '<td><div class="cuando">' + (tipo[r.tipo] || esc(r.tipo)) + '<small>Pago ' + (r.pagoEfectivo ? dCorta(r.pagoEfectivo) : (r.fechaVenc ? dCorta(r.fechaVenc) : '')) + '</small></div></td><td class="der monto num">' + dinero(r.total, r.moneda) + '</td>' +
       '<td><div class="cuando">' + chip(r.status) + '<small>' + esc(r.status === 'ENVIADO' || r.status === 'ENVIADO_PRUEBA' ? (r.usuario || '').split('@')[0] : r.mensaje) + '</small>' + ccoHist(r) + '</div></td>' +
-      '<td class="der">' + (r.status === 'ENVIADO' && can('enviar') ? '<button class="btn chico" data-reenv="' + esc(r.linea + '|' + r.fechaVenc) + '">Reenviar</button>' : '') + '</td></tr>';
+      '<td class="der"><span class="hist-acc">' + (r.status === 'ENVIADO' && can('enviar') ? '<button class="btn chico" data-reenv="' + esc(r.linea + '|' + r.fechaVenc) + '">Reenviar</button>' : '') + FLECHA + '</span></td></tr>';
   });
   cierra();
   raiz.innerHTML = h;
@@ -3565,12 +3565,57 @@ function pintarHistorial() {
   const hx = $('[data-hist-xls]', raiz); if (hx) hx.addEventListener('click', () => abrirDescargaAuditoria({ titulo: 'Historial de envíos', texto: 'Trae todos los envíos con las mismas columnas de la hoja de bitácora: quién los mandó, a qué hora, a qué correos, con qué corte de reportes y si salieron bien. Incluye pruebas y errores.', api: 'exportarHistorialEnvios', hoja: 'Historial de envíos', archivo: 'Historial_de_envios' }));
   const buscar = $('.buscar', raiz);
   buscar.addEventListener('input', () => { S.filtroHist.texto = buscar.value; const p = buscar.selectionStart; pintarHistorial(); const n = $('.buscar', $('#v-historial')); n.focus(); n.setSelectionRange(p, p); });
-  $$('[data-reenv]', raiz).forEach(x => x.addEventListener('click', async () => {
-    if (!S.cola || !S.cola.ok) await cargarCola(true);
-    const item = S.cola && S.cola.ok ? S.cola.items.find(i => i.key === x.dataset.reenv) : null;
-    if (!item) { toast('Esa cuota ya no está en los reportes cargados; solo se puede reenviar lo que sigue vigente.', 'error'); return; }
-    abrirReenvio(item.key);
-  }));
+  $$('[data-reenv]', raiz).forEach(x => x.addEventListener('click', e => { e.stopPropagation(); reenviarDesdeHistorial(x.dataset.reenv); }));
+  $$('tr[data-hist]', raiz).forEach(tr => tr.addEventListener('click', () => abrirDetalleEnvio(b.registros[Number(tr.dataset.hist)])));
+}
+async function reenviarDesdeHistorial(key) {
+  if (!S.cola || !S.cola.ok) await cargarCola(true);
+  const item = S.cola && S.cola.ok ? S.cola.items.find(i => i.key === key) : null;
+  if (!item) { toast('Esa cuota ya no está en los reportes cargados; solo se puede reenviar lo que sigue vigente.', 'error'); return; }
+  cerrarLateral(); abrirReenvio(item.key);
+}
+
+/** Detalle de un envío: todo lo que quedó registrado en la bitácora en el momento de enviarlo. */
+function abrirDetalleEnvio(r) {
+  if (!r) return;
+  const tipo = { PREVENTIVO: 'Primer aviso', VISPERA: 'Segundo aviso', REENVIO: 'Reenvío', 'T-5': 'Primer aviso', 'T-1': 'Segundo aviso', 'T+0': 'Segundo aviso' }[r.tipo] || r.tipo;
+  const est = { ENVIADO: ['oscuro', 'Enviado'], ENVIADO_PRUEBA: ['suave', 'Prueba'], ERROR: ['rojo', 'Con error'], OMITIDO: ['', 'Omitido'] }[r.status] || ['', r.status];
+  const d = fechaDe(r.timestamp);
+  const velo = abrirLateral(r.cliente || ('Línea ' + r.linea), tipo + ' · ' + (d ? dLargaAnio(d) : '') + ' a las ' + horaDe(r.timestamp));
+  const cuerpo = $('.lateral-cuerpo', velo), pie = $('.lateral-pie', velo);
+  const msg = String(r.mensaje || '');
+  const cco = (/copia oculta: ([^·]+)/.exec(msg) || [])[1] || '', cc = (/· copia: ([^·]+)/.exec(msg) || [])[1] || '';
+  const prueba = (/modo prueba → ([^)\s]+)/.exec(msg) || [])[1] || '';
+  const notas = msg.split('·').map(x => x.trim()).filter(x => x && x !== 'OK' && !/^copia oculta:|^copia:/.test(x));
+  const fila = (k, v) => v === '' || v === null || v === undefined ? '' : '<div class="det-f"><dt>' + k + '</dt><dd>' + v + '</dd></div>';
+  const lista = s => String(s || '').split(',').map(x => x.trim()).filter(Boolean).map(x => '<span class="det-correo">' + esc(x) + '</span>').join('');
+  const origen = { AUTO: 'Envío automático', MANUAL: 'Enviado a mano', REENVIO: 'Reenvío' }[r.origen] || r.origen;
+  const pago = r.pagoEfectivo || r.fechaVenc;
+  cuerpo.innerHTML =
+    '<div class="bloque"><p><span class="chip ' + est[0] + '">' + esc(est[1]) + '</span></p><dl class="det-l">' +
+      fila('Línea', esc(r.linea)) +
+      fila('Tipo de aviso', esc(tipo)) +
+      fila('Fecha de pago', pago ? esc(dLarga(pago)) + (r.pagoEfectivo && r.fechaVenc && r.pagoEfectivo !== r.fechaVenc ? ' <small>(vence ' + esc(dCorta(r.fechaVenc)) + ', día inhábil)</small>' : '') : '') +
+      fila('Días hábiles al pago', r.diasHab === '' || r.diasHab === null ? '' : esc(String(r.diasHab))) +
+      fila('Enviado por', esc(r.usuario || '')) +
+      fila('Cómo salió', esc(origen || '')) + '</dl></div>' +
+    '<div class="bloque"><h3>A quién se envió</h3><dl class="det-l">' +
+      fila(prueba ? 'Para (modo prueba)' : 'Para', lista(prueba || r.correos)) +
+      (prueba ? fila('Habría ido a', lista(r.correos)) : '') +
+      fila('Copia', lista(cc)) +
+      fila('Copia oculta', cco ? lista(cco) : '<small>No quedó anotada (los envíos anteriores al cambio no la registraban, y en modo prueba no se manda).</small>') + '</dl></div>' +
+    '<div class="bloque"><h3>Monto del aviso</h3><dl class="det-l">' +
+      fila('Cuota', r.cuota ? dinero(r.cuota, r.moneda) : '') +
+      fila('Vencido', r.vencido ? dinero(r.vencido, r.moneda) : '') +
+      fila('Moratorios', r.moratorios ? dinero(r.moratorios, r.moneda) : '') +
+      fila('<b>Total</b>', '<b>' + dinero(r.total, r.moneda) + '</b>') + '</dl></div>' +
+    (r.corteRep1 || r.corteRep9 ? '<div class="bloque"><h3>Con qué reportes se calculó</h3><dl class="det-l">' +
+      fila('Corte del Rep1', esc(r.corteRep1 || '')) + fila('Corte del Rep9', esc(r.corteRep9 || '')) + '</dl></div>' : '') +
+    (notas.length || r.idAviso ? '<div class="bloque"><h3>' + (r.status === 'ERROR' ? 'Error' : 'Notas') + '</h3>' + notas.map(x => '<p class="explica">' + esc(x) + '</p>').join('') + (r.idAviso ? '<p class="explica"><small>Folio: ' + esc(r.idAviso) + '</small></p>' : '') + '</div>' : '');
+  pie.classList.remove('oculto');
+  pie.innerHTML = '<button class="btn" data-det-ficha>Ver ficha del cliente</button>' + (r.status === 'ENVIADO' && can('enviar') ? '<button class="btn principal" data-det-reenv>Reenviar</button>' : '');
+  $('[data-det-ficha]', pie).addEventListener('click', () => { cerrarLateral(); abrirCliente(r.linea); });
+  const rv = $('[data-det-reenv]', pie); if (rv) rv.addEventListener('click', () => reenviarDesdeHistorial(r.linea + '|' + r.fechaVenc));
 }
 
 /* ═══════════════════════ AJUSTES DE SALDO ══════════════════════════════════ */
