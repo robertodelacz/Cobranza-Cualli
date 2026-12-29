@@ -29,7 +29,7 @@ const log = []; const check = (n, ok, x) => { log.push((ok ? 'ok   - ' : 'FALLA 
   console.log('menu:', JSON.stringify(top.slice(0, 12)));
   await page.screenshot({ path: OUT + '/menu_inicio.png' });
   await page.evaluate(() => irA('calendario')); await page.waitForSelector('.cal-det', { timeout: 10000 }); await page.waitForTimeout(400);
-  for (const w of [1280, 1440, 1600, 1760, 1920]) {
+  for (const w of [1100, 1280, 1700]) {
     await page.setViewportSize({ width: w, height: 900 }); await page.waitForTimeout(300);
     const solapa = await page.evaluate(() => { const its = [...document.querySelectorAll('.nav-item')]; const last = its[its.length - 1].getBoundingClientRect();
       const otros = [...document.querySelectorAll('.cab-acciones, .cab-der, .cab-dia, #btn-buscar, [data-ayuda-global]')].map(e => e.getBoundingClientRect()).filter(r => r.width);

@@ -311,6 +311,63 @@ async function arrancar_() {
   irA(inicioRol());
   entrada($('.seccion:not(.oculto)'));
   if (!soloCobranza && !tourVisto()) setTimeout(() => { if (!$('#modal-root').firstChild) abrirTour(0); }, 1300);
+  S.actualizadoEn = new Date(); ponerBotonActualizar();
+}
+
+/* ─── Actualizar toda la plataforma sin salir de la pantalla ──────────────
+   Vuelve a pedir al servidor lo que otra persona pudo haber cambiado (reportes cargados, envíos,
+   seguimiento, catálogo…). Conserva la pantalla, los filtros, la búsqueda y la selección. Si hay una
+   ventana o panel abierto, o algo a medio escribir en la pantalla, no lo toca: pide terminarlo primero. */
+function ponerBotonActualizar() {
+  if ($('#btn-actualizar')) return marcarActualizado();
+  const ref = $('#btn-paleta'); if (!ref) return;
+  const b = document.createElement('button');
+  b.className = 'cab-ic'; b.id = 'btn-actualizar'; b.setAttribute('aria-label', 'Actualizar la plataforma');
+  b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.3-4.9L4 8M4 4v4h4M4 13a8 8 0 0 0 14.3 4.9L20 16M20 20v-4h-4"/></svg>';
+  ref.parentNode.insertBefore(b, ref);
+  b.addEventListener('click', () => actualizarTodo());
+  marcarActualizado();
+}
+function horaCorta(d) { return d ? d.toLocaleTimeString('es-MX', { hour: 'numeric', minute: '2-digit' }) : ''; }
+function marcarActualizado() {
+  const b = $('#btn-actualizar'); if (!b) return;
+  b.title = 'Actualizar: trae reportes, avisos y envíos nuevos sin salir de esta pantalla' + (S.actualizadoEn ? '. Última actualización: ' + horaCorta(S.actualizadoEn) : '');
+}
+function hayCapturaPendiente() {
+  if ($('#modal-root') && $('#modal-root').firstChild) return 'Cierra la ventana abierta y vuelve a actualizar.';
+  if ($('#lateral-root') && $('#lateral-root').firstChild) return 'Cierra el panel abierto y vuelve a actualizar.';
+  const sec = $('#v-' + S.vista);
+  const sucio = sec && $$('input, textarea, select', sec).some(x => !x.classList.contains('buscar') && x.type !== 'search' && x.type !== 'checkbox' && x.type !== 'radio' && x.type !== 'file' && x.dataset.tocado === '1');
+  return sucio ? 'Tienes datos a medio capturar en esta pantalla. Guárdalos o descártalos y vuelve a actualizar.' : '';
+}
+async function actualizarTodo() {
+  const b = $('#btn-actualizar');
+  if (S.actualizando) return;
+  const pend = hayCapturaPendiente(); if (pend) { toast(pend, 'error'); return; }
+  S.actualizando = true; if (b) b.classList.add('girando');
+  try {
+    const e = await api('getEstadoInicial');
+    if (!e || !e.ok) { toast((e && e.error) || 'No se pudo actualizar.', 'error'); return; }
+    S.estado = e; pintarBanners(); pintarCtx();
+    // Se olvida lo guardado en memoria; cada pantalla lo vuelve a pedir cuando se abre.
+    S.cola = null; S.cartera = null; S.ccli = null; S.resumen = null; S.hoja = null; S.saldosV = null; S.cortes = null;
+    S.bitacora = null; S.ajustes = null; S.datos = null; S.config = null; S.accesos = null; S.seg = null; S.segDet = {}; S.cv = null; S.cobRefrescar = true;
+    if (S.cal) S.cal.datos = null;
+    if (S.calc && S.vista !== 'calc') S.calc = null;   // en la calculadora abierta no se borra lo capturado
+    const soloCobranza = rolActual() === 'COBRANZA';
+    const tareas = [];
+    if (!soloCobranza && e.inicializado && e.cortes.rep1.cargado && e.cortes.rep9.cargado) tareas.push(api('getCola').then(c => { S.cola = c; }));
+    if (can('ver')) tareas.push(api('getSeguimiento').then(r => { S.seg = r; }).catch(() => {}));
+    if (!soloCobranza) tareas.push(api('getResumenInicio').then(r => { S.resumen = r; }).catch(() => {}));
+    await Promise.all(tareas);
+    contadores();
+    if (!soloCobranza) cargarCobertura();
+    if (S.vista !== 'calc') { const f = RENDER[S.vista]; if (f) await f(); }
+    S.actualizadoEn = new Date(); marcarActualizado();
+    toast('Plataforma actualizada a las ' + horaCorta(S.actualizadoEn) + '.');
+  } catch (err) {
+    toast('No se pudo actualizar: ' + String(err && err.message || err), 'error');
+  } finally { S.actualizando = false; if (b) b.classList.remove('girando'); }
 }
 
 function pintarCtx() {

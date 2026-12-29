@@ -2273,4 +2273,9 @@ body:has(.con-marcas > .barra-sel:not([hidden])) .toasts { bottom: 128px; }
 @media (min-width: 1041px) and (max-width: 1720px) { .nav-item .nav-ic { display: none; } .nav-item { padding: 0 14px; } }
 @media (min-width: 1041px) and (max-width: 1340px) { .nav-item { padding: 0 11px; font-size: 15px; } }
 @media (max-width: 1780px) { .cab-dia .tx { display: none; } .cab-dia { padding: 2px; margin-right: 2px; } }
+/* Botón Actualizar del encabezado */
+@media (min-width: 1041px) and (max-width: 1240px) { .nav-item { padding: 0 8px; font-size: 13.5px; gap: 6px; } .cab-dia { display: none !important; } .cab-ic { width: 36px; height: 36px; } .cab-der { gap: 4px; } }
+#btn-actualizar.girando svg { animation: gira-act 0.9s linear infinite; }
+#btn-actualizar.girando { pointer-events: none; opacity: 0.8; }
+@keyframes gira-act { to { transform: rotate(360deg); } }
 </style>
