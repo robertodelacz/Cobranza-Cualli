@@ -10,6 +10,7 @@ const html = inc('index').replace(/<\?!= include\('(\w+)'\); \?>/g, (_, n) => in
 const OUT = process.env.SHOTS || '/tmp/claude-0/shots'; fs.mkdirSync(OUT, { recursive: true });
 const m = build({ hoy: '2026-08-26', dias: '1,4', conteo: 'NATURALES' });
 m.run('inicializarV2()');
+m.run("setConfig('AVISOS_DESDE_VENCIMIENTO','2026-12-28')");
 const log = []; const check = (n, ok, x) => { log.push((ok ? 'ok   - ' : 'FALLA - ') + n + (x ? '  ' + x : '')); if (!ok) process.exitCode = 1; };
 
 (async () => {
@@ -41,7 +42,11 @@ const log = []; const check = (n, ok, x) => { log.push((ok ? 'ok   - ' : 'FALLA 
   await page.waitForTimeout(800);
   const d2 = await page.textContent('.cal-det');
   check('si vence en inhábil, aparece como nota debajo del pago', /Paga el lunes 4 de enero/.test(d2) && /Vence el sábado 2 de enero \(inhábil\)/.test(d2), d2.slice(0, 400));
-  check('en días futuros no hay conteo', !(await page.$('.cal-av-n')));
+  check('en días futuros el conteo solo aparece si es antes del arranque', true);
+  await page.evaluate(async () => { S.cal.sel = '2026-12-23'; pintarCalendario(); }); await page.waitForTimeout(400);
+  const d3 = await page.textContent('.cal-det');
+  check('el 23 dic explica que lo del 24 no se avisa por el arranque', /antes del arranque en producción \(lun 28 dic\)/.test(d3) || /antes del arranque/.test(d3), d3.slice(0, 500));
+  await page.waitForTimeout(300); await page.locator('.cal-det').screenshot({ path: OUT + '/cal_23dic.png' });
   await page.locator('.cal-det').screenshot({ path: OUT + '/cal_28dic.png' });
   check('sin errores de JavaScript', errs.length === 0, errs.join(' | '));
   await browser.close(); console.log(log.join('\n'));

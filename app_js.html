@@ -948,9 +948,10 @@ function detalleDiaHTML(c, r) {
   const env = c.envios || null, g = env ? env.grupos || {} : {};
   const linea = (tipo, cod, a) => {
     const n = env ? (g[cod + '|' + a.vence] || 0) : null;
+    const arr = a.antesArranque ? '<small class="cal-av-arr">No se avisa: vence antes del arranque (' + dCorta(a.antesArranque) + ').</small>' : '';
     return '<div class="cal-av"><em class="cal-av-t">' + tipo + '</em><div class="cal-av-f"><b>Paga el ' + dLarga(a.paga) + '</b>' +
-      (a.paga !== a.vence ? '<small>Vence el ' + dLarga(a.vence) + ' (inhábil): se paga el siguiente día hábil.</small>' : '') + '</div>' +
-      (n === null ? '' : '<em class="chip ' + (n ? 'oscuro' : '') + ' cal-av-n">' + (n ? pl(n, 'enviado', 'enviados') : (c.esHoy ? 'Ninguno aún' : 'Ninguno')) + '</em>') + '</div>';
+      (a.paga !== a.vence ? '<small>Vence el ' + dLarga(a.vence) + ' (inhábil): se paga el siguiente día hábil.</small>' : '') + arr + '</div>' +
+      (n === null || (!n && a.antesArranque) ? '' : '<em class="chip ' + (n ? 'oscuro' : '') + ' cal-av-n">' + (n ? pl(n, 'enviado', 'enviados') : (c.esHoy ? 'Ninguno aún' : 'Ninguno')) + '</em>') + '</div>';
   };
   const resumen = env && (env.total || env.prueba || env.error || c.a1.length || c.a2.length)
     ? '<p class="cal-res">' + (env.total ? (c.esHoy ? 'Hoy van ' : 'Salieron ') + '<b>' + pl(env.total, 'aviso', 'avisos') + '</b>' + (env.reenv ? ', ' + pl(env.reenv, 'reenvío', 'reenvíos') : '') : (c.esHoy ? 'Todavía no sale ningún aviso hoy' : 'No salió ningún aviso')) +

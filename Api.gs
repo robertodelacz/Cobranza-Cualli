@@ -827,6 +827,12 @@ function calcularSaldoAFecha(linea, fecha) { return envolver_(() => { requerir_(
 function getResumenInicio() { return envolver_(() => { requerir_('ver'); return armarResumenInicio_(); }); }
 
 /** A quién le toca el aviso que sale el día k: fecha de vencimiento y fecha en que paga. */
+/** Marca las cuotas que vencen antes del arranque en producción (AVISOS_DESDE_VENCIMIENTO): no reciben avisos reales. */
+function marcarArranque_(lista, desde) {
+  if (desde) lista.forEach(a => { if (a.vence < desde) a.antesArranque = desde; });
+  return lista;
+}
+
 function avisosDelDia_(k, n, natural) {
   return pagosDelEnvio_(k, n).map(x => ({ vence: x, paga: natural ? siguienteHabil_(x) : x }));
 }
@@ -888,7 +894,9 @@ function contextoCalendario_(hoy) {
   const dias = diasAviso_();
   const sh1 = spreadsheet_().getSheetByName(SHEETS.CACHE_REP1);
   const cub = sh1 ? maxFechaRep1_(sh1) : null;
-  return { hoy: hoy, natural: dias.natural, a1: dias.a1, a2: dias.a2, ult: cub ? ultimoEnvioCubierto_(cub, hoy) : null };
+  const desde = cfgStr_('AVISOS_DESDE_VENCIMIENTO', '');
+  return { hoy: hoy, natural: dias.natural, a1: dias.a1, a2: dias.a2, ult: cub ? ultimoEnvioCubierto_(cub, hoy) : null,
+           desde: /^\d{4}-\d{2}-\d{2}$/.test(desde) ? desde : '' };
 }
 
 /** Un día del calendario: si es hábil, si toca descargar, qué avisos salen y si el Rep1 cargado lo cubre. */
@@ -905,7 +913,7 @@ function celdaCalendario_(k, ctx, primero, ultimo) {
     fecha: k, dow: dow_(k), delMes: primero ? (k >= primero && k <= ultimo) : true, esHoy: k === hoy,
     habil: hab, motivo: hab ? '' : motivoInhabil_(k),
     rep9: hab, descarga: descarga, ventana: v,
-    a1: sale ? avisosDelDia_(k, ctx.a1, ctx.natural) : [], a2: sale ? avisosDelDia_(k, ctx.a2, ctx.natural) : [],
+    a1: sale ? marcarArranque_(avisosDelDia_(k, ctx.a1, ctx.natural), ctx.desde) : [], a2: sale ? marcarArranque_(avisosDelDia_(k, ctx.a2, ctx.natural), ctx.desde) : [],
     cubierto: k >= hoy && !!ctx.ult && k <= ctx.ult
   };
 }
