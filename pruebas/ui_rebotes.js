@@ -32,13 +32,15 @@ const log = []; const check = (n, ok, x) => { log.push((ok ? 'ok   - ' : 'FALLA 
 
 
 
-  await page.evaluate(() => irA('historial')); await page.waitForSelector('[data-revisar-rebotes]', { timeout: 10000 });
+  await page.evaluate(() => { S.filtroHist.status = 'REBOTADO'; irA('historial'); }); await page.waitForSelector('[data-revisar-rebotes]', { timeout: 10000 });
+  check('dice que la revisión es automática o cómo se enciende', /revisión automática|revisa sola cada hora/.test(await page.textContent('.ne-estado')));
   await page.click('[data-revisar-rebotes]'); await page.waitForTimeout(1800);
-  check('avisa cuántos rebotaron', /1 correo rebotó/.test(await page.textContent('body')));
-  await page.click('#v-historial [data-st="REBOTADO"]'); await page.waitForTimeout(300);
+  check('tras revisar queda encendida y con la hora', /revisa sola cada hora/.test(await page.textContent('.ne-estado')) && /Última revisión: hoy a las/.test(await page.textContent('.ne-estado')), await page.textContent('.ne-estado'));
+  check('se instaló la revisión cada hora', m.plain(m.run("cfgBool_('REVISAR_REBOTES', false)")) === true);
+  check('avisa cuántos rebotaron', /1 correo no se entregó/.test(await page.textContent('body')));
   const hist = await page.textContent('#v-historial tbody');
-  check('el Historial los muestra con filtro "Rebotaron"', /Rebotó/.test(hist) && /pretenblock/.test(hist), hist.slice(0, 200));
-  await page.screenshot({ path: OUT + '/reb_historial.png' });
+  check('el Historial los muestra con filtro "No entregados"', /No entregado/.test(hist) && /pretenblock/.test(hist), hist.slice(0, 200));
+  await page.waitForTimeout(500); await page.screenshot({ path: OUT + '/reb_historial.png', clip: { x: 0, y: 150, width: 1440, height: 500 } });
   await page.evaluate(() => { S.listaDatos = 'rebotados'; irA('datos'); }); await page.waitForSelector('.rebote-info', { timeout: 10000 });
   const d = await page.textContent('#v-datos');
   check('Datos faltantes lista el correo que rebotó y por qué', /javier\.ramos@pretenblock\.mx/.test(d) && /dominio del correo no existe/.test(d));

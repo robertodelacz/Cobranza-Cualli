@@ -175,7 +175,7 @@ t('un rebote queda anotado en la Bitácora ligado al envío y se avisa por Chat;
   gmailCon(m, ['Address not found\nYour message wasn\'t delivered to ' + dir + ' because the address couldn\'t be found.\nmailer-daemon@googlemail.com']);
   const r = J(m.run('revisarRebotes()')); assert.ok(r.ok && r.rebotes === 1, JSON.stringify(r));
   const rb = filasBit(m).find(x => x[7] === 'REBOTADO'); assert.ok(rb && String(rb[8]).indexOf(dir) >= 0);
-  assert.ok(chats(m).some(x => /rebotaron/.test(x) && x.indexOf(dir) >= 0));
+  assert.ok(chats(m).some(x => /no entregados/i.test(x) && x.indexOf(dir) >= 0));
   assert.strictEqual(J(m.run('revisarRebotes()')).rebotes, 0, 'no repite el mismo rebote');
   assert.strictEqual(J(m.run('calcularCola_()')).items.length > 0, true);
 });

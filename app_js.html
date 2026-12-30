@@ -3544,11 +3544,11 @@ function pintarHistorial() {
   let regs = b.registros;
   if (f.status) regs = regs.filter(r => r.status === f.status);
   if (f.texto) { const q = f.texto.toLowerCase(); regs = regs.filter(r => (r.linea + ' ' + r.cliente + ' ' + r.correos).toLowerCase().indexOf(q) >= 0); }
-  const sts = [['', 'Todos'], ['ENVIADO', 'Enviados'], ['ENVIADO_PRUEBA', 'Pruebas'], ['REBOTADO', 'Rebotaron'], ['ERROR', 'Con error'], ['OMITIDO', 'Omitidos']];
-  const tipo = { PREVENTIVO: 'Primer aviso', VISPERA: 'Segundo aviso', REENVIO: 'Reenvío', REBOTE: 'No llegó (rebote)', 'T-5': 'Primer aviso', 'T-1': 'Segundo aviso', 'T+0': 'Segundo aviso' };
-  const chip = s => ({ ENVIADO: '<span class="chip oscuro">Enviado</span>', ENVIADO_PRUEBA: '<span class="chip suave">Prueba</span>', REBOTADO: '<span class="chip rojo">Rebotó</span>', ERROR: '<span class="chip rojo">Error</span>', OMITIDO: '<span class="chip">Omitido</span>' })[s] || '<span class="chip">' + esc(s) + '</span>';
+  const sts = [['', 'Todos'], ['ENVIADO', 'Enviados'], ['ENVIADO_PRUEBA', 'Pruebas'], ['REBOTADO', 'No entregados'], ['ERROR', 'Con error'], ['OMITIDO', 'Omitidos']];
+  const tipo = { PREVENTIVO: 'Primer aviso', VISPERA: 'Segundo aviso', REENVIO: 'Reenvío', REBOTE: 'No se entregó', 'T-5': 'Primer aviso', 'T-1': 'Segundo aviso', 'T+0': 'Segundo aviso' };
+  const chip = s => ({ ENVIADO: '<span class="chip oscuro">Enviado</span>', ENVIADO_PRUEBA: '<span class="chip suave">Prueba</span>', REBOTADO: '<span class="chip rojo">No entregado</span>', ERROR: '<span class="chip rojo">Error</span>', OMITIDO: '<span class="chip">Omitido</span>' })[s] || '<span class="chip">' + esc(s) + '</span>';
   let h = '<div class="titulo-pag"><div><h2>Historial de envíos</h2><p class="para">Registro de cada correo enviado, con quién lo mandó. Aquí también se reenvía.</p><p class="lead">Cada intento queda registrado con el corte de los reportes que se usó. Se muestran los últimos ' + b.registros.length + ' movimientos.</p></div></div>' +
-    '<div class="herramientas"><div class="pildoras">' + sts.map(s => '<button aria-pressed="' + (f.status === s[0]) + '" data-st="' + s[0] + '">' + s[1] + '</button>').join('') + '</div>' + (can('enviar') ? '<button class="btn chico" data-revisar-rebotes>' + icoI('buscar') + 'Revisar rebotes</button>' : '') + '<button class="btn chico" data-hist-xls>' + icoI('descarga') + 'Descargar Excel para auditoría</button><input class="buscar" type="search" placeholder="Buscar cliente, línea o correo" value="' + esc(f.texto) + '" aria-label="Buscar"></div>';
+    '<div class="herramientas"><div class="pildoras">' + sts.map(s => '<button aria-pressed="' + (f.status === s[0]) + '" data-st="' + s[0] + '">' + s[1] + '</button>').join('') + '</div>' + '' + '<button class="btn chico" data-hist-xls>' + icoI('descarga') + 'Descargar Excel para auditoría</button><input class="buscar" type="search" placeholder="Buscar cliente, línea o correo" value="' + esc(f.texto) + '" aria-label="Buscar"></div>';
   if (!regs.length) h += '<div class="panel"><div class="vacio"><b>Sin movimientos</b>Aquí aparecerán los envíos.</div></div>';
   let dia = '', abierto = false;
   const cierra = () => { if (abierto) h += '</tbody></table></div>'; };
@@ -3557,7 +3557,7 @@ function pintarHistorial() {
     if (d !== dia) { cierra(); dia = d; abierto = true; h += '<p class="dia-cab">' + (d ? dLargaAnio(d) : 'Sin fecha') + '</p><div class="tabla-wrap"><table class="tabla"><tbody>'; }
     h += '<tr class="clic" data-hist="' + b.registros.indexOf(r) + '" title="Ver el detalle del envío"><td class="num" style="color:var(--g500);width:64px">' + horaDe(r.timestamp) + '</td><td>' + quienHTML({ cliente: r.cliente, linea: r.linea }) + '</td>' +
       '<td><div class="cuando">' + (tipo[r.tipo] || esc(r.tipo)) + '<small>Pago ' + (r.pagoEfectivo ? dCorta(r.pagoEfectivo) : (r.fechaVenc ? dCorta(r.fechaVenc) : '')) + '</small></div></td><td class="der monto num">' + dinero(r.total, r.moneda) + '</td>' +
-      '<td><div class="cuando">' + chip(r.status) + '<small>' + esc(r.status === 'ENVIADO' || r.status === 'ENVIADO_PRUEBA' ? (r.usuario || '').split('@')[0] : r.mensaje) + '</small>' + ccoHist(r) + '</div></td>' +
+      '<td><div class="cuando">' + chip(r.status) + '<small>' + esc(r.status === 'ENVIADO' || r.status === 'ENVIADO_PRUEBA' ? (r.usuario || '').split('@')[0] : r.status === 'REBOTADO' ? String(r.mensaje || '').replace(/^Rebote de\s+([^\s:·]+)\s*:?\s*([^·]*).*$/i, 'No llegó a $1: $2').trim() : r.mensaje) + '</small>' + ccoHist(r) + '</div></td>' +
       '<td class="der"><span class="hist-acc">' + (r.status === 'ENVIADO' && can('enviar') ? '<button class="btn chico" data-reenv="' + esc(r.linea + '|' + r.fechaVenc) + '">Reenviar</button>' : '') + FLECHA + '</span></td></tr>';
   });
   cierra();
@@ -3568,19 +3568,32 @@ function pintarHistorial() {
   buscar.addEventListener('input', () => { S.filtroHist.texto = buscar.value; const p = buscar.selectionStart; pintarHistorial(); const n = $('.buscar', $('#v-historial')); n.focus(); n.setSelectionRange(p, p); });
   $$('[data-reenv]', raiz).forEach(x => x.addEventListener('click', e => { e.stopPropagation(); reenviarDesdeHistorial(x.dataset.reenv); }));
   $$('tr[data-hist]', raiz).forEach(tr => tr.addEventListener('click', () => abrirDetalleEnvio(b.registros[Number(tr.dataset.hist)])));
-  const rb = $('[data-revisar-rebotes]', raiz); if (rb) rb.addEventListener('click', () => revisarRebotesUI(rb));
+  if (f.status === 'REBOTADO') {
+    const pil = $('.herramientas', raiz); if (pil) pil.insertAdjacentHTML('afterend', estadoNoEntregadosHTML(b.noEntregados));
+    const rb = $('[data-revisar-rebotes]', raiz); if (rb) rb.addEventListener('click', () => revisarRebotesUI(rb));
+  }
+}
+
+/** Línea con el estado de la revisión automática de correos no entregados y el botón para revisar ya. */
+function estadoNoEntregadosHTML(ne) {
+  const h = ne && ne.ultima ? new Date(ne.ultima) : null;
+  const kLocal = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  const cuando = h ? (h.toDateString() === new Date().toDateString() ? 'hoy a las ' : 'el ' + dCorta(kLocal(h)) + ' a las ') + horaCorta(h) : '';
+  const txt = ne && ne.activo ? 'La plataforma revisa sola cada hora si algún aviso no se entregó.' + (cuando ? ' Última revisión: ' + cuando.replace(/\.$/, '') + '.' : '')
+    : 'La revisión automática está apagada. Se enciende sola la próxima vez que abras la plataforma, si tu cuenta ya dio el permiso de Gmail.';
+  return '<div class="ne-estado">' + icoI('historial') + '<span>' + esc(txt) + '</span>' + (can('enviar') ? '<button class="btn chico" data-revisar-rebotes>Revisar ahora</button>' : '') + '</div>';
 }
 
 /** Busca en Gmail los "no se pudo entregar" de los últimos 7 días y los anota. */
 async function revisarRebotesUI(btn) {
-  const r = await accion(btn, () => api('revisarRebotesAhora'), { cargando: 'Revisando Gmail…' });
+  const r = await accion(btn, () => api('revisarRebotesAhora'), { cargando: 'Revisando…' });
   if (!r || !r.ok) {
-    if (r && r.sinPermiso) abrirModal({ titulo: 'Falta un permiso', cuerpo: '<p>Para leer los rebotes, la plataforma necesita permiso de lectura de Gmail en la cuenta que envía los avisos.</p><ol style="line-height:1.7;padding-left:20px"><li>En el editor de Apps Script, abre <b>Configuración del proyecto</b> y activa <b>Mostrar el archivo de manifiesto "appsscript.json"</b>.</li><li>En <b>appsscript.json</b>, dentro de <b>oauthScopes</b>, agrega <code>"https://www.googleapis.com/auth/gmail.readonly"</code>.</li><li>Guarda, ejecuta cualquier función (por ejemplo <b>revisarRebotes</b>) y acepta el permiso.</li></ol>', pie: '<button class="btn principal" data-cerrar>Entendido</button>' }) && $('[data-cerrar]', $('#modal-root')).addEventListener('click', cerrarModal);
+    if (r && r.sinPermiso) abrirModal({ titulo: 'Falta un permiso', cuerpo: '<p>Para saber qué avisos no se entregaron, la plataforma necesita permiso de lectura de Gmail en la cuenta que envía los avisos.</p><ol style="line-height:1.7;padding-left:20px"><li>En el editor de Apps Script, abre <b>Configuración del proyecto</b> y activa <b>Mostrar el archivo de manifiesto "appsscript.json"</b>.</li><li>En <b>appsscript.json</b>, dentro de <b>oauthScopes</b>, agrega <code>"https://www.googleapis.com/auth/gmail.readonly"</code>.</li><li>Guarda, ejecuta cualquier función (por ejemplo <b>revisarRebotes</b>) y acepta el permiso.</li></ol>', pie: '<button class="btn principal" data-cerrar>Entendido</button>' }) && $('[data-cerrar]', $('#modal-root')).addEventListener('click', cerrarModal);
     else toast((r && r.error) || 'No se pudo revisar.', 'error');
     return;
   }
-  toast(r.rebotes ? pl(r.rebotes, 'correo rebotó', 'correos rebotaron') + ': quedó anotado en el Historial y en Datos faltantes.' : 'Sin rebotes nuevos en los últimos 7 días.');
-  if (r.rebotes) { S.bitacora = null; S.datos = null; if (S.vista === 'historial') cargarHistorial(); else if (S.vista === 'datos') cargarDatos(); }
+  toast(r.rebotes ? pl(r.rebotes, 'correo no se entregó', 'correos no se entregaron') + ': quedó anotado en el Historial y en Datos faltantes.' : 'Todos los avisos de los últimos 7 días se entregaron.');
+  S.bitacora = null; S.datos = null; if (S.vista === 'historial') cargarHistorial(); else if (S.vista === 'datos') cargarDatos();
 }
 async function reenviarDesdeHistorial(key) {
   if (!S.cola || !S.cola.ok) await cargarCola(true);
@@ -3724,7 +3737,7 @@ const LISTAS_DATOS = [
   ['sinCorreo', 'Sin correo', 'Sin correo registrado no se puede enviar el aviso.'],
   ['sinStp', 'Sin cuenta STP', 'Sin cuenta STP el aviso no sabe a dónde pagar.'],
   ['correoInvalido', 'Correo inválido', 'El correo registrado no tiene un formato válido.'],
-  ['rebotados', 'Correos que rebotaron', 'Gmail avisó que el aviso no llegó a estos correos. Corrige el correo y guarda; la línea sale de aquí y puedes reenviar el aviso desde el Historial.'],
+  ['rebotados', 'Correos no entregados', 'Gmail avisó que el aviso no llegó a estos correos. Corrige el correo y guarda: la línea sale de aquí y puedes reenviar el aviso desde el Historial.'],
   ['tasasDuplicadas', 'Tasas repetidas', 'La línea aparece más de una vez en el catálogo de tasas; el cálculo usa la primera fila.'],
   ['contactosDuplicados', 'Correos repetidos', 'La línea aparece más de una vez en el catálogo de correos; el envío usa la primera fila.']
 ];
@@ -3756,7 +3769,7 @@ function filaDatosHTML(x, tipo) {
     return '<div class="campo"><label for="' + id + '">' + ETQ_CAMPO.stp + '</label><input id="' + id + '" data-campo="stp" data-v="stp" data-req inputmode="numeric" maxlength="22" placeholder="18 dígitos" autocomplete="off"></div>';
   };
   return '<div class="fila-datos" data-form data-fila="' + esc(x.linea) + '">' + (can('catalogo') ? casilla('datos', x.linea, x.cliente || 'línea ' + x.linea) : '') + '<div class="quien"><b title="' + esc(x.cliente || '') + '">' + esc(x.cliente || ('Línea ' + x.linea)) + '</b><small>Línea ' + esc(x.linea) + '</small>' + (x.saldo ? '<div class="saldo">Saldo ' + dinero(x.saldo, x.moneda) + '</div>' : '') +
-    (x.rebotado ? '<div class="rebote-info"><b>' + esc(x.rebotado) + '</b> rebotó' + (x.fecha ? ' el ' + esc(dCorta(x.fecha)) : '') + '<small>' + esc(x.motivo || '') + '</small></div>' : '') + '</div>' +
+    (x.rebotado ? '<div class="rebote-info"><b>' + esc(x.rebotado) + '</b> no recibió el aviso' + (x.fecha ? ' del ' + esc(dCorta(x.fecha)) : '') + '<small>' + esc(x.motivo || '') + '</small></div>' : '') + '</div>' +
     (editable ? '<div class="campos">' + cfg.campos.map(campo).join('') + '</div><div class="acc"><button class="btn principal" data-enviar-form data-guardar-fila="' + esc(x.linea) + '">Guardar</button><button class="btn texto chico" data-ficha="' + esc(x.linea) + '">Ver ficha</button></div>'
       : '<div class="campos"><p class="nota">Tu rol solo permite consultar estos datos.</p></div><div class="acc"><button class="btn chico" data-ficha="' + esc(x.linea) + '">Ver ficha</button></div>') +
     '<div class="confirma" aria-hidden="true">' + ico('listo') + '<span></span></div></div>';
@@ -3778,9 +3791,9 @@ function pintarDatos() {
       : '<div class="tabla-wrap"><table class="tabla"><tbody>' + lista.map(x => '<tr><td><div class="quien"><b>Línea ' + esc(x.linea) + '</b><small>' + esc(x.cliente || '') + '</small></div></td><td class="der">' + (can('catalogo') ? '<button class="btn chico" data-ficha="' + esc(x.linea) + '">Ver ficha</button>' : '') + '</td></tr>').join('') + '</tbody></table></div>')
       : '<div class="panel" id="datos-vacio">' + vacioHTML('check', 'Todo en orden', 'No hay pendientes en esta lista.', true) + '</div>');
   $$('[data-cl]', raiz).forEach(b => b.addEventListener('click', () => { S.listaDatos = b.dataset.cl; S.datosTope = 40; pintarDatos(); }));
-  if (actual[0] === 'rebotados' && can('enviar')) {
+  if (actual[0] === 'rebotados') {
     const nota = $('.grupo-nota', raiz);
-    if (nota) nota.insertAdjacentHTML('afterend', '<div style="margin:-4px 0 14px"><button class="btn chico" data-revisar-rebotes>' + icoI('buscar') + 'Revisar rebotes ahora</button></div>');
+    if (nota) nota.insertAdjacentHTML('afterend', estadoNoEntregadosHTML(c.noEntregados));
     const rb = $('[data-revisar-rebotes]', raiz); if (rb) rb.addEventListener('click', () => revisarRebotesUI(rb));
   }
   $$('[data-ficha]', raiz).forEach(b => b.addEventListener('click', () => abrirCliente(b.dataset.ficha, 'datos')));
@@ -3905,7 +3918,7 @@ const CONFIG_TABS = [
       ['ALERTA_CUOTA_CORREOS', 'Avisar por Chat si quedan menos correos que…', 'Cuota diaria de Google; cada copia (CC/BCC) cuenta como un destinatario. 0 = sin alerta.', 'num', 'h'],
       ['RESPALDO_SEMANAL', 'Respaldo semanal de las hojas críticas', 'Cada lunes se copian Bitácora, Descartes, Ajustes, Usuarios y catálogos a un archivo aparte. Para activarlo usa "Instalar o reinstalar" en Envío y Chat.', 'bool', 't'],
       ['RESPALDO_SEMANAS', 'Semanas de respaldo que se conservan', 'De 1 a 52.', 'num', 't'],
-      ['REVISAR_REBOTES', 'Vigilar avisos rebotados', 'Revisa a la 1 y a las 6 de la tarde los "no se pudo entregar" de la cuenta que envía. Los que rebotan quedan en Historial › Rebotaron y en Datos faltantes › Correos que rebotaron. Al encenderlo, reinstala los recordatorios. Necesita permiso de lectura de Gmail.', 'bool', 'h']] }] },
+      ['REVISAR_REBOTES', 'Revisar correos no entregados', 'Revisa cada hora en la cuenta que envía los avisos si Gmail devolvió alguno. Los que no se entregaron quedan en Historial › No entregados y en Datos faltantes › Correos no entregados. Se enciende solo cuando la cuenta ya dio el permiso de Gmail.', 'bool', 'h']] }] },
   { id: 'inhabiles', t: 'Días inhábiles', n: 'Los días que no cuentan como hábiles, además de sábados y domingos.', inhabiles: true, grupos: [] },
   { id: 'otros', t: 'Otros datos', n: 'Datos que aparecen en los correos y parámetros de la versión anterior.', otros: true, grupos: [
     { t: 'ID del cliente', n: 'De dónde sale el ID que aparece junto a cada cliente en Próximos vencimientos y en el Chat. Se cruza con el número de línea.', p: [

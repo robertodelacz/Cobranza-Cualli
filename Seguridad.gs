@@ -157,6 +157,7 @@ function revisarRebotes(opts) {
     direccionesRebote_(m, excluir).forEach(c => { rebotados[c] = { motivo: motivo }; });
   }));
   const direcciones = Object.keys(rebotados);
+  try { PropertiesService.getScriptProperties().setProperty('ULTIMA_REVISION_NO_ENTREGADOS', new Date().toISOString()); } catch (e) {}
   if (!direcciones.length) return { ok: true, rebotes: 0, revisados: hilos.length, nuevos: [] };
 
   const sh = spreadsheet_().getSheetByName(SHEETS.BITACORA);
@@ -184,9 +185,45 @@ function revisarRebotes(opts) {
   });
   if (nuevas.length) {
     agregarBitacora_(nuevas);
-    chatEnviar_('⚠️ *Avisos que rebotaron* (el cliente no los recibió):\n' + avisos.join('\n') + '\nCorrige el correo en Datos faltantes › Correos que rebotaron y usa Reenviar.', false);
+    chatEnviar_('⚠️ *Correos no entregados* (el cliente no recibió el aviso):\n' + avisos.join('\n') + '\nCorrige el correo en Datos faltantes › Correos no entregados y reenvía el aviso desde el Historial.', false);
   }
   return { ok: true, rebotes: nuevas.length, revisados: hilos.length, nuevos: nuevos };
+}
+
+/**
+ * Deja la revisión de correos no entregados funcionando sola: enciende REVISAR_REBOTES y deja un
+ * recordatorio cada hora. Solo lo hace una vez y solo si la cuenta ya dio permiso de leer Gmail.
+ * Se llama al abrir la plataforma y al usar "Revisar ahora". Si alguien la apaga después, se respeta.
+ */
+function activarRevisionNoEntregados_() {
+  const props = PropertiesService.getScriptProperties();
+  if (props.getProperty('MIG_NO_ENTREGADOS_AUTO')) return false;
+  try { GmailApp.search('from:mailer-daemon', 0, 1); } catch (e) { return false; }   // sin permiso todavía: se intenta en la próxima apertura
+  const sh = spreadsheet_().getSheetByName(SHEETS.CONFIG);
+  if (!sh) return false;
+  const lr = sh.getLastRow();
+  const vals = lr >= 3 ? sh.getRange(3, 1, lr - 2, 1).getValues() : [];
+  const i = vals.findIndex(r => String(r[0]).trim() === 'REVISAR_REBOTES');
+  const def = CONFIG_DEFAULTS.filter(d => d[0] === 'REVISAR_REBOTES')[0];
+  if (i < 0) sh.getRange(sh.getLastRow() + 1, 1, 1, 3).setValues([[def[0], true, def[2]]]);
+  else sh.getRange(3 + i, 2, 1, 2).setValues([[true, def[2]]]);
+  invalidarConfig_();
+  instalarRevisionNoEntregados_();
+  props.setProperty('MIG_NO_ENTREGADOS_AUTO', new Date().toISOString());
+  return true;
+}
+
+/** Un solo recordatorio que revisa los correos no entregados cada hora (quita los diarios de antes). */
+function instalarRevisionNoEntregados_() {
+  ScriptApp.getProjectTriggers().forEach(t => { if (t.getHandlerFunction() === 'revisarRebotes') ScriptApp.deleteTrigger(t); });
+  ScriptApp.newTrigger('revisarRebotes').timeBased().everyHours(1).create();
+}
+
+/** Para el Historial y Datos faltantes: si la revisión automática está encendida y cuándo corrió por última vez. */
+function estadoNoEntregados_() {
+  let ultima = '';
+  try { ultima = PropertiesService.getScriptProperties().getProperty('ULTIMA_REVISION_NO_ENTREGADOS') || ''; } catch (e) {}
+  return { activo: cfgBool_('REVISAR_REBOTES', false), ultima: ultima };
 }
 
 /** "Rebote de x@y.com: motivo · AV-…" (o el formato viejo "Rebote de x@y.com · AV-…") → "x@y.com|av-…". */
