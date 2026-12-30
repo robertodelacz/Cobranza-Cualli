@@ -653,14 +653,21 @@ function dineroBreve(n, mon) {
   return v >= 999500 ? s + (v / 1e6).toFixed(1) + ' M' : v >= 1000 ? s + Math.round(v / 1000) + ' mil' : s + Math.round(v);
 }
 function pagosDiaHTML() {
-  const hoy = S.estado.tanda.hoy, it = S.cola.items.filter(i => i.fechaPago >= hoy);
+  const hoy = S.estado.tanda.hoy, it = S.cola.items.filter(i => i.fechaPago >= hoy).sort((a, b) => a.fechaPago < b.fechaPago ? -1 : a.fechaPago > b.fechaPago ? 1 : (Number(b.total) || 0) - (Number(a.total) || 0));
   if (!it.length) return '';
-  const cuotas = {}; it.forEach(i => { cuotas[i.moneda] = (cuotas[i.moneda] || 0) + 1; });
-  const mon = Object.keys(cuotas).sort((a, b) => cuotas[b] - cuotas[a])[0];
-  const dias = agruparPor(it.filter(i => i.moneda === mon), i => i.fechaPago).slice(0, 8).map(d => ({ f: d[0], n: d[1].length, v: d[1].reduce((a, i) => a + (Number(i.total) || 0), 0) }));
-  const max = Math.max.apply(null, dias.map(d => d.v)) || 1;
-  return '<div class="panel pagos-dia"><div class="panel-cab"><div><h3>Por cobrar cada día de pago</h3><p>' + (mon === 'USD' ? 'En dólares' : 'En pesos') + ', con lo atrasado y los moratorios incluidos</p></div><button class="btn chico" data-ir="venc">Ver vencimientos</button></div><div class="pd-barras">' +
-    dias.map(d => '<button class="pd-dia" data-ir="venc" title="' + esc(dLarga(d.f) + ': ' + dinero(d.v, mon) + ', ' + pl(d.n, 'cuota', 'cuotas')) + '"><b>' + dineroBreve(d.v, mon) + '</b><span class="pd-b"><i style="height:' + Math.max(3, Math.round(d.v / max * 100)) + '%"></i></span><span>' + (d.f === hoy ? 'Hoy' : dCorta(d.f)) + '</span><small>' + pl(d.n, 'cuota', 'cuotas') + '</small></button>').join('') + '</div></div>';
+  const grupos = agruparPor(it, i => i.fechaPago).slice(0, 6);
+  const total = (l, mon) => l.filter(i => i.moneda === mon).reduce((a, i) => a + (Number(i.total) || 0), 0);
+  const sumas = l => ['MXN', 'USD'].filter(m => l.some(i => i.moneda === m)).map(m => dineroBreve(total(l, m), m)).join(' + ');
+  const fila = i => {
+    const ch = CHIP_ESTADO[i.estado] || ['', ''];
+    return '<button class="px-fila" data-px-ficha="' + esc(i.linea) + '" title="Abrir la ficha de ' + esc(i.cliente || '') + '"><span class="px-cli"><b>' + esc(i.cliente || 'Línea ' + i.linea) + '</b><small>Línea ' + esc(i.linea) + (i.desglose && i.desglose.capVencido > 0.005 ? ' · <em>con atraso</em>' : '') + '</small></span>' +
+      (ch[1] ? '<span class="chip ' + ch[0] + '">' + esc(ch[1]) + '</span>' : '<span></span>') + '<span class="px-monto">' + dinero(i.total, i.moneda) + '</span></button>';
+  };
+  return '<div class="panel pagos-dia"><div class="panel-cab"><div><h3>Próximos vencimientos</h3><p>Según el Rep1 cargado: ' + pl(it.length, 'cuota', 'cuotas') + ' de hoy en adelante, con lo atrasado y los moratorios incluidos</p></div><button class="btn chico" data-ir="venc">Ver todos</button></div><div class="px-lista">' +
+    grupos.map(g => {
+      const dd = Math.round((pk(g[0]) - pk(hoy)) / 864e5), cuando = dd === 0 ? 'Hoy' : dd === 1 ? 'Mañana' : 'En ' + dd + ' días';
+      return '<div class="px-dia"><div class="px-cab"><b>' + esc(dLarga(g[0])) + '</b><span class="chip ' + (dd === 0 ? 'amarillo' : 'suave') + '">' + cuando + '</span><span class="px-tot">' + pl(g[1].length, 'cuota', 'cuotas') + ' · ' + sumas(g[1]) + '</span></div>' + g[1].map(fila).join('') + '</div>';
+    }).join('') + '</div></div>';
 }
 function panoramaHTML() {
   if (!(S.cola && S.cola.ok && S.cola.items.length)) return '';
@@ -884,6 +891,7 @@ function pintarHoy() {
     '<details class="plegable"><summary>' + ico('info') + '<h3>Más detalles</h3><span class="cuantos">Reportes cargados y cartera</span><span class="mas">Ver ' + ico('abajo') + '</span></summary><div class="panel-cuerpo">' + masCargas + carteraResumenHTML() + '</div></details>';
   enlazarGeneral(raiz); enlazarCargas(raiz);
   const en = $('[data-enviar-listos]', raiz); if (en) en.addEventListener('click', () => confirmarEnvio(grupos().listos.map(i => i.key)));
+  $$('[data-px-ficha]', raiz).forEach(b => b.addEventListener('click', () => abrirCliente(b.dataset.pxFicha, 'hoy')));
   const sgb = $('[data-sin-gestion]', raiz); if (sgb) sgb.addEventListener('click', () => { S.segTab = 'confirmar'; S.segVer = 'sin'; irA('seg'); });
   const neb = $('[data-no-entregados]', raiz); if (neb) neb.addEventListener('click', () => { S.listaDatos = 'rebotados'; S.datos = null; irA('datos'); });
   const vt = $('#ver-tutorial', raiz); if (vt) vt.addEventListener('click', () => abrirTour(0));
