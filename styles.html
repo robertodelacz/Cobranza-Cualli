@@ -2311,4 +2311,14 @@ body:has(.con-marcas > .barra-sel:not([hidden])) .toasts { bottom: 128px; }
 .px-cli small { font-size: 12.5px; color: var(--g500); }
 .px-cli em { font-style: normal; color: var(--ladrillo); font-weight: 600; }
 .px-monto { font: 600 13.5px/1.2 var(--f-cifra); text-align: right; white-space: nowrap; }
+
+/* ── Datos faltantes: vincular con el Maestro ── */
+.vinc-barra { display: flex; align-items: center; gap: 14px; margin: 0 0 14px; padding: 14px 18px; border-radius: 14px; background: #fff; box-shadow: var(--sombra-1, 0 1px 2px rgba(0,0,0,.06)); border-left: 4px solid var(--amarillo); }
+.vinc-barra svg { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.9; }
+.vinc-barra span { font-size: 13.5px; color: var(--g700); }
+.vinc-barra .btn { margin-left: auto; flex: none; }
+.vinc-nota { margin-top: 6px; font-size: 12.5px; line-height: 1.35; }
+.vinc-nota.si { color: var(--verde-fuerte); }
+.vinc-nota.no { color: var(--g500); }
+input.precargado { background: #FFF8E1; border-color: var(--amarillo-fuerte); }
 </style>

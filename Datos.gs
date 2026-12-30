@@ -266,6 +266,55 @@ function leerIdsArchivo_(forzar) {
 }
 
 /**
+ * Busca líneas en el Maestro (el mismo archivo y pestaña de los IDs) y devuelve lo que ahí está
+ * capturado para completar los datos faltantes: correo, cuenta STP y tasa. Las columnas se ubican por
+ * su encabezado ("Correo", "Cuenta Clabe STP Pago Cliente", "Tasa"), así que no importa si se mueven.
+ * Devuelve { ok, datos: { línea: { correo, stp, tasa, cliente, estatus } } }. Nunca lanza.
+ */
+function leerDatosMaestro_(forzar) {
+  const crudo = cfgStr_('ID_ARCHIVO_SHEETS', '');
+  if (!crudo) return { ok: false, datos: {}, error: 'No hay archivo Maestro configurado (Administración › Configuración › archivo de IDs).' };
+  const m = crudo.match(/\/d\/([A-Za-z0-9_-]+)/), archivoId = m ? m[1] : crudo.trim();
+  const cacheKey = 'maestro_datos_' + archivoId.slice(0, 12) + '_' + cfgStr_('ID_HOJA_GID', '');
+  let cache = null;
+  try { if (typeof CacheService !== 'undefined') cache = CacheService.getScriptCache(); } catch (e) { cache = null; }
+  if (cache && !forzar) { try { const c = cache.get(cacheKey); if (c) return JSON.parse(c); } catch (e) {} }
+  try {
+    const ss = SpreadsheetApp.openById(archivoId), gid = cfgStr_('ID_HOJA_GID', '');
+    const sh = gid ? ss.getSheets().find(s => String(s.getSheetId()) === gid) : ss.getSheets()[0];
+    if (!sh) return { ok: false, datos: {}, error: 'No encontré la pestaña con gid ' + gid + ' en el Maestro.' };
+    const rango = sh.getDataRange(), vals = rango.getValues();
+    const disp = typeof rango.getDisplayValues === 'function' ? rango.getDisplayValues() : vals;   // la STP como se ve: un número de 18 dígitos pierde precisión
+    const norm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim();
+    let fila = -1, col = {};
+    for (let i = 0; i < Math.min(vals.length, 10) && fila < 0; i++) {
+      const h = vals[i].map(norm);
+      const c = { correo: h.indexOf('correo'), stp: h.findIndex(x => x.indexOf('stp') >= 0 && x.indexOf('clabe') >= 0), tasa: h.indexOf('tasa'),
+        cliente: h.indexOf('cliente'), estatus: h.indexOf('estatus'), linea: h.findIndex(x => x.indexOf('no. de contrato') === 0) };
+      if (c.correo >= 0 || c.stp >= 0) { fila = i; col = c; }
+    }
+    if (fila < 0) return { ok: false, datos: {}, error: 'No encontré las columnas "Correo" ni "Cuenta Clabe STP" en el Maestro.' };
+    const cL = col.linea >= 0 ? col.linea : letraACol_(cfgStr_('ID_COL_LINEA', 'H')) - 1;
+    const datos = {}, txt = v => String(v === null || v === undefined ? '' : v).trim();
+    for (let i = fila + 1; i < vals.length; i++) {
+      const r = vals[i], l = normLinea_(r[cL]);
+      if (!l || !/^\d+$/.test(l) || datos[l]) continue;
+      const correos = col.correo >= 0 ? txt(r[col.correo]).split(/[\s,;]+/).filter(s => s.indexOf('@') > 0) : [];
+      const stp = col.stp >= 0 ? txt(disp[i][col.stp]).replace(/\D/g, '') : '';
+      let tasa = col.tasa >= 0 ? num_(r[col.tasa]) : 0; if (tasa > 0 && tasa <= 1.5) tasa = Math.round(tasa * 100000) / 1000;   // 0.36 → 36
+      datos[l] = { correo: correos.join(', '), stp: stp.length === 18 ? stp : '', tasa: tasa > 0 ? tasa : '',
+        cliente: col.cliente >= 0 ? txt(r[col.cliente]) : '', estatus: col.estatus >= 0 ? txt(r[col.estatus]) : '' };
+    }
+    const res = { ok: true, datos: datos };
+    if (cache) { try { cache.put(cacheKey, JSON.stringify(res), 1800); } catch (e) {} }
+    return res;
+  } catch (e) {
+    logErr_('datos del maestro', e);
+    return { ok: false, datos: {}, error: 'No pude abrir el Maestro: ' + String(e && e.message ? e.message : e) };
+  }
+}
+
+/**
  * El ID de cada línea, como lo usa toda la plataforma. Manda, en este orden: el ID corregido a mano en la
  * ficha del cliente, el del archivo de IDs y el que se capturó al dar de alta la línea.
  * Si el archivo no se pudo leer pero hay IDs propios, esos se siguen usando (error dice qué pasó con el archivo).

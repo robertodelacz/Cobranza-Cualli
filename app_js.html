@@ -3791,7 +3791,7 @@ function filaDatosHTML(x, tipo) {
   return '<div class="fila-datos" data-form data-fila="' + esc(x.linea) + '">' + (can('catalogo') ? casilla('datos', x.linea, x.cliente || 'línea ' + x.linea) : '') + '<div class="quien"><b title="' + esc(x.cliente || '') + '">' + esc(x.cliente || ('Línea ' + x.linea)) + '</b><small>Línea ' + esc(x.linea) + '</small>' + (x.saldo ? '<div class="saldo">Saldo ' + dinero(x.saldo, x.moneda) + '</div>' : '') +
     (x.problema ? '<div class="rebote-info"><b>' + esc(x.problema) + '</b><small>Corrígelo antes de que salga el próximo aviso.</small></div>' : '') +
     (x.rebotado ? '<div class="rebote-info"><b>' + esc(x.rebotado) + '</b> no recibió el aviso' + (x.fecha ? ' del ' + esc(dCorta(x.fecha)) : '') + '<small>' + esc(x.motivo || '') + '</small></div>' : '') + '</div>' +
-    (editable ? '<div class="campos">' + cfg.campos.map(campo).join('') + '</div><div class="acc"><button class="btn principal" data-enviar-form data-guardar-fila="' + esc(x.linea) + '">Guardar</button><button class="btn texto chico" data-ficha="' + esc(x.linea) + '">Ver ficha</button></div>'
+    (editable ? '<div class="campos">' + cfg.campos.map(campo).join('') + '</div><div class="acc"><button class="btn principal" data-enviar-form data-guardar-fila="' + esc(x.linea) + '">Guardar</button><button class="btn chico" data-vincular="' + esc(x.linea) + '" title="Busca la línea en el Maestro y precarga lo que tenga">Vincular con Maestro</button><button class="btn texto chico" data-ficha="' + esc(x.linea) + '">Ver ficha</button></div>'
       : '<div class="campos"><p class="nota">Tu rol solo permite consultar estos datos.</p></div><div class="acc"><button class="btn chico" data-ficha="' + esc(x.linea) + '">Ver ficha</button></div>') +
     '<div class="confirma" aria-hidden="true">' + ico('listo') + '<span></span></div></div>';
 }
@@ -3805,6 +3805,7 @@ function pintarDatos() {
   const actual = LISTAS_DATOS.find(l => l[0] === S.listaDatos) || LISTAS_DATOS[0];
   const lista = a[actual[0]] || [], editable = !!CAMPOS_LISTA[actual[0]], tope = S.datosTope || 40;
   raiz.innerHTML = cab + avanceDatosHTML(a) + (editable && lista.length && can('catalogo') ? '<p class="para" style="margin:0 2px 14px">¿Ya se liquidaron o son de fondeo? Márcalas y quítalas de aquí en un paso.</p>' : '') +
+    (editable && lista.length && can(CAMPOS_LISTA[actual[0]].permiso) ? '<div class="vinc-barra"><span><b>¿Ya están en el Maestro?</b> Precarga el correo, la STP o la tasa que tenga capturados. Nada se guarda hasta que lo revises y des Guardar en cada cliente.</span><button class="btn principal chico" data-vincular-todo>Vincular ' + (Math.min(lista.length, tope) === 1 ? 'la línea' : 'las ' + Math.min(lista.length, tope) + ' líneas') + ' con el Maestro</button></div>' : '') +
     '<div class="pildoras" style="margin-bottom:12px">' + LISTAS_DATOS.map(l => '<button aria-pressed="' + (actual[0] === l[0]) + '" data-cl="' + l[0] + '">' + l[1] + '<b>' + (a[l[0]] || []).length + '</b></button>').join('') + '</div>' +
     '<p class="grupo-nota" style="padding-left:0;margin-bottom:12px">' + esc(actual[2]) + '</p>' +
     (lista.length ? (editable ? '<div class="filas-datos" id="filas-datos">' + lista.slice(0, tope).map(x => filaDatosHTML(x, actual[0])).join('') + '</div>' +
@@ -3827,6 +3828,34 @@ function pintarDatos() {
       acciones: () => [{ txt: 'Son de fondeo', icono: 'cartera', fn: ks => abrirAccionLineas(filas(ks), 'FONDEO', 'datos') }, { txt: 'Ya se liquidaron', icono: 'check', clase: 'principal', fn: ks => abrirAccionLineas(filas(ks), 'LIQUIDAR', 'datos') }] });
   }
   $$('[data-guardar-fila]', raiz).forEach(b => b.addEventListener('click', () => guardarFilaDatos(b, actual[0])));
+  $$('[data-vincular]', raiz).forEach(b => b.addEventListener('click', () => vincularFilas([b.dataset.vincular], b)));
+  const vt = $('[data-vincular-todo]', raiz); if (vt) vt.addEventListener('click', () => vincularFilas($$('[data-vincular]', raiz).map(b => b.dataset.vincular), vt));
+}
+
+/* Busca las líneas en el Maestro y precarga lo encontrado en cada formulario; la persona lo revisa y guarda. */
+async function vincularFilas(lineas, btn) {
+  if (!lineas.length) return;
+  const r = await accion(btn, () => api('vincularMaestro', lineas));
+  if (!r || !r.ok) { toast((r && r.error) || 'No se pudo leer el Maestro.', 'error'); return; }
+  let llenas = 0, sin = 0;
+  lineas.forEach(l => {
+    const fila = $('.fila-datos[data-fila="' + l + '"]'); if (!fila) return;
+    const d = r.datos[l], viejo = $('.vinc-nota', fila); if (viejo) viejo.remove();
+    const nota = (cls, t) => { const q = $('.quien', fila); if (q) q.insertAdjacentHTML('beforeend', '<div class="vinc-nota ' + cls + '">' + t + '</div>'); };
+    if (!d) { sin++; nota('no', 'Esta línea no está en el Maestro.'); return; }
+    const puestos = [], iguales = [];
+    const poner = (campo, v, txt) => {
+      const inp = $('[data-campo="' + campo + '"]', fila); if (!inp || v === '' || v === undefined) return;
+      if (inp.value.trim() && inp.value.trim().toLowerCase() === String(v).toLowerCase()) { iguales.push(txt); return; }
+      inp.value = v; inp.dataset.tocado = '1'; inp.classList.add('precargado'); inp.dispatchEvent(new Event('input', { bubbles: true })); puestos.push(txt);
+    };
+    poner('correos', d.correo, 'correo'); poner('stp', d.stp, 'STP'); poner('tasa', d.tasa, 'tasa');
+    const est = d.estatus ? ' Estatus en el Maestro: ' + esc(d.estatus) + '.' : '';
+    if (puestos.length) { llenas++; nota('si', 'Del Maestro: ' + puestos.join(', ') + '. Revísalo y da Guardar.' + est); }
+    else { sin++; nota('no', (iguales.length ? 'El Maestro tiene el mismo ' + iguales.join(' y ') + ' que ya está aquí.' : 'El Maestro no tiene este dato para la línea.') + est); }
+  });
+  toast(llenas ? (llenas === 1 ? '1 cliente precargado' : llenas + ' clientes precargados') + ' del Maestro. Revisa y guarda cada uno.' + (sin ? ' ' + sin + ' sin datos.' : '') : 'El Maestro no tiene datos nuevos para ' + (lineas.length === 1 ? 'esta línea.' : 'estas líneas.'), llenas ? 'ok' : 'aviso');
+  const p = $('.precargado'); if (p) p.focus({ preventScroll: false });
 }
 
 async function guardarFilaDatos(btn, tipo) {

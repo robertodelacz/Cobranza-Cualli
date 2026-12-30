@@ -514,6 +514,18 @@ function guardarTasa(linea, nombre, tasa) {
   });
 }
 
+/** Lo que el Maestro tiene capturado para estas líneas (correo, STP, tasa), para precargarlo y que una persona lo revise. */
+function vincularMaestro(lineas) {
+  return envolver_(() => {
+    requerir_('ver');
+    const r = leerDatosMaestro_(true);
+    if (!r.ok) return { ok: false, error: r.error };
+    const out = {};
+    (Array.isArray(lineas) ? lineas : [lineas]).map(normLinea_).filter(Boolean).forEach(l => { out[l] = r.datos[l] || null; });
+    return { ok: true, datos: out };
+  });
+}
+
 function guardarContacto(linea, cliente, correos, stp) {
   return envolver_(() => {
     requerir_('catalogo');
