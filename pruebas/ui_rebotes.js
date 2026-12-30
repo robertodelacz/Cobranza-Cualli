@@ -41,7 +41,11 @@ const log = []; const check = (n, ok, x) => { log.push((ok ? 'ok   - ' : 'FALLA 
   const hist = await page.textContent('#v-historial tbody');
   check('el Historial los muestra con filtro "No entregados"', /No entregado/.test(hist) && /pretenblock/.test(hist), hist.slice(0, 200));
   await page.waitForTimeout(500); await page.screenshot({ path: OUT + '/reb_historial.png', clip: { x: 0, y: 150, width: 1440, height: 500 } });
-  await page.evaluate(() => { S.listaDatos = 'rebotados'; irA('datos'); }); await page.waitForSelector('.rebote-info', { timeout: 10000 });
+  await page.evaluate(async () => { S.resumen = await new Promise(r => google.script.run.withSuccessHandler(r).getResumenInicio()); irA('hoy'); }); await page.waitForTimeout(600);
+  const ini = await page.textContent('#v-hoy');
+  check('Inicio avisa que un aviso no llegó', /1 aviso no le llegó al cliente/.test(ini) && /pretenblock/.test(ini));
+  await page.waitForTimeout(400); await page.screenshot({ path: OUT + '/reb_inicio.png', clip: { x: 0, y: 140, width: 1440, height: 260 } });
+  await page.click('[data-no-entregados]'); await page.waitForTimeout(300); await page.waitForSelector('.rebote-info', { timeout: 10000 });
   const d = await page.textContent('#v-datos');
   check('Datos faltantes lista el correo que rebotó y por qué', /javier\.ramos@pretenblock\.mx/.test(d) && /dominio del correo no existe/.test(d));
   const val = await page.inputValue('#v-datos [data-campo="correos"]');

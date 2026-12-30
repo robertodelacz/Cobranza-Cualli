@@ -190,8 +190,13 @@ function armarResumenInicio_() {
   }
   const hoy = hoyKey_(), desde = addDays_(hoy, -6);
   const regs = bitacoraRegistros_(1500).filter(b => b.status === 'ENVIADO' && b.tipo !== 'REENVIO');
+  let noEntregados = [];
+  try {
+    const liq = lineasLiquidadas_(), fon = lineasFondeo_();
+    noEntregados = rebotesPendientes_(leerContactos_()).filter(x => !liq.has(x.linea) && !fon.has(x.linea)).map(x => ({ linea: x.linea, cliente: x.cliente, correo: x.rebotado, motivo: x.motivo, fecha: x.fecha }));
+  } catch (e) { logErr_('no entregados (inicio)', e); }
   return {
-    ok: true, cartera: cartera, hayRep9: !!r9,
+    ok: true, cartera: cartera, hayRep9: !!r9, noEntregados: noEntregados,
     avisosHoy: regs.filter(b => b.timestamp.slice(0, 10) === hoy).length,
     avisosSemana: regs.filter(b => b.timestamp.slice(0, 10) >= desde).length
   };

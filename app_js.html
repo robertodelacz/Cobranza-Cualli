@@ -836,6 +836,17 @@ function alertaSinGestionHTML() {
     '<button class="btn principal chico" data-sin-gestion>' + (can('seguimiento') ? 'Ver y anotar' : 'Ver') + '</button></div>';
 }
 
+/* Alerta en Inicio: avisos que Gmail devolvió y cuyo correo todavía no se corrige */
+function alertaNoEntregadosHTML() {
+  const ne = S.resumen && S.resumen.ok ? S.resumen.noEntregados || [] : [];
+  if (!ne.length || !vistaVisible('datos')) return '';
+  const t = ne.length === 1 ? '1 aviso no le llegó al cliente.' : ne.length + ' avisos no les llegaron a los clientes.';
+  const det = ne.length === 1 ? esc(ne[0].cliente) + ' (' + esc(ne[0].correo) + '): ' + esc(ne[0].motivo) + '.'
+    : 'Por ejemplo ' + esc(ne[0].cliente) + ' (' + esc(ne[0].correo) + '). Corrige el correo y reenvía el aviso.';
+  return '<div class="banner alerta-gest" role="alert">' + ico('warn') + '<span><b>' + t + '</b> ' + det + '</span>' +
+    '<button class="btn principal chico" data-no-entregados>' + (can('catalogo') ? 'Corregir correos' : 'Ver') + '</button></div>';
+}
+
 /* Medidor del día: un arco con un tramo por paso (hecho / el que toca / falta) */
 function arcoDiaHTML(P) {
   const n = P.p.length, cx = 112, cy = 108, r = 92, g = 0.045;
@@ -861,7 +872,7 @@ function pintarHoy() {
   const d = pk(t.hoy);
   const pasos = P.p.map(x => { const cl = x.est === 'activo' && x.n !== P.ahora ? 'pend' : x.est; return '<button class="paso ' + cl + '" data-ir="' + (x.n === 1 ? 'reportes' : 'avisos') + '"><div class="p-top"><span class="p-num">' + (x.est === 'hecho' ? '✓' : x.est === 'vacio' ? '–' : x.est === 'aviso' ? (x.rutina ? '↓' : '!') : x.n) + '</span><span class="p-t">' + x.t + '</span><span class="p-badge">' + esc(x.badge || '') + '</span></div><span class="p-est">' + esc(x.txt) + '</span></button>'; }).join('');
   const masCargas = P.ahora === 1 ? '' : '<div class="cargas" data-cargas style="margin-bottom:18px">' + tarjetaCarga('rep1') + tarjetaCarga('rep9') + '</div>';
-  raiz.innerHTML = alertaSinGestionHTML() +
+  raiz.innerHTML = alertaNoEntregadosHTML() + alertaSinGestionHTML() +
     '<div class="hero2"><div class="hoja-cal" aria-hidden="true"><span class="mes">' + MES[d.getUTCMonth()] + '</span><span class="num">' + d.getUTCDate() + '</span><span class="dow">' + DOW_L[d.getUTCDay()] + '</span></div><div>' +
     '<h1>' + esc(tx.h) + '</h1><p class="sub">' + esc(tx.s) + '</p>' +
     (acc ? '<div class="brief-acc">' + acc + '</div>' : '') +
@@ -874,6 +885,7 @@ function pintarHoy() {
   enlazarGeneral(raiz); enlazarCargas(raiz);
   const en = $('[data-enviar-listos]', raiz); if (en) en.addEventListener('click', () => confirmarEnvio(grupos().listos.map(i => i.key)));
   const sgb = $('[data-sin-gestion]', raiz); if (sgb) sgb.addEventListener('click', () => { S.segTab = 'confirmar'; S.segVer = 'sin'; irA('seg'); });
+  const neb = $('[data-no-entregados]', raiz); if (neb) neb.addEventListener('click', () => { S.listaDatos = 'rebotados'; S.datos = null; irA('datos'); });
   const vt = $('#ver-tutorial', raiz); if (vt) vt.addEventListener('click', () => abrirTour(0));
   pintarCobertura();
   if (!S.cob || S.cobRefrescar) cargarCobertura();
@@ -3593,7 +3605,7 @@ async function revisarRebotesUI(btn) {
     return;
   }
   toast(r.rebotes ? pl(r.rebotes, 'correo no se entregó', 'correos no se entregaron') + ': quedó anotado en el Historial y en Datos faltantes.' : 'Todos los avisos de los últimos 7 días se entregaron.');
-  S.bitacora = null; S.datos = null; if (S.vista === 'historial') cargarHistorial(); else if (S.vista === 'datos') cargarDatos();
+  S.bitacora = null; S.datos = null; api('getResumenInicio').then(x => { S.resumen = x; }); if (S.vista === 'historial') cargarHistorial(); else if (S.vista === 'datos') cargarDatos();
 }
 async function reenviarDesdeHistorial(key) {
   if (!S.cola || !S.cola.ok) await cargarCola(true);
@@ -3821,6 +3833,7 @@ async function guardarFilaDatos(btn, tipo) {
     const inp = $('[data-campo="' + (tipo === 'sinTasa' ? 'tasa' : /correo/i.test(r.error || '') ? 'correos' : /STP/i.test(r.error || '') ? 'stp' : 'correos') + '"]', fila) || $('[data-v]', fila);
     errorServidor(inp, r.error || 'No se pudo guardar. Inténtalo otra vez.'); toast(r.error || 'No se pudo guardar.', 'error'); return;
   }
+  if (tipo === 'rebotados') api('getResumenInicio').then(x => { S.resumen = x; });
   // 1) la fila confirma y se cierra
   $('.confirma span', fila).textContent = (x.cliente || 'Línea ' + linea) + ': ' + (tipo === 'sinTasa' ? 'tasa guardada' : 'datos guardados');
   fila.classList.add('hecha'); await sleep(900); fila.classList.add('sale'); await sleep(520);
