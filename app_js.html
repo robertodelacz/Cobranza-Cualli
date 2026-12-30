@@ -3748,7 +3748,7 @@ const LISTAS_DATOS = [
   ['sinTasa', 'Sin tasa', 'Sin la tasa del contrato no se pueden proyectar los moratorios de un cliente con capital vencido.'],
   ['sinCorreo', 'Sin correo', 'Sin correo registrado no se puede enviar el aviso.'],
   ['sinStp', 'Sin cuenta STP', 'Sin cuenta STP el aviso no sabe a dónde pagar.'],
-  ['correoInvalido', 'Correo inválido', 'El correo registrado no tiene un formato válido.'],
+  ['correoInvalido', 'Correo inválido', 'El correo está mal escrito, o lo que va después de la @ no existe o no recibe correo. Se revisa sin enviar nada.'],
   ['rebotados', 'Correos no entregados', 'Gmail avisó que el aviso no llegó a estos correos. Corrige el correo y guarda: la línea sale de aquí y puedes reenviar el aviso desde el Historial.'],
   ['tasasDuplicadas', 'Tasas repetidas', 'La línea aparece más de una vez en el catálogo de tasas; el cálculo usa la primera fila.'],
   ['contactosDuplicados', 'Correos repetidos', 'La línea aparece más de una vez en el catálogo de correos; el envío usa la primera fila.']
@@ -3781,6 +3781,7 @@ function filaDatosHTML(x, tipo) {
     return '<div class="campo"><label for="' + id + '">' + ETQ_CAMPO.stp + '</label><input id="' + id + '" data-campo="stp" data-v="stp" data-req inputmode="numeric" maxlength="22" placeholder="18 dígitos" autocomplete="off"></div>';
   };
   return '<div class="fila-datos" data-form data-fila="' + esc(x.linea) + '">' + (can('catalogo') ? casilla('datos', x.linea, x.cliente || 'línea ' + x.linea) : '') + '<div class="quien"><b title="' + esc(x.cliente || '') + '">' + esc(x.cliente || ('Línea ' + x.linea)) + '</b><small>Línea ' + esc(x.linea) + '</small>' + (x.saldo ? '<div class="saldo">Saldo ' + dinero(x.saldo, x.moneda) + '</div>' : '') +
+    (x.problema ? '<div class="rebote-info"><b>' + esc(x.problema) + '</b><small>Corrígelo antes de que salga el próximo aviso.</small></div>' : '') +
     (x.rebotado ? '<div class="rebote-info"><b>' + esc(x.rebotado) + '</b> no recibió el aviso' + (x.fecha ? ' del ' + esc(dCorta(x.fecha)) : '') + '<small>' + esc(x.motivo || '') + '</small></div>' : '') + '</div>' +
     (editable ? '<div class="campos">' + cfg.campos.map(campo).join('') + '</div><div class="acc"><button class="btn principal" data-enviar-form data-guardar-fila="' + esc(x.linea) + '">Guardar</button><button class="btn texto chico" data-ficha="' + esc(x.linea) + '">Ver ficha</button></div>'
       : '<div class="campos"><p class="nota">Tu rol solo permite consultar estos datos.</p></div><div class="acc"><button class="btn chico" data-ficha="' + esc(x.linea) + '">Ver ficha</button></div>') +

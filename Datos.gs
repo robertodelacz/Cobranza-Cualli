@@ -74,6 +74,58 @@ function parsearDestinatarios_(raw) {
   return String(raw).split(/[,;]/).map(s => s.trim()).filter(s => s.length > 0 && esCorreo_(s));
 }
 
+// ─── DOMINIOS DE CORREO: ¿existe lo que va después de la @? ────────────────
+
+/** Dominios grandes que sabemos que existen: no se consultan. */
+const DOMINIOS_CONOCIDOS_ = new Set(['gmail.com', 'googlemail.com', 'hotmail.com', 'hotmail.es', 'outlook.com', 'outlook.es', 'live.com', 'live.com.mx', 'msn.com',
+  'yahoo.com', 'yahoo.com.mx', 'yahoo.es', 'icloud.com', 'me.com', 'mac.com', 'prodigy.net.mx', 'aol.com', 'protonmail.com', 'proton.me']);
+
+function dominioDe_(correo) { const i = String(correo || '').lastIndexOf('@'); return i < 0 ? '' : String(correo).slice(i + 1).trim().toLowerCase(); }
+
+/**
+ * Pregunta al DNS público de Google (sin enviar ningún correo) si cada dominio
+ * existe y recibe correo. Devuelve Map dominio → '' (bien) | motivo (mal).
+ * Si la consulta falla, el dominio se da por bueno: solo se marca lo que el DNS
+ * dice con certeza. Los resultados se guardan 6 horas para no repetir consultas.
+ */
+function revisarDominios_(dominios) {
+  const out = new Map(), pedir = [];
+  const cache = typeof CacheService !== 'undefined' ? CacheService.getScriptCache() : null;
+  Array.from(new Set(dominios.map(d => String(d || '').toLowerCase()).filter(Boolean))).forEach(d => {
+    if (DOMINIOS_CONOCIDOS_.has(d)) { out.set(d, ''); return; }
+    const c = cache ? cache.get('dom:' + d) : null;
+    if (c !== null && c !== undefined) out.set(d, c === 'ok' ? '' : c); else pedir.push(d);
+  });
+  if (!pedir.length) return out;
+  const consulta = (lista, tipo) => {
+    try {
+      return UrlFetchApp.fetchAll(lista.map(d => ({ url: 'https://dns.google/resolve?name=' + encodeURIComponent(d) + '&type=' + tipo, muteHttpExceptions: true })))
+        .map(r => { try { return r.getResponseCode() === 200 ? JSON.parse(r.getContentText()) : null; } catch (e) { return null; } });
+    } catch (e) { logErr_('revisar dominios', e); return lista.map(() => null); }
+  };
+  const mx = consulta(pedir, 'MX'), sinMx = [];
+  pedir.forEach((d, i) => {
+    const r = mx[i];
+    if (!r) return;                                                     // no se pudo saber: se da por bueno
+    if (r.Status === 3) out.set(d, 'El dominio ' + d + ' no existe');
+    else if (r.Status === 0 && (r.Answer || []).some(a => a.type === 15)) out.set(d, '');
+    else if (r.Status === 0) sinMx.push(d);
+  });
+  if (sinMx.length) {                                                   // sin registro de correo: aún puede recibir si el dominio tiene servidor
+    const a = consulta(sinMx, 'A');
+    sinMx.forEach((d, i) => { if (a[i] && a[i].Status === 0) out.set(d, (a[i].Answer || []).length ? '' : 'El dominio ' + d + ' no recibe correo'); });
+  }
+  if (cache) out.forEach((v, d) => { if (pedir.indexOf(d) >= 0) cache.put('dom:' + d, v || 'ok', 21600); });
+  return out;
+}
+
+/** Motivo por el que alguno de los correos no puede recibir avisos ('' si todos están bien). */
+function problemaDominio_(correos, revisados) {
+  const m = revisados || revisarDominios_(parsearDestinatarios_(correos).map(dominioDe_));
+  for (const c of parsearDestinatarios_(correos)) { const p = m.get(dominioDe_(c)); if (p) return p + ' (' + c + ')'; }
+  return '';
+}
+
 // ─── REP1: DETECCIÓN DE ENCABEZADO Y NORMALIZACIÓN ─────────────────────────
 
 /**

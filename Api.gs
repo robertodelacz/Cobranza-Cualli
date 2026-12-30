@@ -524,6 +524,8 @@ function guardarContacto(linea, cliente, correos, stp) {
     if (!l) return { ok: false, error: 'Indica la línea.' };
     if (!lista.length || lista.length !== raw.length) return { ok: false, error: 'Revisa los correos: todos deben ser válidos y estar separados por coma.' };
     if (!/^\d{18}$/.test(cuenta)) return { ok: false, error: 'La cuenta STP debe tener 18 dígitos.' };
+    const malDominio = problemaDominio_(lista.join(','));
+    if (malDominio) return { ok: false, error: malDominio + '. Revisa lo que va después de la @.' };
     return conCandado_(() => {
       const sh = spreadsheet_().getSheetByName(SHEETS.CORREOS);
       const previo = leerContactos_().get(l);

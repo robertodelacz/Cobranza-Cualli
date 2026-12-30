@@ -351,6 +351,18 @@ function auditarCatalogos_() {
       if (!c.stp) out.sinStp.push(base);
     }
   });
+  try {                                                     // correos bien escritos cuyo dominio no existe o no recibe correo
+    const cand = [];
+    rep9.forEach(r => { const l = normLinea_(r[REP9.LINEA]), c = contactos.get(l); if (l && c && c.correo && !liquidadas.has(l) && !fondeo.has(l) && parsearDestinatarios_(c.correo).length) cand.push([l, c]); });
+    const rev = revisarDominios_([].concat.apply([], cand.map(x => parsearDestinatarios_(x[1].correo).map(dominioDe_))));
+    const ya = new Set(out.correoInvalido.map(x => x.linea));
+    cand.forEach(x => {
+      const p = problemaDominio_(x[1].correo, rev); if (!p || ya.has(x[0])) return;
+      const r = rep9.find(f => normLinea_(f[REP9.LINEA]) === x[0]);
+      ya.add(x[0]);
+      out.correoInvalido.push({ linea: x[0], cliente: nombres.get(x[0]) || String(r[REP9.NOMBRE] || ''), saldo: num_(r[REP9.SALDO_TOTAL]), moneda: String(r[REP9.MONEDA] || ''), correo: x[1].correo, stp: x[1].stp || '', problema: p });
+    });
+  } catch (e) { logErr_('dominios de correo', e); }
   try { out.rebotados = rebotesPendientes_(contactos).filter(x => !liquidadas.has(x.linea) && !fondeo.has(x.linea)); } catch (e) { logErr_('rebotes pendientes', e); out.rebotados = []; }
   tasas.forEach((v, l) => { if (v.duplicada) out.tasasDuplicadas.push({ linea: l }); });
   contactos.forEach((v, l) => { if (v.duplicado) out.contactosDuplicados.push({ linea: l }); });
