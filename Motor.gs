@@ -351,6 +351,7 @@ function auditarCatalogos_() {
       if (!c.stp) out.sinStp.push(base);
     }
   });
+  try { out.rebotados = rebotesPendientes_(contactos).filter(x => !liquidadas.has(x.linea) && !fondeo.has(x.linea)); } catch (e) { logErr_('rebotes pendientes', e); out.rebotados = []; }
   tasas.forEach((v, l) => { if (v.duplicada) out.tasasDuplicadas.push({ linea: l }); });
   contactos.forEach((v, l) => { if (v.duplicado) out.contactosDuplicados.push({ linea: l }); });
   return out;

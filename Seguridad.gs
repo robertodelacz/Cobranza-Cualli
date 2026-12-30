@@ -111,51 +111,108 @@ function correosEnTexto_(txt, excluir) {
   return out;
 }
 
+/** Por qué no se entregó, en palabras de la coordinadora, a partir del texto del rebote. */
+function motivoRebote_(txt) {
+  const t = String(txt || '').toLowerCase();
+  if (/nxdomain|no encontramos el dominio|domain name not found|dns error|domain .* not found|no such domain/.test(t)) return 'El dominio del correo no existe (revisa lo que va después de la @)';
+  if (/5\.1\.1|user unknown|does not exist|doesn.t exist|no existe|no such user|recipient address rejected|address not found|no se encontró la dirección|mailbox unavailable|invalid recipient|unknown user/.test(t)) return 'El buzón no existe en ese dominio';
+  if (/5\.2\.2|quota|mailbox full|buzón lleno|over quota|insufficient storage|storage/.test(t)) return 'El buzón del cliente está lleno';
+  if (/spam|blocked|bloquead|policy|rechaz|rejected|denied|5\.7\./.test(t)) return 'El servidor del cliente rechazó el correo';
+  if (/delay|retrying|reintent|temporar|4\.\d\.\d/.test(t)) return 'Entrega demorada: el servidor del cliente no respondió';
+  return 'No se pudo entregar';
+}
+
+/** Direcciones que fallaron en un rebote: primero el encabezado X-Failed-Recipients; si no, el texto antes del mensaje original. */
+function direccionesRebote_(m, excluir) {
+  let h = '';
+  try { h = m.getHeader ? String(m.getHeader('X-Failed-Recipients') || '') : ''; } catch (e) { h = ''; }
+  if (h) return correosEnTexto_(h, excluir);
+  const cuerpo = String(m.getPlainBody() || '');
+  const corte = cuerpo.search(/la respuesta fue|the response was|mensaje original|original message|-----/i);
+  return correosEnTexto_((m.getSubject() || '') + '\n' + (corte > 0 ? cuerpo.slice(0, corte) : cuerpo.slice(0, 1500)), excluir);
+}
+
 /**
- * Busca avisos de rebote de los últimos 2 días y los anota en la Bitácora (status REBOTADO)
- * ligados al último envío a esa dirección. No repite lo ya anotado. Avisa por Chat.
+ * Busca avisos de rebote (por omisión de los últimos 2 días) y los anota en la Bitácora (status REBOTADO)
+ * ligados al último envío a esa dirección, con el motivo. No repite lo ya anotado. Avisa por Chat.
+ * opts.forzar: corre aunque REVISAR_REBOTES esté apagado (botón "Revisar rebotes ahora"). opts.dias: ventana de búsqueda.
  */
-function revisarRebotes() {
-  if (!cfgBool_('REVISAR_REBOTES', false)) return { ok: true, omitido: true };
+function revisarRebotes(opts) {
+  opts = opts && typeof opts === 'object' && !opts.triggerUid ? opts : {};
+  if (!opts.forzar && !cfgBool_('REVISAR_REBOTES', false)) return { ok: true, omitido: true };
+  const dias = Math.max(1, Math.min(30, Number(opts.dias) || 2));
   let hilos;
-  try { hilos = GmailApp.search('from:(mailer-daemon OR postmaster) newer_than:2d', 0, 50); }
+  try { hilos = GmailApp.search('from:(mailer-daemon OR postmaster) newer_than:' + dias + 'd', 0, 100); }
   catch (e) {
     logErr_('rebotes/gmail', e);
-    return { ok: false, error: 'No se pudo leer Gmail. Para vigilar rebotes agrega el permiso https://www.googleapis.com/auth/gmail.readonly en appsscript.json y vuelve a autorizar la plataforma. (' + String(e && e.message ? e.message : e) + ')' };
+    return { ok: false, sinPermiso: true, error: 'La plataforma todavía no tiene permiso para leer los rebotes en Gmail. Agrega el permiso https://www.googleapis.com/auth/gmail.readonly en appsscript.json, guarda y vuelve a autorizar (ver README, sección Rebotes). (' + String(e && e.message ? e.message : e) + ')' };
   }
   const yo = String(Session.getEffectiveUser().getEmail() || '').toLowerCase();
+  const excluir = [yo].concat(parsearDestinatarios_(cfgStr_('NOTIFICAR_A', ''))).concat(parsearDestinatarios_(cfgStr_('BCC_FIJO', ''))).concat(parsearDestinatarios_(cfgStr_('CC_FIJO', '')));
   const rebotados = {};
   hilos.forEach(h => h.getMessages().forEach(m => {
-    correosEnTexto_((m.getSubject() || '') + '\n' + (m.getPlainBody() || ''), [yo, cfgStr_('NOTIFICAR_A', '')]).forEach(c => { rebotados[c] = true; });
+    const de = m.getFrom ? String(m.getFrom() || '') : '';
+    if (de && !/mailer-daemon|postmaster/i.test(de)) return;   // en el hilo puede venir el mensaje original
+    const motivo = motivoRebote_((m.getSubject() || '') + '\n' + (m.getPlainBody() || '').slice(0, 4000));
+    direccionesRebote_(m, excluir).forEach(c => { rebotados[c] = { motivo: motivo }; });
   }));
   const direcciones = Object.keys(rebotados);
-  if (!direcciones.length) return { ok: true, rebotes: 0 };
+  if (!direcciones.length) return { ok: true, rebotes: 0, revisados: hilos.length, nuevos: [] };
 
   const sh = spreadsheet_().getSheetByName(SHEETS.BITACORA);
-  if (!sh || sh.getLastRow() < 3) return { ok: true, rebotes: 0 };
+  if (!sh || sh.getLastRow() < 3) return { ok: true, rebotes: 0, revisados: hilos.length, nuevos: [] };
   const filas = Math.min(sh.getLastRow() - 2, 1500);
   const ini = sh.getLastRow() - filas + 1;
   const datos = sh.getRange(ini, 1, filas, BITACORA_COLS).getValues();
   const yaAnotado = {};
-  datos.forEach(r => { if (String(r[7]) === 'REBOTADO') yaAnotado[String(r[8]).toLowerCase()] = true; });
-  const nuevas = [], avisos = [];
+  datos.forEach(r => { if (String(r[7]) === 'REBOTADO') { const k = claveRebote_(String(r[8])); if (k) yaAnotado[k] = true; } });
+  const nuevas = [], avisos = [], nuevos = [];
   const ahora = new Date();
   direcciones.forEach(dir => {
     for (let i = datos.length - 1; i >= 0; i--) {
       const r = datos[i];
-      if (String(r[7]) !== 'ENVIADO' || String(r[5]).toLowerCase().indexOf(dir) < 0) continue;
-      const marca = ('rebote de ' + dir + ' · ' + r[18]).toLowerCase();
-      if (yaAnotado[marca]) break;
+      if (String(r[7]) !== 'ENVIADO' || parsearDestinatarios_(String(r[5])).map(x => x.toLowerCase()).indexOf(dir) < 0) continue;
+      if (yaAnotado[(dir + '|' + r[18]).toLowerCase()]) break;
+      const mot = rebotados[dir].motivo;
       const fila = r.slice(0, BITACORA_COLS);
-      fila[0] = ahora; fila[2] = 'REBOTE'; fila[7] = 'REBOTADO'; fila[8] = 'Rebote de ' + dir + ' · ' + r[18];
+      fila[0] = ahora; fila[2] = 'REBOTE'; fila[7] = 'REBOTADO'; fila[8] = 'Rebote de ' + dir + ': ' + mot + ' · ' + r[18];
       fila[9] = 'sistema'; fila[17] = 'AUTO'; fila[18] = 'RB-' + r[3] + '-' + Utilities.formatDate(ahora, TZ, 'yyyyMMddHHmmss');
-      nuevas.push(fila); avisos.push('• Línea ' + r[3] + ' · ' + r[4] + ' → ' + dir);
+      nuevas.push(fila); avisos.push('• Línea ' + r[3] + ' · ' + r[4] + ' → ' + dir + ' (' + mot + ')');
+      nuevos.push({ linea: normLinea_(r[3]), cliente: String(r[4] || ''), correo: dir, motivo: mot });
       break;
     }
   });
   if (nuevas.length) {
     agregarBitacora_(nuevas);
-    chatEnviar_('⚠️ *Avisos que rebotaron* (el cliente no los recibió):\n' + avisos.join('\n') + '\nCorrige el correo en Catálogos y usa Reenviar.', false);
+    chatEnviar_('⚠️ *Avisos que rebotaron* (el cliente no los recibió):\n' + avisos.join('\n') + '\nCorrige el correo en Datos faltantes › Correos que rebotaron y usa Reenviar.', false);
   }
-  return { ok: true, rebotes: nuevas.length };
+  return { ok: true, rebotes: nuevas.length, revisados: hilos.length, nuevos: nuevos };
+}
+
+/** "Rebote de x@y.com: motivo · AV-…" (o el formato viejo "Rebote de x@y.com · AV-…") → "x@y.com|av-…". */
+function claveRebote_(msg) {
+  const m = /rebote de\s+([^\s:·]+)\s*(?::[^·]*)?·\s*(\S+)/i.exec(String(msg || ''));
+  return m ? (m[1] + '|' + m[2]).toLowerCase() : '';
+}
+
+/** Rebotes anotados en la bitácora cuyo correo sigue en el catálogo de esa línea (lo que falta corregir). */
+function rebotesPendientes_(contactos) {
+  const sh = spreadsheet_().getSheetByName(SHEETS.BITACORA);
+  if (!sh || sh.getLastRow() < 3) return [];
+  const filas = Math.min(sh.getLastRow() - 2, 3000);
+  const datos = sh.getRange(sh.getLastRow() - filas + 1, 1, filas, 9).getValues();
+  const vistos = {}, out = [];
+  for (let i = datos.length - 1; i >= 0; i--) {
+    const r = datos[i];
+    if (String(r[7]) !== 'REBOTADO') continue;
+    const m = /rebote de\s+([^\s:·]+)\s*(?::\s*([^·]*))?/i.exec(String(r[8] || ''));
+    if (!m) continue;
+    const dir = m[1].toLowerCase(), l = normLinea_(r[3]), k = l + '|' + dir;
+    if (vistos[k]) continue; vistos[k] = 1;
+    const c = contactos.get(l);
+    if (!c || parsearDestinatarios_(c.correo).map(x => x.toLowerCase()).indexOf(dir) < 0) continue;   // ya se corrigió
+    out.push({ linea: l, cliente: String(r[4] || ''), correo: c.correo || '', stp: c.stp || '', rebotado: dir, motivo: (m[2] || 'No se pudo entregar').trim(),
+               fecha: Object.prototype.toString.call(r[0]) === '[object Date]' ? Utilities.formatDate(r[0], TZ, 'yyyy-MM-dd') : '' });
+  }
+  return out;
 }

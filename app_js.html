@@ -3544,11 +3544,11 @@ function pintarHistorial() {
   let regs = b.registros;
   if (f.status) regs = regs.filter(r => r.status === f.status);
   if (f.texto) { const q = f.texto.toLowerCase(); regs = regs.filter(r => (r.linea + ' ' + r.cliente + ' ' + r.correos).toLowerCase().indexOf(q) >= 0); }
-  const sts = [['', 'Todos'], ['ENVIADO', 'Enviados'], ['ENVIADO_PRUEBA', 'Pruebas'], ['ERROR', 'Con error'], ['OMITIDO', 'Omitidos']];
-  const tipo = { PREVENTIVO: 'Primer aviso', VISPERA: 'Segundo aviso', REENVIO: 'Reenvío', 'T-5': 'Primer aviso', 'T-1': 'Segundo aviso', 'T+0': 'Segundo aviso' };
-  const chip = s => ({ ENVIADO: '<span class="chip oscuro">Enviado</span>', ENVIADO_PRUEBA: '<span class="chip suave">Prueba</span>', ERROR: '<span class="chip rojo">Error</span>', OMITIDO: '<span class="chip">Omitido</span>' })[s] || '<span class="chip">' + esc(s) + '</span>';
+  const sts = [['', 'Todos'], ['ENVIADO', 'Enviados'], ['ENVIADO_PRUEBA', 'Pruebas'], ['REBOTADO', 'Rebotaron'], ['ERROR', 'Con error'], ['OMITIDO', 'Omitidos']];
+  const tipo = { PREVENTIVO: 'Primer aviso', VISPERA: 'Segundo aviso', REENVIO: 'Reenvío', REBOTE: 'No llegó (rebote)', 'T-5': 'Primer aviso', 'T-1': 'Segundo aviso', 'T+0': 'Segundo aviso' };
+  const chip = s => ({ ENVIADO: '<span class="chip oscuro">Enviado</span>', ENVIADO_PRUEBA: '<span class="chip suave">Prueba</span>', REBOTADO: '<span class="chip rojo">Rebotó</span>', ERROR: '<span class="chip rojo">Error</span>', OMITIDO: '<span class="chip">Omitido</span>' })[s] || '<span class="chip">' + esc(s) + '</span>';
   let h = '<div class="titulo-pag"><div><h2>Historial de envíos</h2><p class="para">Registro de cada correo enviado, con quién lo mandó. Aquí también se reenvía.</p><p class="lead">Cada intento queda registrado con el corte de los reportes que se usó. Se muestran los últimos ' + b.registros.length + ' movimientos.</p></div></div>' +
-    '<div class="herramientas"><div class="pildoras">' + sts.map(s => '<button aria-pressed="' + (f.status === s[0]) + '" data-st="' + s[0] + '">' + s[1] + '</button>').join('') + '</div><button class="btn chico" data-hist-xls>' + icoI('descarga') + 'Descargar Excel para auditoría</button><input class="buscar" type="search" placeholder="Buscar cliente, línea o correo" value="' + esc(f.texto) + '" aria-label="Buscar"></div>';
+    '<div class="herramientas"><div class="pildoras">' + sts.map(s => '<button aria-pressed="' + (f.status === s[0]) + '" data-st="' + s[0] + '">' + s[1] + '</button>').join('') + '</div>' + (can('enviar') ? '<button class="btn chico" data-revisar-rebotes>' + icoI('buscar') + 'Revisar rebotes</button>' : '') + '<button class="btn chico" data-hist-xls>' + icoI('descarga') + 'Descargar Excel para auditoría</button><input class="buscar" type="search" placeholder="Buscar cliente, línea o correo" value="' + esc(f.texto) + '" aria-label="Buscar"></div>';
   if (!regs.length) h += '<div class="panel"><div class="vacio"><b>Sin movimientos</b>Aquí aparecerán los envíos.</div></div>';
   let dia = '', abierto = false;
   const cierra = () => { if (abierto) h += '</tbody></table></div>'; };
@@ -3568,6 +3568,19 @@ function pintarHistorial() {
   buscar.addEventListener('input', () => { S.filtroHist.texto = buscar.value; const p = buscar.selectionStart; pintarHistorial(); const n = $('.buscar', $('#v-historial')); n.focus(); n.setSelectionRange(p, p); });
   $$('[data-reenv]', raiz).forEach(x => x.addEventListener('click', e => { e.stopPropagation(); reenviarDesdeHistorial(x.dataset.reenv); }));
   $$('tr[data-hist]', raiz).forEach(tr => tr.addEventListener('click', () => abrirDetalleEnvio(b.registros[Number(tr.dataset.hist)])));
+  const rb = $('[data-revisar-rebotes]', raiz); if (rb) rb.addEventListener('click', () => revisarRebotesUI(rb));
+}
+
+/** Busca en Gmail los "no se pudo entregar" de los últimos 7 días y los anota. */
+async function revisarRebotesUI(btn) {
+  const r = await accion(btn, () => api('revisarRebotesAhora'), { cargando: 'Revisando Gmail…' });
+  if (!r || !r.ok) {
+    if (r && r.sinPermiso) abrirModal({ titulo: 'Falta un permiso', cuerpo: '<p>Para leer los rebotes, la plataforma necesita permiso de lectura de Gmail en la cuenta que envía los avisos.</p><ol style="line-height:1.7;padding-left:20px"><li>En el editor de Apps Script, abre <b>Configuración del proyecto</b> y activa <b>Mostrar el archivo de manifiesto "appsscript.json"</b>.</li><li>En <b>appsscript.json</b>, dentro de <b>oauthScopes</b>, agrega <code>"https://www.googleapis.com/auth/gmail.readonly"</code>.</li><li>Guarda, ejecuta cualquier función (por ejemplo <b>revisarRebotes</b>) y acepta el permiso.</li></ol>', pie: '<button class="btn principal" data-cerrar>Entendido</button>' }) && $('[data-cerrar]', $('#modal-root')).addEventListener('click', cerrarModal);
+    else toast((r && r.error) || 'No se pudo revisar.', 'error');
+    return;
+  }
+  toast(r.rebotes ? pl(r.rebotes, 'correo rebotó', 'correos rebotaron') + ': quedó anotado en el Historial y en Datos faltantes.' : 'Sin rebotes nuevos en los últimos 7 días.');
+  if (r.rebotes) { S.bitacora = null; S.datos = null; if (S.vista === 'historial') cargarHistorial(); else if (S.vista === 'datos') cargarDatos(); }
 }
 async function reenviarDesdeHistorial(key) {
   if (!S.cola || !S.cola.ok) await cargarCola(true);
@@ -3711,6 +3724,7 @@ const LISTAS_DATOS = [
   ['sinCorreo', 'Sin correo', 'Sin correo registrado no se puede enviar el aviso.'],
   ['sinStp', 'Sin cuenta STP', 'Sin cuenta STP el aviso no sabe a dónde pagar.'],
   ['correoInvalido', 'Correo inválido', 'El correo registrado no tiene un formato válido.'],
+  ['rebotados', 'Correos que rebotaron', 'Gmail avisó que el aviso no llegó a estos correos. Corrige el correo y guarda; la línea sale de aquí y puedes reenviar el aviso desde el Historial.'],
   ['tasasDuplicadas', 'Tasas repetidas', 'La línea aparece más de una vez en el catálogo de tasas; el cálculo usa la primera fila.'],
   ['contactosDuplicados', 'Correos repetidos', 'La línea aparece más de una vez en el catálogo de correos; el envío usa la primera fila.']
 ];
@@ -3719,7 +3733,8 @@ const CAMPOS_LISTA = {
   sinTasa: { permiso: 'tasas', campos: ['tasa'] },
   sinCorreo: { permiso: 'catalogo', campos: ['correos', 'stp?'] },
   sinStp: { permiso: 'catalogo', campos: ['stp'] },
-  correoInvalido: { permiso: 'catalogo', campos: ['correos', 'stp?'] }
+  correoInvalido: { permiso: 'catalogo', campos: ['correos', 'stp?'] },
+  rebotados: { permiso: 'catalogo', campos: ['correos'] }
 };
 const ETQ_CAMPO = { tasa: 'Tasa anual del contrato', correos: 'Correo del cliente', stp: 'Cuenta STP (18 dígitos)' };
 
@@ -3737,10 +3752,11 @@ function filaDatosHTML(x, tipo) {
     if (op && x.stp) return '';                 // la STP ya existe: no se pide otra vez
     const id = 'd-' + x.linea + '-' + n;
     if (n === 'tasa') return '<div class="campo"><label for="' + id + '">' + ETQ_CAMPO.tasa + '</label><div class="entrada"><input id="' + id + '" data-campo="tasa" data-v="tasa" data-req inputmode="decimal" placeholder="Por ejemplo 36" autocomplete="off"><span class="suf">%</span></div></div>';
-    if (n === 'correos') return '<div class="campo"><label for="' + id + '">' + ETQ_CAMPO.correos + '<em>(varios, con coma)</em></label><input id="' + id + '" data-campo="correos" data-v="correos" data-req value="' + esc(tipo === 'correoInvalido' ? x.correo || '' : '') + '" placeholder="nombre@empresa.com" autocomplete="off" spellcheck="false"></div>';
+    if (n === 'correos') return '<div class="campo"><label for="' + id + '">' + ETQ_CAMPO.correos + '<em>(varios, con coma)</em></label><input id="' + id + '" data-campo="correos" data-v="correos" data-req value="' + esc(tipo === 'correoInvalido' || tipo === 'rebotados' ? x.correo || '' : '') + '" placeholder="nombre@empresa.com" autocomplete="off" spellcheck="false"></div>';
     return '<div class="campo"><label for="' + id + '">' + ETQ_CAMPO.stp + '</label><input id="' + id + '" data-campo="stp" data-v="stp" data-req inputmode="numeric" maxlength="22" placeholder="18 dígitos" autocomplete="off"></div>';
   };
-  return '<div class="fila-datos" data-form data-fila="' + esc(x.linea) + '">' + (can('catalogo') ? casilla('datos', x.linea, x.cliente || 'línea ' + x.linea) : '') + '<div class="quien"><b title="' + esc(x.cliente || '') + '">' + esc(x.cliente || ('Línea ' + x.linea)) + '</b><small>Línea ' + esc(x.linea) + '</small>' + (x.saldo ? '<div class="saldo">Saldo ' + dinero(x.saldo, x.moneda) + '</div>' : '') + '</div>' +
+  return '<div class="fila-datos" data-form data-fila="' + esc(x.linea) + '">' + (can('catalogo') ? casilla('datos', x.linea, x.cliente || 'línea ' + x.linea) : '') + '<div class="quien"><b title="' + esc(x.cliente || '') + '">' + esc(x.cliente || ('Línea ' + x.linea)) + '</b><small>Línea ' + esc(x.linea) + '</small>' + (x.saldo ? '<div class="saldo">Saldo ' + dinero(x.saldo, x.moneda) + '</div>' : '') +
+    (x.rebotado ? '<div class="rebote-info"><b>' + esc(x.rebotado) + '</b> rebotó' + (x.fecha ? ' el ' + esc(dCorta(x.fecha)) : '') + '<small>' + esc(x.motivo || '') + '</small></div>' : '') + '</div>' +
     (editable ? '<div class="campos">' + cfg.campos.map(campo).join('') + '</div><div class="acc"><button class="btn principal" data-enviar-form data-guardar-fila="' + esc(x.linea) + '">Guardar</button><button class="btn texto chico" data-ficha="' + esc(x.linea) + '">Ver ficha</button></div>'
       : '<div class="campos"><p class="nota">Tu rol solo permite consultar estos datos.</p></div><div class="acc"><button class="btn chico" data-ficha="' + esc(x.linea) + '">Ver ficha</button></div>') +
     '<div class="confirma" aria-hidden="true">' + ico('listo') + '<span></span></div></div>';
@@ -3762,6 +3778,11 @@ function pintarDatos() {
       : '<div class="tabla-wrap"><table class="tabla"><tbody>' + lista.map(x => '<tr><td><div class="quien"><b>Línea ' + esc(x.linea) + '</b><small>' + esc(x.cliente || '') + '</small></div></td><td class="der">' + (can('catalogo') ? '<button class="btn chico" data-ficha="' + esc(x.linea) + '">Ver ficha</button>' : '') + '</td></tr>').join('') + '</tbody></table></div>')
       : '<div class="panel" id="datos-vacio">' + vacioHTML('check', 'Todo en orden', 'No hay pendientes en esta lista.', true) + '</div>');
   $$('[data-cl]', raiz).forEach(b => b.addEventListener('click', () => { S.listaDatos = b.dataset.cl; S.datosTope = 40; pintarDatos(); }));
+  if (actual[0] === 'rebotados' && can('enviar')) {
+    const nota = $('.grupo-nota', raiz);
+    if (nota) nota.insertAdjacentHTML('afterend', '<div style="margin:-4px 0 14px"><button class="btn chico" data-revisar-rebotes>' + icoI('buscar') + 'Revisar rebotes ahora</button></div>');
+    const rb = $('[data-revisar-rebotes]', raiz); if (rb) rb.addEventListener('click', () => revisarRebotesUI(rb));
+  }
   $$('[data-ficha]', raiz).forEach(b => b.addEventListener('click', () => abrirCliente(b.dataset.ficha, 'datos')));
   const mas = $('[data-mas-datos]', raiz); if (mas) mas.addEventListener('click', () => { S.datosTope = tope + 40; pintarDatos(); });
   enlazarValidacion(raiz);
@@ -3884,7 +3905,7 @@ const CONFIG_TABS = [
       ['ALERTA_CUOTA_CORREOS', 'Avisar por Chat si quedan menos correos que…', 'Cuota diaria de Google; cada copia (CC/BCC) cuenta como un destinatario. 0 = sin alerta.', 'num', 'h'],
       ['RESPALDO_SEMANAL', 'Respaldo semanal de las hojas críticas', 'Cada lunes se copian Bitácora, Descartes, Ajustes, Usuarios y catálogos a un archivo aparte. Para activarlo usa "Instalar o reinstalar" en Envío y Chat.', 'bool', 't'],
       ['RESPALDO_SEMANAS', 'Semanas de respaldo que se conservan', 'De 1 a 52.', 'num', 't'],
-      ['REVISAR_REBOTES', 'Vigilar avisos rebotados', 'Opcional. Revisa cada día los "no se pudo entregar" de la cuenta que envía. Requiere el permiso de lectura de Gmail (ver README).', 'bool', 't']] }] },
+      ['REVISAR_REBOTES', 'Vigilar avisos rebotados', 'Revisa a la 1 y a las 6 de la tarde los "no se pudo entregar" de la cuenta que envía. Los que rebotan quedan en Historial › Rebotaron y en Datos faltantes › Correos que rebotaron. Al encenderlo, reinstala los recordatorios. Necesita permiso de lectura de Gmail.', 'bool', 'h']] }] },
   { id: 'inhabiles', t: 'Días inhábiles', n: 'Los días que no cuentan como hábiles, además de sábados y domingos.', inhabiles: true, grupos: [] },
   { id: 'otros', t: 'Otros datos', n: 'Datos que aparecen en los correos y parámetros de la versión anterior.', otros: true, grupos: [
     { t: 'ID del cliente', n: 'De dónde sale el ID que aparece junto a cada cliente en Próximos vencimientos y en el Chat. Se cruza con el número de línea.', p: [

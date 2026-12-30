@@ -806,6 +806,7 @@ function calcSaldo(payload) { return envolver_(() => { requerir_('ver'); return 
 // ─── CARTERA DE CLIENTES (catálogo, altas y liquidaciones) ─────────────────
 function getCarteraClientes() { return envolver_(() => { requerir_('ver'); return armarCarteraClientes_(); }); }
 function getCatalogoDepuracion() { return envolver_(() => { requerir_('ver'); return armarCatalogoDepuracion_(); }); }
+function revisarRebotesAhora() { return envolver_(() => { requerir_('enviar'); return conCandado_(() => revisarRebotes({ forzar: true, dias: 7 })); }); }
 function marcarTipoLinea(linea, tipo, motivo) { return envolver_(() => { requerir_('catalogo'); return conCandado_(() => marcarTipoLinea_(linea, tipo, motivo)); }); }
 function sugerirDatosCliente(texto) { return envolver_(() => { requerir_('catalogo'); return sugerirDatosCliente_(texto); }); }
 function altaLinea(d) {

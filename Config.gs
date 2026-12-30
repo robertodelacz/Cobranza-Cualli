@@ -78,7 +78,7 @@ const CONFIG_DEFAULTS = [
   ['CONTACTO_ACLARACIONES', '', 'Texto que aparece al pie del aviso con el medio para aclaraciones o quejas (unidad especializada: correo, teléfono y domicilio). Vacío = no se agrega esa línea. Se recomienda llenarlo.'],
   ['ALERTA_CUOTA_CORREOS', 150, 'Si después de un envío quedan menos de estos correos de la cuota diaria de Google, se avisa por Chat. 0 = sin alerta.'],
   ['RESPALDO_SEMANAL', true, 'TRUE = cada semana se copian las hojas críticas (Bitácora, Descartes, Ajustes, Usuarios, catálogos) a un archivo de respaldo. Se instala con "Instalar triggers".'],
-  ['REVISAR_REBOTES', false, 'TRUE = cada día se revisan en la bandeja de la cuenta que envía los avisos de "no se pudo entregar" y se anotan en la Bitácora. Requiere el permiso de lectura de Gmail (ver README, sección Rebotes).'],
+  ['REVISAR_REBOTES', false, 'TRUE = cada día se revisan en la bandeja de la cuenta que envía los avisos de "no se pudo entregar" y se anotan en la Bitácora. Requiere el permiso de lectura de Gmail (ver README, sección Rebotes). Corre a la 1 y a las 6 de la tarde.'],
   ['RESPALDO_SEMANAS', 8, 'Cuántas semanas de respaldo se conservan en el archivo de respaldo.']
 ];
 

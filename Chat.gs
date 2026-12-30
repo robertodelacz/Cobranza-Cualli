@@ -319,7 +319,7 @@ function instalarTriggers() {
     ScriptApp.newTrigger('respaldoSemanal').timeBased().onWeekDay(ScriptApp.WeekDay.MONDAY).atHour(6).nearMinute(30).inTimezone(TZ).create();
     creados.push('respaldoSemanal ~lunes 6:30');
   }
-  if (cfgBool_('REVISAR_REBOTES', false)) crear('revisarRebotes', 17);
+  if (cfgBool_('REVISAR_REBOTES', false)) { crear('revisarRebotes', 13); crear('revisarRebotes', 18); }
   return { ok: true, triggers: creados };
 }
 
