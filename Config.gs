@@ -72,7 +72,7 @@ const CONFIG_DEFAULTS = [
   ['HORA_VISPERA_DESCARGA', 16, 'Hora (0-23) del aviso del día anterior: "mañana toca descargar".'],
   ['HORA_ESCALACION', 9, 'Hora (0-23) en que se avisa por Chat si todavía no se cargaron los reportes.'],
   ['HORA_ENVIO_AUTOMATICO', 10, 'Hora (0-23) del envío automático (solo si ENVIO_AUTOMATICO = TRUE).'],
-  ['ENVIO_SIN_RESPUESTA', true, 'TRUE = los avisos salen de la dirección de "no responder" de Google Workspace ; si REPLY_TO tiene correos, la respuesta del cliente les llega a ellos, y si está vacío no puede contestar. FALSE = salen de la cuenta que envía y las respuestas van a REPLY_TO.'],
+  ['ENVIO_SIN_RESPUESTA', true, 'TRUE = los avisos salen de la dirección de "no responder" de Google Workspace  y el cliente no puede contestarlos; el aviso trae un botón para escribir a REPLY_TO. FALSE = salen de la cuenta que envía y las respuestas van a REPLY_TO.'],
   ['REPLY_TO', '', 'Correo al que responde el cliente (varios con coma), salga o no de noreply. Vacío y sin noreply = NOTIFICAR_A, y si tampoco existe, la cuenta que despliega.'],
   ['MODO_PRUEBA_DESTINO', '', 'En modo prueba todos los correos llegan aquí. Vacío = la cuenta de quien envía.'],
   ['FIRMA_NOMBRE', 'Karelia Monroy', 'Nombre que firma el correo.'],

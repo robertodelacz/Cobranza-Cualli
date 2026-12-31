@@ -17,12 +17,13 @@ t('con ENVIO_SIN_RESPUESTA = FALSE vuelve a salir con reply-to', () => {
   m.run('ejecutarEnvios_(' + JSON.stringify(k) + ", {origen:'MANUAL'})");
   assert.ok(m.mails[0].adv.replyTo); assert.strictEqual(m.mails[0].adv.noReply, undefined);
 });
-t('noreply con REPLY_TO: sale de noreply y la respuesta llega a todos los correos', () => {
+t('noreply con REPLY_TO: sin reply-to, con botón y correos visibles; sin noreply vuelve "por este medio"', () => {
   const m = build({ hoy: '2026-08-26' }); setCfg(m, 'MODO_PRUEBA', false); m.run("setConfig('REPLY_TO', 'a@cualli.mx, b@cualli.mx,c@cualli.mx')");
-  const k = listas(m).slice(0, 1); m.run('ejecutarEnvios_(' + JSON.stringify(k) + ", {origen:'MANUAL'})");
-  assert.strictEqual(m.mails[0].adv.noReply, true); assert.strictEqual(m.mails[0].adv.replyTo, 'a@cualli.mx,b@cualli.mx,c@cualli.mx');
-  assert.ok(/por este medio/.test(m.mails[0].plain) && !/no recibe respuestas/.test(m.mails[0].plain));
-  const p = m.plain(m.run('previsualizarAviso(' + JSON.stringify(k[0]) + ')')); assert.strictEqual(p.sinRespuesta, false);
+  const k = listas(m).slice(0, 1); m.run('ejecutarEnvios_(' + JSON.stringify(k) + ", {origen:'MANUAL'})"); const x = m.mails[0];
+  assert.strictEqual(x.adv.noReply, true); assert.strictEqual(x.adv.replyTo, undefined);
+  assert.ok(/href="mailto:a@cualli\.mx,b@cualli\.mx,c@cualli\.mx\?subject=/.test(x.adv.htmlBody)); assert.ok(/a@cualli\.mx, b@cualli\.mx, c@cualli\.mx/.test(x.plain) && !/por este medio/.test(x.plain + x.adv.htmlBody));
+  assert.strictEqual(m.plain(m.run('previsualizarAviso(' + JSON.stringify(k[0]) + ')')).sinRespuesta, true);
+  m.run("setConfig('ENVIO_SIN_RESPUESTA', 'FALSE')"); const h = m.plain(m.run('previsualizarAviso(' + JSON.stringify(k[0]) + ')')).html; assert.ok(/por este medio/.test(h) && !/mailto:a@/.test(h));
 });
 t('el modo prueba también sale como noReply', () => {
   const m = build({ hoy: '2026-08-26' }); setCfg(m, 'MODO_PRUEBA', true);

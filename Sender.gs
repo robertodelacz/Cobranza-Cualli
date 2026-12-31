@@ -39,11 +39,9 @@ function asuntoCodificado_(asunto) {
 function sinRespuesta_() { return cfgBool_('ENVIO_SIN_RESPUESTA', true); }
 /** Correos de REPLY_TO válidos, separados por coma ('' si no hay). */
 function respuestasA_() { return parsearDestinatarios_(cfgStr_('REPLY_TO', '')).join(','); }
-/** Sale de noreply pero con REPLY_TO lleno: al dar Responder, la contestación va a esos correos. */
-function puedeResponder_() { return !sinRespuesta_() || !!respuestasA_(); }
 /** Remitente y respuesta de cualquier correo a clientes. */
 function opcionesRespuesta_(adv) {
-  if (sinRespuesta_()) { adv.noReply = true; if (respuestasA_()) adv.replyTo = respuestasA_(); } else adv.replyTo = replyTo_();
+  if (sinRespuesta_()) adv.noReply = true; else adv.replyTo = replyTo_();
   return adv;
 }
 
@@ -63,7 +61,7 @@ function previsualizar_(key) {
   const mail = construirCorreo_(item, { montoAnterior: reg && reg.ultimo ? reg.ultimo.total : null, esReenvio: false });
   const d = destinoReal_(item);
   return { ok: true, asunto: mail.asunto, html: mail.htmlVista, para: item.destinatarios, cc: cfgStr_('CC_FIJO', ''),
-           desde: usuarioActual_().email, responderA: replyTo_(), sinRespuesta: !puedeResponder_(), pruebaDestino: d.prueba ? d.to[0] : '',
+           desde: usuarioActual_().email, responderA: replyTo_(), sinRespuesta: sinRespuesta_(), pruebaDestino: d.prueba ? d.to[0] : '',
            item: item };
 }
 

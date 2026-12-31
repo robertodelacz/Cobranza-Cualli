@@ -123,6 +123,7 @@ notaVencido + notaActualizado +
 '<tr><td style="padding:0 36px 22px 36px;"><p style="font-family: Arial, sans-serif; margin:0; font-size:14px; color:' + COLOR.GRAY_INST + '; line-height:1.55; padding-top:14px; border-top:2px solid ' + COLOR.YELLOW + '; text-align: justify;">' + (item.posvenc ? 'Le pedimos realizar su pago a la brevedad; mientras el saldo siga pendiente, los intereses moratorios pueden aumentar el importe. Si ya realizó su pago, le agradeceremos compartirnos el comprobante para identificarlo.' : 'Es importante realizar su pago en tiempo y forma para mantener su cuenta al corriente y evitar la generación de intereses moratorios y/o comisiones. Considere que la hora límite de recepción de pagos a fin de mes es a las <strong style="color:#000000;">5:00 pm</strong>; los depósitos realizados después de esta hora se aplicarán con fecha del día hábil siguiente.') + '</p></td></tr>\n' +
 // Cierre y firma
 '<tr><td style="padding:0 36px 15px 36px;"><p style="font-family: Arial, sans-serif; margin:0; font-size:13px; color:' + COLOR.GRAY_INST + '; line-height:1.6; text-align: justify;">' + contactoCli + '</p></td></tr>\n' +
+botonContacto_(item, contactoNoreply_()) +
 aclaraciones +
 '<tr><td style="padding:0 36px 30px 36px;"><p style="font-family: Arial, sans-serif; margin:0 0 6px 0; font-size:13px; color:' + COLOR.GRAY_INST + ';">Atentamente,</p><p style="font-family: Arial, sans-serif; margin:0; font-size:14px; font-weight:bold; color:' + COLOR.GRAY_DARK + ';">' + firma + '</p></td></tr>\n' +
 // Pie
@@ -137,18 +138,27 @@ aclaraciones +
 }
 
 /**
- * Cómo confirma o aclara el cliente. Con REPLY_TO lleno puede contestar aunque salga de noreply. Si el aviso sale como "no responder" no se le puede pedir que conteste
+ * Cómo confirma o aclara el cliente. Si el aviso sale como "no responder" no se le puede pedir que conteste
  * ese correo: se le da el correo o teléfono de CONTACTO_CLIENTES_* y, si no hay, no se promete ninguno.
  */
 function textoContactoCliente_(html) {
-  const tel = cfgStr_('CONTACTO_CLIENTES_TELEFONO', '').trim();
-  if (puedeResponder_()) return 'Agradecemos su confirmación de depósito por este medio. Cualquier duda o aclaración estamos a sus órdenes' + (tel ? ' en el teléfono ' + (html ? escaparHtml_(tel) : tel) : '') + '.';
-  const correo = parsearDestinatarios_(cfgStr_('CONTACTO_CLIENTES_CORREO', ''))[0] || '';
-  const c = !correo ? '' : html ? '<a href="mailto:' + escaparHtml_(correo) + '" style="color:' + COLOR.GRAY_DARK + ';font-weight:bold;">' + escaparHtml_(correo) + '</a>' : correo;
-  const t = html ? escaparHtml_(tel) : tel;
-  if (correo) return 'Esta dirección no recibe respuestas. Agradecemos enviar su comprobante de depósito a ' + c + (tel ? ' o comunicarse al ' + t : '') + ', donde también atendemos cualquier duda o aclaración.';
+  const tel = cfgStr_('CONTACTO_CLIENTES_TELEFONO', '').trim(), t = html ? escaparHtml_(tel) : tel, c = contactoNoreply_();
+  if (!sinRespuesta_()) return 'Agradecemos su confirmación de depósito por este medio. Cualquier duda o aclaración estamos a sus órdenes' + (tel ? ' en el teléfono ' + t : '') + '.';
+  if (c.length) return 'Esta dirección no recibe respuestas. Agradecemos enviar su comprobante de depósito, o cualquier duda o aclaración, con el botón de este correo o escribiendo a: ' + (html ? escaparHtml_(c.join(', ')) : c.join(', ')) + (tel ? '. También puede llamar al ' + t : '') + '.';
   if (tel) return 'Esta dirección no recibe respuestas. Para confirmar su depósito o aclarar cualquier duda, comuníquese al ' + t + '.';
   return 'Esta dirección no recibe respuestas. Para cualquier duda o aclaración, comuníquese con su ejecutivo de Financiera Cualli.';
+}
+/** Correos a los que escribe el cliente cuando el aviso sale de noreply ([] si sí puede responder o no hay correos). */
+function contactoNoreply_() { return sinRespuesta_() ? parsearDestinatarios_(cfgStr_('CONTACTO_CLIENTES_CORREO', '') || cfgStr_('REPLY_TO', '')) : []; }
+
+/**
+ * Botón para escribirle al equipo. Un correo que sale de noreply no admite respuesta (Google ignora el "responder a"),
+ * así que el aviso trae un botón que abre un mensaje nuevo a los correos de contacto, con el asunto ya puesto.
+ */
+function botonContacto_(item, correos) {
+  if (!correos.length) return '';
+  const asunto = 'Línea ' + item.linea + ' - ' + (item.cliente || item.nombreRep1 || '');
+  return '<tr><td align="center" style="padding:4px 36px 20px 36px;"><a href="mailto:' + escaparHtml_(correos.join(',')) + '?subject=' + encodeURIComponent(asunto) + '" target="_blank" style="display:inline-block; padding:12px 26px; background-color:' + COLOR.YELLOW + '; border-radius:6px; font-family: Arial, sans-serif; font-size:14px; font-weight:bold; color:' + COLOR.GRAY_DARK + '; text-decoration:none;">Enviar comprobante o aclarar una duda</a></td></tr>\n';
 }
 
 // ─── TEXTO PLANO ───────────────────────────────────────────────────────────

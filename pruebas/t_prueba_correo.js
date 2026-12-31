@@ -11,9 +11,9 @@ t('sin cambios queda igual que el aviso real', () => {
   const real = m.run(`(() => { const x = calcularCola_().items.find(i => i.key === ${JSON.stringify(k)}); return construirCorreo_(Object.assign({}, x, { accion: 'PREVENTIVO', previo: null }), {}).htmlVista; })()`); assert.strictEqual(i.html, real);
 });
 t('solo acepta correos internos', () => { ['cliente@gmail.com', 'a@' + dom + ', cliente@gmail.com', 'x@' + dom + '.evil.com', '', 'hola'].forEach(x => assert.strictEqual(call('enviarPruebaCorreo', P, x).ok, false, x)); assert.strictEqual(m.mails.length, 0); });
-t('se envía con noreply y respuestas, sin copias ni Bitácora', () => {
+t('se envía con noreply y botón de contacto, sin copias ni Bitácora', () => {
   const b = m.sheets.Bitacora_Envios.grid.length, cola = JSON.stringify(call('getCola').stats); const r = call('enviarPruebaCorreo', Object.assign({}, P, { key: o.avisos[0].key }), 'a@' + dom); assert.ok(r.ok, r.error);
-  const x = m.mails[0]; assert.strictEqual(x.to, 'a@' + dom); assert.ok(x.adv.noReply && !x.adv.cc && !x.adv.bcc); assert.strictEqual(x.adv.replyTo, 'lizbethserrato@cualli.mx,normagarcia@cualli.mx');
+  const x = m.mails[0]; assert.strictEqual(x.to, 'a@' + dom); assert.ok(x.adv.noReply && !x.adv.cc && !x.adv.bcc); assert.strictEqual(x.adv.replyTo, undefined); assert.ok(/mailto:lizbethserrato@cualli\.mx,normagarcia@cualli\.mx\?subject=L%C3%ADnea/.test(x.adv.htmlBody) && /escribiendo a: lizbeth/.test(x.plain));
   assert.strictEqual(m.sheets.Bitacora_Envios.grid.length, b); assert.strictEqual(JSON.stringify(call('getCola').stats), cola);
 });
 t('cambios de texto, título, color y logo; sirven con otro cliente y no tocan el aviso real', () => {

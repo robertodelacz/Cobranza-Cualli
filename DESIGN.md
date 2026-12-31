@@ -125,4 +125,6 @@ En computadora el logo va en un colgante blanco de base curva con filo amarillo 
 - **Horarios**: al guardar una clave de `CLAVES_HORARIO` se reinstalan solos; `vigilanteEnvios` revisa cada día lo que salió.
 
 ## Probar el correo
+Con noreply Google ignora `replyTo` (probado 31-dic-2026): el aviso trae un botón `mailto:` a REPLY_TO.
+
 Configuración › Correo. `PruebaCorreo.gs` arma el aviso con `construirCorreo_` y cambia textos, título, logo y color solo para esa prueba. Solo manda a correos del dominio de quien prueba, sin copias ni Bitácora.

@@ -91,7 +91,7 @@ function enviarPruebaCorreo(p, para) {
     const d = destinosPrueba_(para); if (d.error) return { ok: false, error: d.error, campo: 'para' };
     const m = armarCorreoPrueba_(p);
     const adv = { htmlBody: m.html, inlineImages: m.imagenes, name: cfgStr_('REMITENTE_NOMBRE', 'Cobranza Cualli') };
-    if (sinRespuesta_()) { adv.noReply = true; if (respuestasA_()) adv.replyTo = respuestasA_(); } else adv.replyTo = replyTo_();
+    if (sinRespuesta_()) adv.noReply = true; else adv.replyTo = replyTo_();
     const plano = m.bloques.map(b => b.texto.replace(/\*/g, '')).join('\n\n');
     MailApp.sendEmail(d.lista.join(','), asuntoCodificado_(m.asunto), plano, adv);
     return { ok: true, para: d.lista };

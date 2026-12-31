@@ -4354,10 +4354,10 @@ const CONFIG_TABS = [
     { t: 'Remitente y firma', p: [
       ['REMITENTE_NOMBRE', 'Nombre que ve el cliente como remitente', '', 'txt', 'c'],
       ['FIRMA_NOMBRE', 'Nombre que firma el correo', '', 'txt', 'c'],
-      ['ENVIO_SIN_RESPUESTA', 'Enviar desde noreply', 'Encendido: el aviso sale de la dirección noreply. Apagado: sale de la cuenta que publicó la plataforma. En los dos casos, si el cliente responde le llega a los correos de abajo.', 'bool', 'c'],
-      ['CONTACTO_CLIENTES_CORREO', 'Correo para comprobantes y dudas', 'Solo se usa si nadie recibe respuestas (campo de abajo vacío): el aviso le dice que mande aquí su comprobante. Usa un buzón que alguien revise todos los días.', 'txt', 'c'],
+      ['ENVIO_SIN_RESPUESTA', 'Enviar desde noreply', 'Encendido: el aviso sale de noreply; el cliente no puede dar Responder, pero trae un botón para escribir a los correos de abajo. Apagado: sale de la cuenta que publicó la plataforma y las respuestas llegan a esos correos.', 'bool', 'c'],
+      ['CONTACTO_CLIENTES_CORREO', 'Correo para comprobantes y dudas', 'Opcional. Si lo llenas, el aviso que sale de noreply muestra este correo en lugar de los de abajo. Usa un buzón que alguien revise todos los días.', 'txt', 'c'],
       ['CONTACTO_CLIENTES_TELEFONO', 'Teléfono para dudas', 'Lo ve el cliente en el aviso. Vacío = no aparece.', 'txt', 'c'],
-      ['REPLY_TO', 'Correos que reciben la respuesta del cliente', 'Varios separados por coma. Cuando el cliente da Responder, su mensaje llega aquí aunque el aviso salga de noreply. Vacío y con noreply encendido: el cliente no puede contestar.', 'txt', 'h']] },
+      ['REPLY_TO', 'Correos que reciben la respuesta del cliente', 'Varios separados por coma. Con noreply encendido aparecen en el aviso, con un botón para escribirles.', 'txt', 'h']] },
     { t: 'Copias', p: [
       ['CC_FIJO', 'Copia fija en todos los avisos', 'Varios correos separados por coma.', 'txt', 'h'],
       ['BCC_FIJO', 'Copia oculta fija', '', 'txt', 'h'],
@@ -4440,7 +4440,7 @@ function pintarPruebaCorreo() {
     '<div class="acciones"><button class="btn chico" id="pc-reset">Volver al original</button><button class="btn chico" id="pc-copiar">Copiar mis cambios</button></div></div>' +
     '<div class="pc-lado"><p class="pc-asunto">Asunto: <b id="pc-asunto">' + esc(r.asunto) + '</b></p><iframe class="marco-correo" id="pc-vista" sandbox title="Vista previa de la prueba"></iframe><p class="error-ds" id="pc-err" role="alert" hidden></p>' +
     '<div class="campo"><label for="pc-para">Mandar la prueba a <em>(solo correos internos)</em></label><input id="pc-para" value="' + esc(s.para) + '" autocomplete="off" spellcheck="false"></div>' +
-    '<p class="explica">' + (s.o.asuntoNoreply ? 'Sale de noreply' + (s.o.responden ? ' y las respuestas van a ' + esc(s.o.responden.split(',').join(', ')) + '.' : '; nadie recibe respuestas.') : 'Sale de la cuenta que publicó la plataforma.') + '</p>' +
+    '<p class="explica">' + (s.o.asuntoNoreply ? 'Sale de noreply' + (s.o.responden ? ': el cliente no puede dar Responder, pero el botón del correo escribe a ' + esc(s.o.responden.split(',').join(', ')) + '.' : '; nadie recibe respuestas.') : 'Sale de la cuenta que publicó la plataforma.') + '</p>' +
     '<button class="btn principal grande" id="pc-enviar">' + icoI('enviar') + 'Enviar prueba</button></div></div>';
   const q = id => $('#' + id, caja), al = (id, f, completa) => { const e = q(id); if (e) e.addEventListener('change', () => { if (f(e) !== false) verPruebaCorreoUI(completa); }); };
   al('pc-tipo', e => { p.tipo = e.value; }, true); al('pc-venc', e => { p.conVencido = e.checked; }, true);
