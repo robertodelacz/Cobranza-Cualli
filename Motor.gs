@@ -98,6 +98,7 @@ function calcularCola_(opts) {
   if (sh1.getLastRow() < 5) return { ok: false, codigo: 'SIN_REP1', error: 'Todavía no hay un Rep1 cargado.' };
   if (sh9.getLastRow() < 5) return { ok: false, codigo: 'SIN_REP9', error: 'Todavía no hay un Rep9 cargado.' };
 
+  const confirmados = importesConfirmados_();
   const dias = diasAviso_();
   const L = longitudTanda_();
   const c1 = leerCorteMeta_(sh1), c9 = leerCorteMeta_(sh9);
@@ -267,7 +268,11 @@ function calcularCola_(opts) {
     if (!primera) alertas.push({ codigo: 'VENCIDO_EN_PRIMERA', nivel: 'info', texto: 'La línea tiene otra cuota antes: el saldo vencido va en esa.' });
     // El importe ya no es el que se le avisó al cliente: se señala desde que el segundo aviso está en espera, no hasta el día que sale.
     let cambioMonto = (accion === 'VISPERA' || estado === 'ESPERA_VISPERA') ? cambioDeMonto_(reg.ultimo || reg.previo, total, desglose, primera) : null;
-    if (cambioMonto) alertas.push({ codigo: 'MONTO_CAMBIO', nivel: 'info', texto: textoCambioMonto_(cambioMonto, moneda1) });
+    // No sale solo hasta que alguien confirme ese importe (se puede confirmar desde el día anterior). Si después vuelve a cambiar, se detiene otra vez.
+    if (cambioMonto) {
+      cambioMonto.confirmado = confirmados[key] !== undefined && Math.abs(Number(confirmados[key]) - total) < 1;
+      alertas.push({ codigo: 'MONTO_CAMBIO', nivel: cambioMonto.confirmado ? 'info' : 'warn', texto: textoCambioMonto_(cambioMonto, moneda1) + (cambioMonto.confirmado ? ' Importe ya confirmado.' : ' No sale hasta que alguien confirme el importe.') });
+    }
     if (ajustesAplicados.length) alertas.push({ codigo: 'CON_AJUSTES', nivel: 'info', texto: 'Incluye ' + ajustesAplicados.length + ' ajuste(s) de saldo.' });
 
     if (accion) {
@@ -305,6 +310,31 @@ function calcularCola_(opts) {
   frescura.permitirViejos = permitirViejos; frescura.topeRep9 = topeRep9;
   return { ok: true, hoy: hoy, esHabil: esHabil_(hoy), fechaSimulada: fechaSimulada_(), frescura: frescura, vigenciaHasta: vigenciaHasta,
            dias: dias, longitud: L, items: items, stats: estadisticas_(items), advertencias: advertencias.slice(0, 50) };
+}
+
+/** Importes nuevos que ya confirmó alguien del equipo: { 'línea|vencimiento': total }. */
+function importesConfirmados_() {
+  try { return JSON.parse(PropertiesService.getScriptProperties().getProperty('IMPORTES_CONFIRMADOS') || '{}') || {}; } catch (e) { return {}; }
+}
+
+/** Confirma el importe nuevo de un segundo aviso para que pueda salir. visto = el importe que la persona tenía en pantalla. */
+function confirmarImporteAviso(key, visto) {
+  return envolver_(() => {
+    requerir_('enviar');
+    return conCandado_(() => {
+      const calc = calcularCola_();
+      if (!calc.ok) return { ok: false, error: calc.error || 'No se pudieron calcular los avisos.' };
+      const i = calc.items.find(x => x.key === String(key));
+      if (!i || !i.cambioMonto) return { ok: false, error: 'Ese aviso ya no tiene un cambio de importe por confirmar.' };
+      if (!(Math.abs(Number(visto) - i.total) < 0.01)) return { ok: false, error: 'El importe volvió a cambiar: ahora es ' + montoTxt_(i.total, i.moneda) + '. Revísalo otra vez.' };
+      const mapa = importesConfirmados_(), hoy = hoyKey_(), limpio = {};
+      Object.keys(mapa).forEach(k => { if (String(k).split('|')[1] >= addDays_(hoy, -7)) limpio[k] = mapa[k]; });   // lo ya vencido se va
+      limpio[i.key] = i.total;
+      PropertiesService.getScriptProperties().setProperty('IMPORTES_CONFIRMADOS', JSON.stringify(limpio));
+      registrarCambio_('Avisos', i.linea, 'Importe confirmado del segundo aviso (vence ' + i.fechaNominal + ')', i.cambioMonto.antes, i.total);
+      return { ok: true, sale: i.accion ? hoy : i.programadaPara, hoy: !!i.accion };
+    });
+  });
 }
 
 /**

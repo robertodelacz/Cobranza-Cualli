@@ -21,9 +21,9 @@ t('sale mañana y bajó el saldo vencido: se señala hoy, con la causa', () => {
   assert.ok(/bajó \$179,639\.73/.test(i.alertas.find(a => a.codigo === 'MONTO_CAMBIO').texto));
   assert.strictEqual(i.total, mananaI.total, 'el monto no se toca');
 });
-t('sale hoy: se señala y sigue saliendo (no se detiene)', () => {
+t('sale hoy: se detiene hasta confirmar', () => {
   const m = nuevo(); previo(m, hoyI, { cuota: hoyI.desglose.cuota + 500 });
-  const i = de(m, hoyI.key); assert.strictEqual(i.accion, 'VISPERA'); assert.strictEqual(i.estado, hoyI.estado); assert.strictEqual(i.cambioMonto.diferencia, -500); assert.strictEqual(i.cambioMonto.partes[0].concepto, 'Cuota del periodo');
+  const i = de(m, hoyI.key); assert.strictEqual(i.accion, 'VISPERA'); assert.strictEqual(i.estado, 'REVISAR'); assert.strictEqual(i.total, hoyI.total); assert.strictEqual(i.cambioMonto.diferencia, -500); assert.strictEqual(i.cambioMonto.partes[0].concepto, 'Cuota del periodo');
 });
 t('sin cambio, o de menos de un peso: no molesta', () => {
   const m = nuevo(); previo(m, mananaI, {}); assert.strictEqual(de(m, mananaI.key).cambioMonto, null);
@@ -63,5 +63,32 @@ t('antes de un inhábil incluye lo que sale en los días sin oficina', () => {
 });
 t('un reenvío posterior con el importe nuevo apaga la alerta', () => {
   const m = nuevo(); previo(m, mananaI, { cuota: mananaI.desglose.cuota + 900 }); previo(m, mananaI, {}, 'REENVIO'); assert.strictEqual(de(m, mananaI.key).cambioMonto, null);
+});
+const auto = m => { m.run("cfgBool_ = (function (o) { return function (k, d) { return k === 'ENVIO_AUTOMATICO' || k === 'CORREOS_ACTIVOS' ? true : k === 'MODO_PRUEBA' ? false : o(k, d); }; })(cfgBool_)"); const n = m.mails.length; m.run('envioAutomaticoDiario_()'); return m.sheets.Bitacora_Envios.grid.slice(2).filter(f => f[2] === 'VISPERA' && f[7] === 'ENVIADO').map(f => String(f[3])).concat(m.mails.length > n ? [] : ['sin correos']); };
+const conf = (m, k, v) => m.plain(m.run('confirmarImporteAviso(' + JSON.stringify(k) + ',' + v + ')'));
+t('envío automático: el que cambió NO sale; los demás sí', () => {
+  const m = nuevo(); previo(m, hoyI, { cuota: hoyI.desglose.cuota + 500 }); const s = auto(m);
+  assert.ok(!s.includes(String(hoyI.linea)), s.join()); assert.ok(!s.includes('sin correos'), 'no salió ninguno'); assert.strictEqual(de(m, hoyI.key).estado, 'REVISAR');
+});
+t('confirmado hoy: el automático sí lo manda, con el importe nuevo', () => {
+  const m = nuevo(); previo(m, hoyI, { cuota: hoyI.desglose.cuota + 500 }); const r = conf(m, hoyI.key, hoyI.total); assert.ok(r.ok, r.error); assert.strictEqual(r.hoy, true);
+  assert.strictEqual(de(m, hoyI.key).estado, 'LISTA'); assert.ok(auto(m).includes(String(hoyI.linea)));
+  const f = m.sheets.Bitacora_Envios.grid.slice(-20).find(x => x[2] === 'VISPERA' && String(x[3]) === String(hoyI.linea)); assert.ok(Math.abs(f[6] - hoyI.total) < 0.01);
+});
+t('se confirma desde el día anterior, deja de avisarse y queda registrado quién', () => {
+  const m = nuevo(), n = oir(m); previo(m, mananaI, { cuota: mananaI.desglose.cuota + 500 }); const r = conf(m, mananaI.key, mananaI.total); assert.ok(r.ok, r.error); assert.strictEqual(r.sale, '2026-08-27');
+  const i = de(m, mananaI.key); assert.strictEqual(i.cambioMonto.confirmado, true); assert.strictEqual(i.alertas.find(a => a.codigo === 'MONTO_CAMBIO').nivel, 'info');
+  m.run('avisoVisperaDescarga()'); assert.strictEqual(n().length, 0); assert.ok(/Importe confirmado/.test(JSON.stringify(m.sheets.Cambios_Catalogo.grid.slice(-1))));
+});
+t('si vuelve a cambiar después de confirmar, se detiene otra vez', () => {
+  const m = nuevo(); previo(m, hoyI, { cuota: hoyI.desglose.cuota + 500 }); conf(m, hoyI.key, hoyI.total);
+  m.run("var __p = PropertiesService.getScriptProperties(); __p.setProperty('IMPORTES_CONFIRMADOS', JSON.stringify({ '" + hoyI.key + "': " + (hoyI.total + 300) + " }))"); assert.strictEqual(de(m, hoyI.key).estado, 'REVISAR');
+});
+t('no confirma a ciegas: importe distinto al que se veía, o aviso sin cambio', () => {
+  const m = nuevo(); previo(m, hoyI, { cuota: hoyI.desglose.cuota + 500 }); assert.strictEqual(conf(m, hoyI.key, hoyI.total + 10).ok, false); assert.strictEqual(conf(m, mananaI.key, mananaI.total).ok, false);
+});
+t('sin permiso de enviar no se puede confirmar', () => {
+  const m = nuevo(); previo(m, hoyI, { cuota: hoyI.desglose.cuota + 500 }); m.run("puede_ = function (p) { return p !== 'enviar'; }; requerir_ = (function (o) { return function (p) { if (p === 'enviar') throw new Error('Tu acceso no permite esto.'); return o(p); }; })(requerir_)");
+  assert.strictEqual(conf(m, hoyI.key, hoyI.total).ok, false);
 });
 console.log(ok + ' pruebas');

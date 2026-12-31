@@ -316,12 +316,12 @@ function avisarCambiosMonto_(hoy, hasta) {
   const calc = calcularCola_();
   if (!calc.ok) return 0;
   const sale = i => i.accion ? hoy : i.programadaPara;
-  const lista = calc.items.filter(i => i.cambioMonto && sale(i) && sale(i) <= hasta)
+  const lista = calc.items.filter(i => i.cambioMonto && !i.cambioMonto.confirmado && sale(i) && sale(i) <= hasta)
     .sort((a, b) => Math.abs(b.cambioMonto.diferencia) - Math.abs(a.cambioMonto.diferencia));
   if (!lista.length) return 0;
   const MAX = 12, n = lista.length;
-  const lineas = ['Revísalos antes de que salgan. Si el importe no es correcto, toca “No enviar” o ajusta el saldo.'];
-  lista.slice(0, MAX).forEach(i => lineas.push('## ' + i.cliente, '• Línea ' + i.linea + ', sale ' + (sale(i) === hoy ? '*hoy*' : 'el *' + fechaChat_(sale(i)) + '*') + ' — ' + textoCambioMonto_(i.cambioMonto, i.moneda)));
+  const lineas = ['*No salen hasta que alguien confirme el importe.* Si es correcto, toca “Confirmar importe”; si no, “No enviar” o ajusta el saldo.'];
+  lista.slice(0, MAX).forEach(i => lineas.push('## ' + i.cliente, '• Línea ' + i.linea + ', toca ' + (sale(i) === hoy ? '*hoy*' : 'el *' + fechaChat_(sale(i)) + '*') + ' — ' + textoCambioMonto_(i.cambioMonto, i.moneda)));
   if (n > MAX) lineas.push('_Y ' + (n - MAX) + ' más en Inicio._');
   notificarEquipo_('⚠️ ' + (n === 1 ? 'Un segundo aviso cambió' : n + ' segundos avisos cambiaron') + ' de importe', lineas, true, fechaChatLarga_(hoy), 'Plataforma');
   return n;

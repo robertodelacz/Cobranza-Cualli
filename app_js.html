@@ -685,7 +685,7 @@ function panoramaHTML() {
 }
 
 /* Segundos avisos cuyo importe ya no es el que se le avisó al cliente: se ven desde que están en espera, no el día que salen. */
-const cambiosMonto = () => S.cola && S.cola.ok ? S.cola.items.filter(i => i.cambioMonto).sort((a, b) => (a.accion ? '' : a.programadaPara || '9') < (b.accion ? '' : b.programadaPara || '9') ? -1 : (a.accion ? '' : a.programadaPara || '9') > (b.accion ? '' : b.programadaPara || '9') ? 1 : Math.abs(b.cambioMonto.diferencia) - Math.abs(a.cambioMonto.diferencia)) : [];
+const cambiosMonto = () => S.cola && S.cola.ok ? S.cola.items.filter(i => i.cambioMonto && !i.cambioMonto.confirmado).sort((a, b) => (a.accion ? '' : a.programadaPara || '9') < (b.accion ? '' : b.programadaPara || '9') ? -1 : (a.accion ? '' : a.programadaPara || '9') > (b.accion ? '' : b.programadaPara || '9') ? 1 : Math.abs(b.cambioMonto.diferencia) - Math.abs(a.cambioMonto.diferencia)) : [];
 const difMonto = i => { const c = i.cambioMonto; return (c.diferencia < 0 ? 'Baja ' : 'Sube ') + dinero(Math.abs(c.diferencia), i.moneda); };
 function porqueCambio(i) {
   const c = i.cambioMonto, m = n => dinero(n, i.moneda);
@@ -696,13 +696,23 @@ function porqueCambio(i) {
 function cambiosMontoHTML() {
   const l = cambiosMonto(); if (!l.length) return '';
   const manana = new Date(+pk(S.cola.hoy) + 864e5).toISOString().slice(0, 10);
-  const sale = i => i.accion ? 'Sale hoy' : i.programadaPara === manana ? 'Sale mañana' : 'Sale el ' + dLarga(i.programadaPara);
+  const sale = i => i.accion ? 'Toca hoy' : i.programadaPara === manana ? 'Toca mañana' : 'Toca el ' + dLarga(i.programadaPara);
   const fila = i => '<div class="cm-fila"><div class="cm-quien"><b>' + esc(i.cliente) + '</b><small>Línea ' + esc(i.linea) + ' · ' + esc(sale(i)) + '</small></div>' +
     '<div class="cm-monto"><span class="num"><s>' + dinero(i.cambioMonto.antes, i.moneda) + '</s> <b>' + dinero(i.cambioMonto.ahora, i.moneda) + '</b></span><small>' + esc(difMonto(i)) + '</small></div>' +
     '<p class="cm-pq">' + esc(porqueCambio(i)) + '</p>' +
-    '<div class="cm-acc"><button class="btn chico" data-cm-ver="' + esc(i.key) + '">Ver cálculo</button>' + (can('enviar') ? '<button class="btn texto chico" data-descartar="' + esc(i.key) + '">No enviar</button>' : '') + '</div></div>';
-  return '<div class="panel cambio-monto" role="status"><div class="panel-cab"><div><h3>' + ico('warn') + (l.length === 1 ? 'Un segundo aviso cambió de importe' : l.length + ' segundos avisos cambiaron de importe') + '</h3><p>El cliente ya recibió un primer aviso con otra cantidad. Revísalo antes de que salga el segundo.</p></div></div>' +
+    '<div class="cm-acc"><button class="btn chico" data-cm-ver="' + esc(i.key) + '">Ver cálculo</button>' + (can('enviar') ? '<button class="btn chico principal" data-cm-ok="' + esc(i.key) + '">Confirmar importe</button><button class="btn texto chico" data-descartar="' + esc(i.key) + '">No enviar</button>' : '') + '</div></div>';
+  return '<div class="panel cambio-monto" role="status"><div class="panel-cab"><div><h3>' + ico('warn') + (l.length === 1 ? 'Un segundo aviso cambió de importe' : l.length + ' segundos avisos cambiaron de importe') + '</h3><p>El cliente ya recibió un primer aviso con otra cantidad. <b>El segundo no sale hasta que alguien confirme el importe nuevo.</b></p></div></div>' +
     l.slice(0, 5).map(fila).join('') + (l.length > 5 ? '<details class="cm-mas"><summary>Ver ' + (l.length - 5) + ' más</summary>' + l.slice(5).map(fila).join('') + '</details>' : '') + '</div>';
+}
+
+async function confirmarImporte(b) {
+  const i = S.cola.items.find(x => x.key === b.dataset.cmOk); if (!i) return;
+  b.disabled = true; b.textContent = 'Confirmando…';
+  const r = await api('confirmarImporteAviso', i.key, i.total);
+  if (r.ok) toast(r.hoy ? 'Importe confirmado. Si el envío automático de hoy ya pasó, envíalo desde el Centro de avisos.' : 'Importe confirmado. Sale el ' + dLarga(r.sale) + '.');
+  else toast(r.error || 'No se pudo confirmar el importe.', 'error');
+  await cargarCola(true);
+  if (b.isConnected) { b.disabled = false; b.textContent = 'Confirmar importe'; }
 }
 
 function pendientesHTML() {
@@ -1130,6 +1140,7 @@ function abrirTour(i) {
 function enlazarGeneral(raiz) {
   $$('[data-ir]', raiz).forEach(b => b.addEventListener('click', () => irA(b.dataset.ir)));
   $$('[data-copiar]', raiz).forEach(b => b.addEventListener('click', () => copiar(b.dataset.copiar)));
+  $$('[data-cm-ok]', raiz).forEach(b => b.addEventListener('click', () => confirmarImporte(b)));
   $$('[data-cm-ver]', raiz).forEach(b => b.addEventListener('click', () => abrirCuota(b.dataset.cmVer)));
   $$('tr[data-cuota]', raiz).forEach(f => f.addEventListener('click', () => abrirCuota(f.dataset.cuota)));
   $$('[data-av-ir]', raiz).forEach(b => b.addEventListener('click', () => { S.avTab = b.dataset.avIr; irA('avisos'); }));
@@ -2042,7 +2053,7 @@ function confirmarEnvio(keys) {
   }
   const items = keys.map(k => S.cola.items.find(i => i.key === k)).filter(Boolean);
   if (!items.length) return;
-  const rev = items.filter(i => i.estado === 'REVISAR'), cam = items.filter(i => i.cambioMonto);
+  const rev = items.filter(i => i.estado === 'REVISAR'), cam = items.filter(i => i.cambioMonto), rev2 = rev.filter(i => codigos(i).some(k => k !== 'MONTO_CAMBIO'));
   const a1 = items.filter(i => i.accion === 'PREVENTIVO').length, a2 = items.filter(i => i.accion === 'VISPERA').length;
   const partes = [a1 ? pl(a1, 'primer aviso', 'primeros avisos') : '', a2 ? pl(a2, 'segundo aviso', 'segundos avisos') : ''].filter(Boolean).join(' y ');
   const velo = abrirModal({
@@ -2051,7 +2062,7 @@ function confirmarEnvio(keys) {
       '<p style="margin-top:8px;color:var(--g600)">' + (S.estado.modoPrueba ? 'Estás en modo prueba: los correos llegan a un buzón interno, no a los clientes.' : 'Los correos saldrán a los clientes y a la copia fija configurada.') + '</p>' +
       (reportesViejos() && viejosOk() ? '<div class="banner" style="margin:14px 0 0">' + ico('warn') + '<span>' + esc(textoViejos(S.cola)) + '</span></div>' : '') +
       (cam.length ? '<div class="banner" style="margin:14px 0 0">' + ico('warn') + '<span>' + (cam.length === 1 ? 'El importe de ' + esc(cam[0].cliente) + ' cambió desde el primer aviso: de ' + dinero(cam[0].cambioMonto.antes, cam[0].moneda) + ' a ' + dinero(cam[0].cambioMonto.ahora, cam[0].moneda) + '.' : cam.length + ' segundos avisos cambiaron de importe desde el primero: ' + cam.slice(0, 4).map(i => esc(i.cliente) + ' (' + difMonto(i).toLowerCase() + ')').join(', ') + (cam.length > 4 ? ' y ' + (cam.length - 4) + ' más' : '') + '.') + '</span></div>' : '') +
-      (rev.length ? '<div class="banner" style="margin:14px 0 0">' + ico('warn') + '<span>' + (rev.length === 1 ? 'Este aviso tiene una observación: ' : rev.length + ' avisos tienen observaciones: ') + esc(motivos(rev[0]).join(' ')) + (rev.length > 1 ? ' Y otras similares.' : '') + ' Se enviarán así.</span></div>' : '') +
+      (rev2.length ? '<div class="banner" style="margin:14px 0 0">' + ico('warn') + '<span>' + (rev2.length === 1 ? 'Este aviso tiene una observación: ' : rev2.length + ' avisos tienen observaciones: ') + esc(motivos(rev2[0]).join(' ')) + (rev2.length > 1 ? ' Y otras similares.' : '') + ' Se enviarán así.</span></div>' : '') +
       '<ul class="resumen-lista">' + items.slice(0, 8).map(i => '<li><span>' + esc(i.cliente) + '</span><span class="num">' + dinero(i.total, i.moneda) + '</span></li>').join('') + (items.length > 8 ? '<li><span>y ' + (items.length - 8) + ' más</span><span></span></li>' : '') + '</ul>',
     pie: '<button class="btn" data-cerrar>Cancelar</button><button class="btn principal grande" data-ir-envio>' + icoI('enviar') + 'Enviar ' + (items.length === 1 ? 'aviso' : items.length + ' avisos') + '</button>'
   });

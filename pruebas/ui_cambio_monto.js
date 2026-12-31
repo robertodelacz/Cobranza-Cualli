@@ -27,7 +27,7 @@ const check = (n, ok, x) => { console.log((ok ? 'ok   - ' : 'FALLA - ') + n + (x
   const txt = async s => (await page.textContent(s)).replace(/\s+/g, ' ');
   const ini = await txt('#v-hoy .cambio-monto');
   check('Inicio: título con los dos', /2 segundos avisos cambiaron de importe/.test(ini), ini);
-  check('Inicio: antes, diferencia y causa', /Baja \$179,639\.73/.test(ini) && /Saldo vencido: de/.test(ini) && /Sale mañana/.test(ini) && /Sale hoy/.test(ini), ini);
+  check('Inicio: antes, diferencia y causa', /Baja \$179,639\.73/.test(ini) && /Saldo vencido: de/.test(ini) && /Toca mañana/.test(ini) && /Toca hoy/.test(ini), ini);
   check('Inicio: nada se sale del ancho', await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1 && [...document.querySelectorAll('.cambio-monto *')].every(e => e.getBoundingClientRect().right <= innerWidth + 1)));
   if (OUT) await (await page.$('#v-hoy .cambio-monto')).screenshot({ path: OUT + '/inicio-' + ANCHO + '.png' });
   await page.click('#v-hoy [data-cm-ver="' + A.key + '"]'); await page.waitForSelector('.lateral-cuerpo .avisos-lista');
@@ -39,7 +39,10 @@ const check = (n, ok, x) => { console.log((ok ? 'ok   - ' : 'FALLA - ') + n + (x
   await page.evaluate(k => confirmarEnvio([k]), B.key); await page.waitForTimeout(400);
   const conf = await page.evaluate(() => document.body.innerText.replace(/\s+/g, ' ')); check('Al enviar: la confirmación lo dice', /cambió desde el primer aviso: de \$/.test(conf), conf.slice(-500));
   await page.evaluate(() => cerrarModal()); await page.waitForTimeout(300);
-  await page.click('#v-avisos .cambio-monto [data-descartar="' + A.key + '"]'); await page.waitForTimeout(400);
+  await page.click('#v-avisos .cambio-monto [data-cm-ok="' + A.key + '"]'); await page.waitForFunction(() => /Un segundo aviso cambió/.test((document.querySelector('#v-avisos .cambio-monto') || {}).textContent || ''), null, { timeout: 8000 }).catch(() => {});
+  check('"Confirmar importe" lo quita de la alerta', /Un segundo aviso cambió/.test(await txt('#v-avisos .cambio-monto')) && !(await txt('#v-avisos .cambio-monto')).includes('Línea ' + A.linea));
+  check('... y queda confirmado en el servidor', m.plain(m.run('calcularCola_()')).items.find(i => i.key === A.key).cambioMonto.confirmado === true);
+  await page.click('#v-avisos .cambio-monto [data-descartar="' + B.key + '"]'); await page.waitForTimeout(400);
   check('"No enviar" abre el descarte de ese aviso', /motivo/i.test(await page.evaluate(() => document.body.innerText)));
   check('sin errores en la página', !errs.length, errs.join(' | '));
   await browser.close();
