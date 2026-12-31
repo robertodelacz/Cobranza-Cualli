@@ -106,6 +106,21 @@ function _sumarDias(iso, n) {
   return new Date(_utc(iso) + n * 86400000).toISOString().substring(0, 10);
 }
 
+/**
+ * Días hábiles estrictamente entre dos fechas (no cuenta ni la inicial ni la final): excluye sábado, domingo
+ * y las fechas de `inhabiles` ({'yyyy-mm-dd': true}). Ej.: vence sáb 26-dic, hoy jue 31-dic → 28, 29 y 30 = 3.
+ */
+function _diasHabilesEntre(isoA, isoB, inhabiles) {
+  var n = 0, total = _dias(isoA, isoB);
+  for (var k = 1; k < total; k++) {
+    var iso = _sumarDias(isoA, k), dow = new Date(_utc(iso)).getUTCDay();
+    if (dow === 0 || dow === 6) continue;
+    if (inhabiles && inhabiles[iso]) continue;
+    n++;
+  }
+  return n;
+}
+
 function _tasaDecimal(t) {
   var n = _num(t);
   return n > 1 ? n / 100 : n;   // 36 -> 0.36 ; 0.36 -> 0.36
@@ -348,47 +363,95 @@ function calcularSaldo(p) {
   var ivaMorManual = morManual * iva;
 
   /* Pena convencional por pago tardío (solo créditos en cuenta corriente / revolventes).
-     Regla (Roberto, 9-dic-2026): 1 % (porcentaje del contrato) mensual, ÷ 30 por día, sobre el CAPITAL VIGENTE
+     Regla (Roberto, 9-dic-2026): porcentaje del contrato (1 %) mensual, ÷ 30 por día, sobre el CAPITAL VIGENTE
      (el vencido ya genera moratorios) + IVA.
-       - Si Rep9 no trae comisión: días = días vencido de Rep11 a la fecha de solicitud + días hasta la promesa.
-         Si la línea aún no está vencida pero una parcialidad de Rep1 vence antes de la promesa: días desde ese vencimiento.
-       - Si Rep9 ya trae comisión (se calculó a mano): solo los días nuevos, desde la fecha que cubre esa comisión
-         (la captura el usuario; si no la da, desde la fecha de solicitud).
-     p.pena = {aplica, porcentaje, comisionCubiertaHasta}. Sin p.pena (pruebas antiguas) se usa opciones.penaPagoTardio. */
+     Se calcula POR CONTRATO con el Rep11 (cada contrato trae su CAP. VIGENTE y sus DIAS VENCIDO). La hoja multiplicaba
+     el capital vigente de toda la línea (Rep9) por cada renglón, y eso cobra pena sobre contratos que no están atrasados.
+       - Rep9 sin comisión: días del contrato = DIAS VENCIDO de Rep11 a la fecha de solicitud + días hasta la promesa.
+         Si el contrato no está vencido pero una parcialidad suya de Rep1 vence antes de la promesa: días desde ese vencimiento.
+       - Rep9 con comisión (se calculó a mano): solo los días nuevos, desde la fecha que cubre esa comisión
+         (la captura el usuario; si no la da, desde la fecha de solicitud), sin pasar de los días que el contrato lleva vencido.
+     Días: por omisión HÁBILES (sin sábado ni domingo ni días inhábiles capturados) y sin contar la fecha de la promesa,
+     porque Rep11 cuenta días naturales (vencido el sáb 26 y corte el jue 31 → Rep11 dice 5, la pena cuenta 3).
+     p.pena = {aplica, porcentaje (decimal), comisionCubiertaHasta, modoDias: 'habiles'|'naturales', diasInhabiles: [fechas]}. Sin p.pena (pruebas antiguas) se usa opciones.penaPagoTardio. */
   var penaCfg = p.pena || null;
   // p.pena.porcentaje va SIEMPRE como decimal (0.01 = 1 %): con 1 % no se puede adivinar si escribieron 1 o 0.01.
   var pena = penaCfg ? _num(penaCfg.porcentaje) : _tasaDecimal(o.penaPagoTardio);
   if (penaAplicaPre(penaCfg, pena) && pena > 0.1) adv.push('El porcentaje de pena (' + _pct(pena) + ' mensual) es muy alto; revisa que no se haya capturado mal.');
   var penaAplica = penaCfg ? !!penaCfg.aplica : pena > 0;
   var yaCobrada = (comR9 + ivaComR9) > 0;
-  var penaProy = 0, diasPena = 0, dv = 0, filas11 = 0, fDiasPena = '', cubiertaIso = null;
-  var rep11 = p.rep11 || [];
-  for (var q = 0; q < rep11.length; q++) {
-    var f11 = _normalizarFila(rep11[q]);
-    if (_lineaNum(f11['proy. financiero']) !== linea) continue;
-    filas11++;
-    dv = Math.max(dv, _num(f11['dias vencido']));          // una sola vez por línea (el renglón más atrasado)
-  }
+  var penaProy = 0, diasPena = 0, filas11 = 0, fDiasPena = '', cubiertaIso = null, penaDetalle = [], penaModo = 'habiles';
   if (penaAplica && pena > 0) {
+    /* contratos de la línea en Rep11 */
+    var contratos = [], hayCapCol = false, dvMax = 0;
+    var rep11 = p.rep11 || [];
+    for (var q = 0; q < rep11.length; q++) {
+      var f11 = _normalizarFila(rep11[q]);
+      if (_lineaNum(f11['proy. financiero']) !== linea) continue;
+      filas11++;
+      if (f11['cap. vigente'] !== undefined) hayCapCol = true;
+      var dvq = _num(f11['dias vencido']); dvMax = Math.max(dvMax, dvq);
+      contratos.push({ contrato: _lineaNum(f11['num. contrato']), capVig: _num(f11['cap. vigente']), dv: dvq });
+    }
+    if (filas11 > 0 && !hayCapCol) {
+      contratos = [{ contrato: null, capVig: capVig, dv: dvMax }];
+      adv.push('Rep11 no trae "CAP. VIGENTE" por contrato: la pena se calculó con el capital vigente de la línea (Rep9) y los días del contrato más atrasado.');
+    }
+    /* fecha de vencimiento más antigua que Rep1 marca por contrato (parcialidades que vencen antes de la promesa) */
+    var vencContrato = {}, vencMinLinea = null, contratosRep11 = {};
+    for (var cc = 0; cc < contratos.length; cc++) if (contratos[cc].contrato != null) contratosRep11[contratos[cc].contrato] = true;
+    var sinCapital = {};
+    for (var w = 0; w < inc.length; w++) {
+      if (!(inc[w].dias > 0)) continue;
+      var kcon = _lineaNum(inc[w].contrato), vw = inc[w].vencimiento;
+      if (vencMinLinea === null || vw < vencMinLinea) vencMinLinea = vw;
+      if (kcon != null) {
+        if (!vencContrato[kcon] || vw < vencContrato[kcon]) vencContrato[kcon] = vw;
+        if (filas11 > 0 && !contratosRep11[kcon]) sinCapital[kcon] = true;
+      }
+    }
+    if (filas11 === 0) {
+      /* La línea no tiene renglones en Rep11 (nada vencido hoy): sin dato por contrato, aproximado con el capital vigente de Rep9 */
+      contratos = [{ contrato: null, capVig: capVig, dv: 0, aprox: true }];
+      if (vencMinLinea) adv.push('La línea no aparece en Rep11 y una parcialidad vence antes de la promesa: la pena se aproximó con el capital vigente de toda la línea (Rep9).');
+    }
+    var nSin = Object.keys(sinCapital).length;
+    if (nSin) adv.push('Rep1 trae parcialidades que vencen antes de la promesa en ' + nSin + ' contrato(s) que no están en Rep11 (' + Object.keys(sinCapital).join(', ') + '): no se conoce su capital vigente y no entran a la pena.');
+
     if (yaCobrada) {
       cubiertaIso = penaCfg && penaCfg.comisionCubiertaHasta ? _aIso(penaCfg.comisionCubiertaHasta) : null;
-      var desde = cubiertaIso || fc;
-      diasPena = Math.max(0, _dias(desde, fp));
-      fDiasPena = diasPena + ' días nuevos (del ' + _fecha(desde) + ' al ' + _fecha(fp) + '; la comisión de Rep9 ya cubre ' +
-                  (cubiertaIso ? 'hasta el ' + _fecha(cubiertaIso) : 'hasta la fecha de solicitud') + ')';
       if (!cubiertaIso) adv.push('Rep9 ya trae comisión y no indicaste hasta qué fecha cubre: la pena nueva se contó desde la fecha de solicitud.');
-    } else if (dv > 0) {
-      diasPena = dv + d;
-      fDiasPena = diasPena + ' días (' + dv + ' vencido según Rep11 + ' + d + ' proyectados)';
-    } else {
-      var maxDr = 0;
-      for (var w = 0; w < inc.length; w++) if (inc[w].dias > maxDr) maxDr = inc[w].dias;
-      diasPena = maxDr;
-      fDiasPena = maxDr > 0 ? maxDr + ' días desde la primera parcialidad que vence antes de la promesa (la línea no está vencida en Rep11)'
-                            : '0 días (la línea no tiene vencido en Rep11 ni parcialidades que venzan antes de la promesa)';
     }
-    if (capVig === 0) adv.push('La base de la pena es el capital vigente y esta línea no tiene; la pena sale en 0.');
-    penaProy = capVig * pena / o.baseDiasComision * diasPena;
+    var desdeNuevo = yaCobrada ? (cubiertaIso || fc) : null;
+
+    /* Rep11 cuenta DÍAS NATURALES (incluye sábado, domingo y el día de la solicitud). Con modoDias 'habiles' (por omisión)
+       la pena cuenta solo días hábiles transcurridos DESPUÉS del vencimiento y ANTES de la fecha de pago: ese día aún no está vencido. */
+    var modoHabiles = penaCfg ? penaCfg.modoDias !== 'naturales' : false;   // sin p.pena (ruta antigua con opciones) = naturales, como la hoja
+    var inhab = {}, inhabLista = (penaCfg && penaCfg.diasInhabiles) || [];
+    for (var ih = 0; ih < inhabLista.length; ih++) { var isoIh = _aIso(inhabLista[ih]); if (isoIh) inhab[isoIh] = true; }
+    penaModo = modoHabiles ? 'habiles' : 'naturales';
+
+    var partes = [];
+    for (var z = 0; z < contratos.length; z++) {
+      var ct = contratos[z];
+      if (!(ct.capVig > 0)) continue;                                  // sin capital vigente no hay base (el vencido ya genera moratorios)
+      var venc = ct.dv > 0 ? _sumarDias(fc, -ct.dv)                    // vencimiento = fecha de solicitud − días vencido de Rep11
+               : (ct.contrato != null ? (vencContrato[ct.contrato] || null) : (ct.aprox ? vencMinLinea : null));
+      if (!venc) continue;
+      var inicio = (yaCobrada && desdeNuevo > venc) ? desdeNuevo : venc;
+      var diasNat = Math.max(0, _dias(inicio, fp));
+      var diasC = modoHabiles ? _diasHabilesEntre(inicio, fp, inhab) : diasNat;
+      if (!(diasC > 0)) continue;
+      var montoC = ct.capVig * pena / o.baseDiasComision * diasC;
+      penaProy += montoC; diasPena = Math.max(diasPena, diasC);
+      var porque = (yaCobrada ? 'nuevos desde el ' : 'vencido desde el ') + _fecha(inicio) +
+                   (modoHabiles ? ', hábiles sin sáb/dom' + (inhabLista.length ? '/inhábiles' : '') + ' y sin el ' + _fecha(fp) + '; naturales serían ' + diasNat : ', naturales como Rep11');
+      penaDetalle.push({ contrato: ct.contrato, capitalVigente: _r2(ct.capVig), dias: diasC, diasNaturales: diasNat, diasRep11: ct.dv, vencidoDesde: inicio, monto: _r2(montoC) });
+      partes.push((ct.contrato != null ? 'contrato ' + ct.contrato + ': ' : '') + _fmt(ct.capVig) + ' capital vigente × ' + _pct(pena) + ' ÷ ' +
+                  o.baseDiasComision + ' × ' + diasC + ' días (' + porque + ') = ' + _fmt(montoC));
+    }
+    if (partes.length > 6) partes = partes.slice(0, 6).concat(['… y ' + (partes.length - 6) + ' contrato(s) más']);
+    fDiasPena = partes.length ? partes.join(' · ') : 'ningún contrato con capital vigente y días vencidos';
   }
   // IVA de la comisión: columna "IVA Comisiones" de Rep9 (p. ej. "16%"); si no viene, el 16 % de la hoja
   var ivaComRaw = r9['iva comisiones'], ivaPena = o.ivaComision, ivaPenaOrigen = 'fijo de la hoja';
@@ -446,7 +509,7 @@ function calcularSaldo(p) {
   fMorProy += ' = ' + _fmt(C.moratoriosProyectados);
   var fPena;
   if (penaAplica && pena > 0) {
-    fPena = _fmt(capVig) + ' capital vigente × ' + _pct(pena) + ' ÷ ' + o.baseDiasComision + ' × ' + fDiasPena + ' = ' + _fmt(C.penaProyectada);
+    fPena = (fDiasPena.indexOf('contrato ') === 0 ? 'Por contrato (Rep11) · ' : '') + fDiasPena + (penaDetalle.length > 1 ? ' → total ' + _fmt(C.penaProyectada) : '');
   } else if (penaAplica) {
     fPena = 'Marcaste que aplica pena por pago tardío pero el porcentaje es 0: no se proyecta nada.';
   } else {
@@ -485,6 +548,22 @@ function calcularSaldo(p) {
       { etiqueta: 'Pagos no aplicados', monto: C.pagosPorAplicar, formula: 'Rep9 · Pagos No Aplicados (negativo = a favor del cliente)' } ] }
   ];
 
+  /* Saldo vencido, por concepto (solo los que tienen importe): es lo que se muestra en su propia sección y en el PDF.
+     Cada renglón dice si viene tal cual del reporte o si es una proyección a la fecha promesa. */
+  var vencidoDetalle = [
+    { etiqueta: 'Capital vencido',                             origen: 'Rep9',                  monto: C.capitalVencido },
+    { etiqueta: 'Capital de parcialidades que vencen antes de la promesa', origen: 'Rep1 · proyectado', monto: trasladoCap },
+    { etiqueta: 'Intereses vencidos (con IVA)',                origen: 'Rep9',                  monto: _r2(C.interesVencido + C.ivaInteresVencido) },
+    { etiqueta: 'Intereses de parcialidades que vencen antes de la promesa (con IVA)', origen: 'Rep1 · proyectado', monto: trasladoInt },
+    { etiqueta: 'Moratorios calculados por SAP (con IVA)',     origen: 'Rep9',                  monto: _r2(C.moratoriosSap + C.ivaMoratoriosSap) },
+    { etiqueta: 'Moratorios proyectados a la promesa (con IVA)', origen: 'Proyectado',          monto: _r2(C.moratoriosProyectados + C.ivaMoratoriosProyectados) },
+    { etiqueta: 'Comisiones pendientes en Rep9 (con IVA)',     origen: 'Rep9',                  monto: _r2(C.comisionesRep9 + C.ivaComisionesRep9) },
+    { etiqueta: 'Pena por pago tardío (con IVA)',              origen: 'Proyectado',            monto: _r2(C.penaProyectada + C.ivaPenaProyectada) },
+    { etiqueta: 'Pagos por aplicar (a favor del cliente)',     origen: 'Rep9',                  monto: C.pagosPorAplicar }
+  ].filter(function (x) { return Math.abs(x.monto) >= 0.005; });
+  var sumaVenc = _r2(vencidoDetalle.reduce(function (a, x) { return a + x.monto; }, 0));
+  if (!(Math.abs(sumaVenc - vencido) < 0.005)) adv.push('Los conceptos del saldo vencido (' + _fmt(sumaVenc) + ') no suman el vencido (' + _fmt(vencido) + '). Avísale a sistemas.');
+
   var cierre = [
     { etiqueta: 'Saldo total a pagar', monto: total, formula: _fmt(capital) + ' capital + ' + _fmt(intereses) + ' intereses + ' + _fmt(moratorios) + ' moratorios + ' +
         _fmt(comisiones) + ' comisiones + ' + _fmt(C.pagosPorAplicar) + ' pagos por aplicar = ' + _fmt(total) },
@@ -501,7 +580,8 @@ function calcularSaldo(p) {
     ['IVA', ivaTxt + ' (' + ivaOrigen + ')'],
     ['Año comercial', B + ' días'],
     ['Día extra en moratorios', '+' + o.diaExtraMoratorio + ' (el día de la solicitud)'],
-    ['Pena por pago tardío', (penaAplica && pena > 0) ? _pct(pena) + ' mensual sobre capital vigente, ' + diasPena + ' día(s)' : 'No aplica: solo la comisión que trae Rep9']
+    ['Pena por pago tardío', (penaAplica && pena > 0) ? _pct(pena) + ' mensual sobre el capital vigente de cada contrato (' + penaDetalle.length + ' contrato(s), hasta ' + diasPena + ' día(s) ' + (penaModo === 'habiles' ? 'hábiles' : 'naturales') + ')' : 'No aplica: solo la comisión que trae Rep9'],
+    ['Días de la pena', (penaAplica && pena > 0) ? (penaModo === 'habiles' ? 'Hábiles: sin sábado ni domingo' + (penaCfg && penaCfg.diasInhabiles && penaCfg.diasInhabiles.length ? ' ni inhábiles capturados' : '') + ' y sin contar la fecha de la promesa. Rep11 cuenta días naturales (incluye sábado, domingo y la fecha de solicitud).' : 'Naturales, igual que Rep11 (incluye sábado y domingo)') : '—']
   ];
   var rep9Usado = [
     ['Cap. Vigente', capVig], ['Cap. Vencido', capVenc],
@@ -520,7 +600,7 @@ function calcularSaldo(p) {
       idCliente: r9['num. cliente_id'],
       fechaCorte: fc, fechaPromesa: fp, dias: d,
       tasaOrdinaria: tasa, tasaMoratoria: tasaMor, tasaOrigen: tasaOrigen,
-      iva: iva, penaPagoTardio: pena, penaAplica: penaAplica, penaDias: diasPena,
+      iva: iva, penaPagoTardio: pena, penaAplica: penaAplica, penaDias: diasPena, penaModo: penaModo, penaDetalle: penaDetalle,
       diaExtraMoratorio: o.diaExtraMoratorio
     },
     conceptos: C,
@@ -535,6 +615,7 @@ function calcularSaldo(p) {
     },
     vigente: vigente,
     vencido: vencido,
+    vencidoDetalle: vencidoDetalle,
     desglose: desglose,
     cierre: cierre,
     parametros: parametros,
@@ -590,14 +671,14 @@ function proyectarPagoTardio(p, offsets) {
   };
 }
 
-  return { calcularSaldo: calcularSaldo, estimarTasa: estimarTasa, proyectarPagoTardio: proyectarPagoTardio, lineasDelCliente: lineasDelCliente, listarLineasRep9: listarLineasRep9, lineaNum: _lineaNum, CALC_DEFAULTS: CALC_DEFAULTS };
+  return { calcularSaldo: calcularSaldo, estimarTasa: estimarTasa, proyectarPagoTardio: proyectarPagoTardio, lineasDelCliente: lineasDelCliente, listarLineasRep9: listarLineasRep9, lineaNum: _lineaNum, norm: _norm, normalizarFila: _normalizarFila, CALC_DEFAULTS: CALC_DEFAULTS };
 })();
 
 /* ═══════════════════════════════════════════════════════════════════════════
    CONEXIÓN CON LA PLATAFORMA
-   El motor de arriba no sabe nada de hojas: aquí se le entregan los reportes que
-   la plataforma ya tiene cargados (Rep9, Rep1, Rep 11), la tasa del catálogo y las
-   reglas que marca el usuario en el asistente (fecha promesa y pena).
+   El motor de arriba no sabe nada de hojas: aquí se le entregan los reportes. Pueden ser
+   los que la plataforma ya tiene cargados o los que la persona sube en la misma Calculadora
+   (p.reportes). Estos últimos viven solo en esa petición: no se guardan ni tocan los avisos.
    ═══════════════════════════════════════════════════════════════════════════ */
 
 /** Filas del caché como objetos con los encabezados del reporte (el motor las lee por nombre). */
@@ -614,38 +695,97 @@ function calcFilasComoObjetos_(sh, n) {
   });
 }
 
-/** Reportes cargados, ya listos para el motor. */
-function calcReportes_() {
+/** Reportes para el motor: los subidos en la Calculadora (rep) o, si no hay, los cargados en la plataforma. */
+function calcReportes_(rep) {
+  if (rep) return calcReportesSubidos_(rep);
   const ss = spreadsheet_();
   const sh9 = ss.getSheetByName(SHEETS.CACHE_REP9), sh1 = ss.getSheetByName(SHEETS.CACHE_REP1);
   if (!sh9 || sh9.getLastRow() < 5) return { ok: false, error: 'Todavía no hay un Rep9 cargado. Súbelo en Hoy › Cargar reportes.' };
   const c9 = leerCorteMeta_(sh9);
   if (!c9.fechaKey) return { ok: false, error: 'No pude leer la fecha del Rep9 cargado.' };
   const hay1 = !!(sh1 && sh1.getLastRow() >= 5);
+  const r11 = calcRep11Plataforma_(c9.fechaKey);
   return {
-    ok: true, c9: c9, c1: hay1 ? leerCorteMeta_(sh1) : null,
+    ok: true, subidos: false, corte: c9.fechaKey, c1: hay1 ? leerCorteMeta_(sh1) : null,
     rep9: calcFilasComoObjetos_(sh9, REP9_HEADERS.length),
     rep1: hay1 ? calcFilasComoObjetos_(sh1, REP1_HEADERS.length) : [],
-    rep1Hasta: hay1 ? maxFechaRep1_(sh1) : null
+    rep1Hasta: hay1 ? maxFechaRep1_(sh1) : null,
+    rep11: r11.filas, info11: { cargado: r11.cargado, fecha: r11.fecha, ajuste: r11.ajuste }
   };
 }
 
-/** Días vencido de la línea según el Rep 11 cargado, ajustados al corte del Rep9. */
-function calcDiasVencido_(linea, corte9) {
-  let r11 = null;
-  try { r11 = leerRep11_(); } catch (e) { logErr_('calculadora rep11', e); }
-  if (!r11 || !r11.cargado) return { cargado: false, dias: 0, fecha: null, ajuste: 0 };
-  const l = lineasRep11_(r11.filas).find(x => x.linea === linea);
-  const F = r11.corte.fechaReporte;
-  if (!l || !(l.dias > 0)) return { cargado: true, dias: 0, fecha: F, ajuste: 0, enRep11: !!l };
-  const ajuste = F && corte9 ? diffDays_(F, corte9) : 0;
-  return { cargado: true, dias: Math.max(0, l.dias + ajuste), fecha: F, ajuste: ajuste, enRep11: true, diasRep11: l.dias };
+function calcReportesSubidos_(rep) {
+  const F = String(rep.fechaCorte || ''), lista = k => (Array.isArray(rep[k]) ? rep[k] : []);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(F)) return { ok: false, error: 'Indica la fecha en que se bajaron los reportes.' };
+  const r9 = lista('rep9'), r1 = lista('rep1'), r11 = lista('rep11');
+  if (!r9.length) return { ok: false, error: 'La línea no aparece en el Rep9 que subiste.' };
+  if (r9.length + r1.length + r11.length > 20000) return { ok: false, error: 'Los reportes traen demasiados renglones para esta línea.' };
+  const hasta = /^\d{4}-\d{2}-\d{2}$/.test(String(rep.rep1Hasta || '')) ? rep.rep1Hasta : null;
+  return { ok: true, subidos: true, corte: F, c1: rep.hayRep1 ? { fechaKey: F } : null, rep9: r9, rep1: r1, rep1Hasta: hasta,
+    rep11: r11, info11: { cargado: !!rep.hayRep11, fecha: F, ajuste: 0 } };
+}
+
+/** Rep 11 cargado en la plataforma, por contrato, con los días vencidos ajustados al corte del Rep9. */
+function calcRep11Plataforma_(corte9) {
+  let r = null;
+  try { r = leerRep11_(); } catch (e) { logErr_('calculadora rep11', e); }
+  if (!r || !r.cargado) return { cargado: false, fecha: null, ajuste: 0, filas: [] };
+  const F = r.corte.fechaReporte, aj = F && corte9 ? diffDays_(F, corte9) : 0;
+  return { cargado: true, fecha: F, ajuste: aj, filas: r.filas.map(x => ({ 'NUM. CONTRATO': x[REP11.CONTRATO], 'Proy. Financiero': x[REP11.LINEA],
+    'DIAS VENCIDO': x[REP11.DIAS] > 0 ? Math.max(0, x[REP11.DIAS] + aj) : 0 })) };
+}
+
+/** Días vencido de la línea (su contrato más atrasado) en el Rep 11 que se está usando. */
+function calcDiasLinea_(R, linea) {
+  const suyos = R.rep11.map(calcFilaNorm_).filter(f => CalcSaldo.lineaNum(f['proy. financiero']) === Number(linea));
+  return { cargado: R.info11.cargado, fecha: R.info11.fecha, ajuste: R.info11.ajuste, enRep11: suyos.length > 0, dias: suyos.reduce((m, f) => Math.max(m, num_(f['dias vencido'])), 0) };
+}
+function calcFilaNorm_(f) { return CalcSaldo.normalizarFila(f); }
+
+/**
+ * Tipo de crédito y pena de la línea en el Maestro (el archivo y la pestaña que ya usa la plataforma para los IDs).
+ * Solo lee. "Tipo de Crédito" aparece en dos columnas: se toma la primera con valor. Nunca lanza.
+ */
+function calcMaestroLinea_(linea) {
+  const crudo = cfgStr_('ID_ARCHIVO_SHEETS', '');
+  if (!crudo) return { ok: false, error: 'no hay archivo Maestro configurado' };
+  const m = crudo.match(/\/d\/([A-Za-z0-9_-]+)/), id = m ? m[1] : crudo.trim(), gid = cfgStr_('ID_HOJA_GID', '');
+  const clave = 'calc_maestro_' + id.slice(0, 12) + '_' + gid + '_' + linea;
+  let cache = null;
+  try { cache = CacheService.getScriptCache(); const c = cache.get(clave); if (c) return JSON.parse(c); } catch (e) { cache = null; }
+  try {
+    const ss = SpreadsheetApp.openById(id), sh = gid ? ss.getSheets().find(s => String(s.getSheetId()) === gid) : ss.getSheets()[0];
+    if (!sh) return { ok: false, error: 'no encontré la pestaña del Maestro' };
+    const nc = sh.getLastColumn(), nr = sh.getLastRow(), norm = CalcSaldo.norm;
+    const top = sh.getRange(1, 1, Math.min(10, nr), nc).getValues().map(r => r.map(norm));
+    const fe = top.findIndex(r => r.indexOf('no. de contrato') >= 0);
+    if (fe < 0) return { ok: false, error: 'el Maestro no tiene la columna "No. de Contrato"' };
+    const enc = top[fe], cL = enc.indexOf('no. de contrato');
+    const col = nr > fe + 1 ? sh.getRange(fe + 2, cL + 1, nr - fe - 1, 1).getValues() : [];
+    const i = col.findIndex(r => CalcSaldo.lineaNum(r[0]) === Number(linea));
+    let out = { ok: true, encontrado: false };
+    if (i >= 0) {
+      const r = sh.getRange(fe + 2 + i, 1, 1, nc).getValues()[0];
+      const primero = n => { for (let k = 0; k < enc.length; k++) if (enc[k] === n && r[k] !== '' && r[k] !== null && r[k] !== undefined) return r[k]; return ''; };
+      const txt = v => String(v).replace(/\s+/g, ' ').trim(), tc = txt(primero('tipo de credito')), tk = txt(primero('tipo de contrato'));
+      const raw = primero('pena por pago tardio');
+      let pena = 0;                                            // en la columna a veces viene texto ("Adelanto"): no es un porcentaje
+      if (typeof raw === 'number' || /^\s*[\d.]+\s*%?\s*$/.test(String(raw))) { const n = num_(String(raw).replace('%', '')); pena = n >= 1 ? n / 100 : n; }
+      const esCC = t => { const x = norm(t); return x.indexOf('cuenta corriente') >= 0 || x.indexOf('revolvente') >= 0; };
+      out = { ok: true, encontrado: true, tipoCredito: tc, tipoContrato: tk, esCuentaCorriente: esCC(tc) || esCC(tk), discrepancia: !!(tc && tk) && esCC(tc) !== esCC(tk), pena: pena };
+    }
+    if (cache) { try { cache.put(clave, JSON.stringify(out), 1800); } catch (e) {} }
+    return out;
+  } catch (e) {
+    logErr_('calculadora maestro', e);
+    return { ok: false, error: 'no pude abrir el Maestro' };
+  }
 }
 
 /** Todas las líneas del Rep9 para buscar en el asistente. */
 function calcLineas_() {
   const r9 = rep9Cargado_();
-  if (!r9) return { ok: false, error: 'Todavía no hay un Rep9 cargado. Súbelo en Hoy › Cargar reportes.' };
+  if (!r9) return { ok: false, penaPct: cfgNum_('CALC_PENA_PORCENTAJE', 1), error: 'Todavía no hay un Rep9 cargado. Súbelo en Hoy › Cargar reportes.' };
   const tasas = leerTasas_(), contactos = leerContactos_();
   const lineas = [];
   r9.mapa.forEach((x, linea) => {
@@ -657,67 +797,74 @@ function calcLineas_() {
   return { ok: true, corte: { fechaKey: r9.corte.fechaKey, fechaHora: r9.corte.fechaHora }, penaPct: cfgNum_('CALC_PENA_PORCENTAJE', 1), lineas: lineas };
 }
 
-/** Lo que el asistente necesita saber en cuanto eligen al cliente: tasa, comisión del Rep9, otras líneas. */
-function calcPreparar_(lineaIn) {
-  const linea = normLinea_(lineaIn);
+/** Lo que la pantalla necesita al elegir la línea: tasa, comisión del Rep9, tipo de crédito, otras líneas. p = línea o { linea, reportes }. */
+function calcPreparar_(p) {
+  const q = p && typeof p === 'object' ? p : { linea: p };
+  const linea = normLinea_(q.linea);
   if (!linea) return { ok: false, error: 'Indica la línea de crédito.' };
-  const R = calcReportes_(); if (!R.ok) return R;
-  let fila = null;
-  for (let i = 0; i < R.rep9.length; i++) { if (CalcSaldo.lineaNum(R.rep9[i]['Línea de crédito']) === Number(linea)) { fila = R.rep9[i]; break; } }
-  if (!fila) return { ok: false, error: 'La línea ' + linea + ' no aparece en el Rep9 cargado.' };
-  const t = leerTasas_().get(linea) || null;
-  const com = round2_(num_(fila['*Saldo Comisiones']) + num_(fila['*IVA Saldo Comisiones']));
-  const dv = calcDiasVencido_(linea, R.c9.fechaKey);
-  const out = {
-    ok: true, linea: linea, cliente: nombresCatalogo_().get(linea) || String(fila['Nombre Cliente'] || ''), moneda: String(fila['Moneda'] || 'MXN').toUpperCase(),
-    corte9: R.c9.fechaKey, corte1: R.c1 ? R.c1.fechaKey : null, rep1Hasta: R.rep1Hasta,
-    tasa: t && t.tasa > 0 ? t.tasa : null, tasaOrigen: t && t.tasa > 0 ? 'Catálogo de tasas' : null,
-    comisionRep9: com, rep11: dv,
+  const R = calcReportes_(q.reportes); if (!R.ok) return R;
+  const cruda = R.rep9.map(calcFilaNorm_).find(f => CalcSaldo.lineaNum(f['linea de credito']) === Number(linea));
+  if (!cruda) return { ok: false, error: 'La línea ' + linea + ' no aparece en el Rep9 cargado.' };
+  const t = leerTasas_().get(linea) || null, tasa = t && t.tasa > 0 ? t.tasa : null;
+  const e = CalcSaldo.estimarTasa({ linea: linea, fechaCorte: R.corte, rep9: R.rep9, rep1: R.rep1, rep11: R.rep11 });
+  return {
+    ok: true, linea: linea, cliente: nombresCatalogo_().get(linea) || String(cruda['nombre cliente'] || ''), moneda: String(cruda['moneda'] || 'MXN').toUpperCase(),
+    corte9: R.corte, corte1: R.c1 ? R.c1.fechaKey : null, rep1Hasta: R.rep1Hasta, subidos: R.subidos,
+    tasa: tasa, tasaOrigen: tasa ? 'Catálogo de tasas' : null,
+    tasaSugerida: e.ok ? { tasa: e.tasa, detalle: e.detalle } : null, tasaMotivo: e.ok ? '' : e.motivo,
+    comisionRep9: round2_(num_(cruda['*saldo comisiones']) + num_(cruda['*iva saldo comisiones'])),
+    rep11: calcDiasLinea_(R, linea), maestro: calcMaestroLinea_(linea),
     otrasLineas: CalcSaldo.lineasDelCliente(R.rep9, Number(linea)),
-    capVencido: round2_(num_(fila['Cap. Vencido']))
+    capVencido: round2_(num_(cruda['cap. vencido']))
   };
-  if (!out.tasa) {
-    const e = CalcSaldo.estimarTasa({ linea: linea, fechaCorte: R.c9.fechaKey, rep9: R.rep9, rep1: R.rep1, rep11: [] });
-    out.tasaSugerida = e.ok ? { tasa: e.tasa, detalle: e.detalle } : null;
-    out.tasaMotivo = e.ok ? '' : e.motivo;
-  }
+}
+
+/** Días inhábiles (entre semana) del calendario de la plataforma, para que la pena en días hábiles no los cuente. */
+function calcInhabiles_(desde, hasta) {
+  const out = [];
+  for (let k = desde; k <= hasta; k = addDays_(k, 1)) { const d = dow_(k); if (d !== 0 && d !== 6 && !esHabil_(k)) out.push(k); }
   return out;
 }
 
 /**
  * payload: { linea, fechaPromesa (aaaa-mm-dd), tasa (opcional, 0.36 o 36), tasaOrigen (opcional),
- *            pena: { aplica, porcentaje (decimal), comisionCubiertaHasta } }
+ *            pena: { aplica, porcentaje (decimal), comisionCubiertaHasta, modoDias: 'habiles'|'naturales', diasInhabiles: [fechas] },
+ *            reportes (opcional): { fechaCorte, rep9, rep1, rep11, hayRep1, hayRep11, rep1Hasta } subidos en la Calculadora }
  */
 function calcSaldo_(p) {
   const linea = normLinea_(p && p.linea);
   if (!linea) return { ok: false, error: 'Indica la línea de crédito.' };
-  const R = calcReportes_(); if (!R.ok) return R;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(p.fechaPromesa || ''))) return { ok: false, error: 'Elige la fecha promesa de pago.' };
+  const R = calcReportes_(p.reportes); if (!R.ok) return R;
+  if (diffDays_(R.corte, p.fechaPromesa) > 1100) return { ok: false, error: 'La fecha promesa está a más de tres años de los reportes. Revísala.' };
   const t = leerTasas_().get(linea) || null;
   const tasa = p.tasa > 0 ? p.tasa : (t && t.tasa > 0 ? t.tasa : null);
   const tasaOrigen = p.tasa > 0 ? (p.tasaOrigen || 'Captura manual') : 'Catálogo de tasas';
-  const pena = p.pena || { aplica: false };
-  const dv = calcDiasVencido_(linea, R.c9.fechaKey);
-  const rep11 = dv.dias > 0 ? [{ 'Proy. Financiero': Number(linea), 'Días Vencido': dv.dias }] : [];
-  const res = CalcSaldo.calcularSaldo({
-    linea: Number(linea), fechaCorte: R.c9.fechaKey, fechaPromesa: p.fechaPromesa, rep9: R.rep9, rep1: R.rep1, rep11: rep11,
-    tasaManual: tasa, tasaOrigen: tasaOrigen, pena: { aplica: !!pena.aplica, porcentaje: Number(pena.porcentaje) || 0, comisionCubiertaHasta: pena.comisionCubiertaHasta || null }
-  });
+  const pn = p.pena || {}, modo = pn.modoDias === 'naturales' ? 'naturales' : 'habiles';
+  const extra = (Array.isArray(pn.diasInhabiles) ? pn.diasInhabiles : []).slice(0, 200).map(String);
+  const dv = calcDiasLinea_(R, linea);
+  // La tabla "si no paga a tiempo" llega a 30 días después del primer vencimiento, que puede ser posterior a la promesa.
+  const tope = addDays_(R.corte, 1100), lejos = R.rep1Hasta && R.rep1Hasta > p.fechaPromesa ? (R.rep1Hasta < tope ? R.rep1Hasta : tope) : p.fechaPromesa;
+  const inh = pn.aplica && modo === 'habiles' ? calcInhabiles_(addDays_(R.corte, -Math.min(dv.dias, 1500) - 1), addDays_(lejos, 40)).concat(extra) : [];
+  const params = {
+    linea: Number(linea), fechaCorte: R.corte, fechaPromesa: p.fechaPromesa, rep9: R.rep9, rep1: R.rep1, rep11: R.rep11, tasaManual: tasa, tasaOrigen: tasaOrigen,
+    pena: { aplica: !!pn.aplica, porcentaje: Number(pn.porcentaje) || 0, comisionCubiertaHasta: pn.comisionCubiertaHasta || null, modoDias: modo, diasInhabiles: inh }
+  };
+  const res = CalcSaldo.calcularSaldo(params);
   if (!res.ok) return res;
   res.entrada.cliente = nombresCatalogo_().get(linea) || res.entrada.cliente;   // el nombre del catálogo, igual que en los avisos
   res.otrasLineas = CalcSaldo.lineasDelCliente(R.rep9, Number(linea));
-  res.proyeccion = CalcSaldo.proyectarPagoTardio({
-    linea: Number(linea), fechaCorte: R.c9.fechaKey, fechaPromesa: p.fechaPromesa, rep9: R.rep9, rep1: R.rep1, rep11: rep11,
-    tasaManual: tasa, tasaOrigen: tasaOrigen, pena: { aplica: !!pena.aplica, porcentaje: Number(pena.porcentaje) || 0, comisionCubiertaHasta: pena.comisionCubiertaHasta || null }
-  });
+  res.proyeccion = CalcSaldo.proyectarPagoTardio(params);
   // Avisos de la plataforma (de dónde salieron los datos y qué tan frescos son)
   const av = [];
-  if (R.c9.fechaKey < hoyKey_()) av.push('El Rep9 es del ' + fechaDMA_(R.c9.fechaKey) + ': los pagos posteriores a ese corte no están reflejados.');
+  if (R.corte < hoyKey_()) av.push('El Rep9 es del ' + fechaDMA_(R.corte) + ': los pagos posteriores a ese corte no están reflejados.');
   if (!R.c1) av.push('No hay un Rep1 cargado: no se consideraron cuotas que venzan antes de la fecha promesa.');
   else if (R.rep1Hasta && R.rep1Hasta < p.fechaPromesa) av.push('El Rep1 cargado llega hasta el ' + fechaDMA_(R.rep1Hasta) + ': las cuotas posteriores a esa fecha no se consideraron.');
-  if (pena.aplica && dv.enRep11 && dv.cargado) av.push('Los días vencidos de la pena salen del Rep 11 del ' + fechaDMA_(dv.fecha) + (dv.ajuste ? ', ajustados ' + (dv.ajuste > 0 ? '+' : '') + dv.ajuste + ' día(s) al corte del Rep9' : '') + '.');
-  if (pena.aplica && !dv.cargado && res.entrada.penaDias === 0 && res.conceptos.capitalVencido > 0) av.push('No hay un Rep 11 cargado: sin él, los días vencidos de la pena se toman como 0.');
+  if (pn.aplica && dv.enRep11 && !R.subidos) av.push('Los días vencidos de la pena salen del Rep 11 del ' + fechaDMA_(dv.fecha) + (dv.ajuste ? ', ajustados ' + (dv.ajuste > 0 ? '+' : '') + dv.ajuste + ' día(s) al corte del Rep9' : '') + '.');
+  if (pn.aplica && !dv.cargado && res.conceptos.capitalVencido > 0) av.push('No hay un Rep 11 cargado: sin él no se conocen los días que ya lleva vencida la línea y la pena puede salir de menos.');
   res.avisosPlataforma = av;
-  res.contexto = { corte9: R.c9.fechaKey, corte1: R.c1 ? R.c1.fechaKey : null, rep1Hasta: R.rep1Hasta, rep11: dv, tasaOrigen: tasaOrigen };
+  res.contexto = { corte9: R.corte, corte1: R.c1 ? R.c1.fechaKey : null, rep1Hasta: R.rep1Hasta, rep11: dv, tasaOrigen: tasaOrigen, subidos: R.subidos,
+    moneda: String((R.rep9.map(calcFilaNorm_).find(f => CalcSaldo.lineaNum(f['linea de credito']) === Number(linea)) || {})['moneda'] || 'MXN').toUpperCase() };
   return res;
 }
 
@@ -738,8 +885,13 @@ function calcPdfHtml_(res, ctx) {
   const filas = [['Capital', r.capital], ['Intereses ordinarios (con IVA)', r.interesesOrdinarios], ['Intereses moratorios (con IVA)', r.moratorios], ['Comisiones (con IVA)' + (e.penaAplica ? ', incluye la pena por pago tardío' : ''), r.comisiones]];
   if (r.pagosPorAplicar) filas.push(['Pagos por aplicar', r.pagosPorAplicar]);
   const comp = filas.map(f => '<tr><td style="' + td + '">' + calcEsc_(f[0]) + '</td><td style="' + td + 'text-align:right;">' + M(f[1]) + '</td></tr>').join('');
-  const detalle = (res.desglose || []).map(g => '<tr><td colspan="2" style="padding:8px 10px 3px;font-weight:bold;color:#2A2A2A;border-bottom:2px solid #2A2A2A;">' + calcEsc_(g.titulo) + ' <span style="float:right;">' + M(g.monto) + '</span></td></tr>' +
+  const detalle = (res.desglose || []).map(g => '<tr><td style="padding:8px 10px 3px;font-weight:bold;color:#2A2A2A;border-bottom:2px solid #2A2A2A;">' + calcEsc_(g.titulo) + '</td><td style="padding:8px 10px 3px;font-weight:bold;color:#2A2A2A;border-bottom:2px solid #2A2A2A;text-align:right;">' + M(g.monto) + '</td></tr>' +
     g.items.filter(i => Math.abs(i.monto) > 0.004).map(i => '<tr><td style="padding:4px 10px 4px 18px;border-bottom:1px solid #F1F1F1;color:#515151;">' + calcEsc_(i.etiqueta) + '</td><td style="padding:4px 10px;border-bottom:1px solid #F1F1F1;text-align:right;color:#515151;">' + M(i.monto) + '</td></tr>').join('')).join('');
+  const tdv = 'padding:6px 10px;border-bottom:1px solid #F3E3B3;', dv = res.vencidoDetalle || [];
+  const vencido = '<div style="margin-top:18px;font-size:13px;font-weight:bold;color:#1F1F1F;">Saldo vencido al ' + calcEsc_(fechaDMA_(e.fechaPromesa)) + '</div><table style="width:100%;border-collapse:collapse;margin-top:4px;background:#FFF9E6;">' +
+    (dv.length ? dv.map(x => '<tr><td style="' + tdv + '">' + calcEsc_(x.etiqueta) + '</td><td style="' + tdv + 'color:#6B6B6B;font-size:10px;">' + calcEsc_(x.origen) + '</td><td style="' + tdv + 'text-align:right;">' + M(x.monto) + '</td></tr>').join('') +
+      '<tr style="background:#FCE9B0;"><td colspan="2" style="padding:8px 10px;font-weight:bold;">SALDO VENCIDO</td><td style="padding:8px 10px;font-weight:bold;text-align:right;">' + M(res.vencido) + '</td></tr>'
+      : '<tr><td style="' + tdv + 'color:#6B6B6B;">Sin saldo vencido a la fecha promesa.</td></tr>') + '</table>';
   const notas = (res.avisosPlataforma || []).concat(res.advertencias || []).map(n => '<li style="margin:0 0 3px;">' + calcEsc_(n) + '</li>').join('');
   const dato = (k, v) => '<tr><td style="padding:3px 0;color:#6B6B6B;width:170px;">' + k + '</td><td style="padding:3px 0;color:#1F1F1F;">' + v + '</td></tr>';
   let idc = '';
@@ -754,10 +906,10 @@ function calcPdfHtml_(res, ctx) {
     '<table style="width:100%;border-collapse:collapse;margin-bottom:16px;">' +
       dato('Cliente', '<b>' + calcEsc_(e.cliente) + '</b>') + (idc ? dato('ID del cliente', calcEsc_(idc)) : '') + dato('Línea de crédito', calcEsc_(e.linea) + ' · ' + calcEsc_(mon)) +
       dato('Reportes del', calcEsc_(fechaDMA_(e.fechaCorte))) + dato('Fecha de pago', calcEsc_(fechaDMA_(e.fechaPromesa)) + ' (' + e.dias + ' día(s) después de los reportes)') +
-      dato('Pena por pago tardío', e.penaAplica ? 'Sí, ' + calcPctTxt_(e.penaPagoTardio) + ' mensual sobre el capital vigente' : 'No aplica') + '</table>' +
+      dato('Pena por pago tardío', e.penaAplica ? 'Sí, ' + calcPctTxt_(e.penaPagoTardio) + ' mensual sobre el capital vigente, en días ' + (e.penaModo === 'naturales' ? 'naturales' : 'hábiles') : 'No aplica') + '</table>' +
     '<table style="width:100%;border-collapse:collapse;"><tr style="background:#F1F1F1;"><td style="padding:8px 10px;font-weight:bold;">Concepto</td><td style="padding:8px 10px;font-weight:bold;text-align:right;">Importe</td></tr>' + comp +
       '<tr style="background:#FDB913;"><td style="padding:11px 10px;font-weight:bold;font-size:14px;">SALDO TOTAL A PAGAR</td><td style="padding:11px 10px;font-weight:bold;font-size:14px;text-align:right;">' + M(r.total) + ' ' + calcEsc_(mon) + '</td></tr></table>' +
-    '<div style="margin-top:6px;color:#6B6B6B;font-size:11px;">Del total, ' + M(res.vigente) + ' es saldo vigente y ' + M(res.vencido) + ' es saldo vencido.</div>' +
+    vencido + '<div style="margin-top:6px;color:#6B6B6B;font-size:11px;">Del total, ' + M(res.vigente) + ' es saldo vigente y ' + M(res.vencido) + ' es saldo vencido.</div>' +
     (notas ? '<div style="margin-top:14px;padding:8px 12px;background:#FFF9E6;border-left:4px solid #FDB913;font-size:10.5px;color:#6B4A00;"><b>Ten en cuenta:</b><ul style="margin:4px 0 0 16px;padding:0;">' + notas + '</ul></div>' : '') +
     '<div style="margin-top:20px;font-weight:bold;font-size:12.5px;">Cómo se compone</div><table style="width:100%;border-collapse:collapse;font-size:11px;margin-top:4px;">' + detalle + '</table>' +
     '<div style="margin-top:20px;color:#6B6B6B;font-size:9.5px;line-height:1.5;">Tasa ordinaria anual ' + calcPctTxt_(e.tasaOrdinaria) + ' (' + calcEsc_(e.tasaOrigen) + '); tasa moratoria anual ' + calcPctTxt_(e.tasaMoratoria) + '; año de 360 días. ' +
@@ -769,8 +921,7 @@ function calcPdfHtml_(res, ctx) {
 function calcPdf_(p) {
   const res = calcSaldo_(p || {});
   if (!res.ok) return res;
-  const prep = calcPreparar_(p.linea);
-  const html = calcPdfHtml_(res, { moneda: prep.ok ? prep.moneda : 'MXN' });
+  const html = calcPdfHtml_(res, { moneda: res.contexto.moneda });
   const blob = Utilities.newBlob(html, 'text/html', 'saldo.html').getAs('application/pdf');
   const nombre = 'Saldo_' + res.entrada.linea + '_' + String(res.entrada.fechaPromesa).replace(/-/g, '') + '.pdf';
   return { ok: true, nombre: nombre, base64: Utilities.base64Encode(blob.getBytes()) };

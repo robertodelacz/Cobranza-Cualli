@@ -23,7 +23,7 @@ const log = []; const check = (n, ok, x) => { log.push((ok ? 'ok   - ' : 'FALLA 
 
 (async () => {
   const browser = await chromium.launch({ executablePath: '/opt/pw-browsers/chromium', args: ['--no-sandbox'] });
-  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } }); const page = await ctx.newPage();
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: Number(process.env.ESCALA) || 1 }); const page = await ctx.newPage();
   const errs = []; page.on('pageerror', e => errs.push('pageerror: ' + e.message));
   page.on('console', c => { if (c.type() === 'error' && !/ERR_FAILED|ERR_TUNNEL|ERR_NAME|ERR_INTERNET/.test(c.text())) errs.push('console: ' + c.text()); });
   await page.route('**/xlsx.full.min.js', r => r.fulfill({ path: XLSX_DIR + '/dist/xlsx.full.min.js', contentType: 'application/javascript' }));
@@ -43,7 +43,7 @@ const log = []; const check = (n, ok, x) => { log.push((ok ? 'ok   - ' : 'FALLA 
   await page.evaluate(() => { S.ids = { ok: true, ids: {} }; irA('calc'); });
   await page.waitForSelector('#calc-q', { timeout: 6000 });
   check('Calculadora: es un módulo aparte en el menú', await page.evaluate(() => !!document.querySelector('#nav [data-mod="calculadora"]') && document.querySelector('#nav [data-mod="calculadora"]').getAttribute('aria-current') === 'page'));
-  check('Calculadora: es un formulario con tres pasos (no un chat)', (await page.$$('.calc-paso')).length === 3 && (await page.$$('.cm')).length === 0);
+  check('Calculadora: es un formulario con cuatro pasos (no un chat)', (await page.$$('.calc-paso')).length === 4 && (await page.$$('.cm')).length === 0);
   await page.click('[data-calc-calcular]');
   check('Calcular sin cliente avisa qué falta', /Primero elige al cliente/.test(await txt('#v-calc')));
   await page.fill('#calc-q', 'x'); check('Búsqueda: con una letra pide escribir más', /al menos dos letras/.test(await txt('#calc-sug')));
@@ -54,21 +54,20 @@ const log = []; const check = (n, ok, x) => { log.push((ok ? 'ok   - ' : 'FALLA 
   await page.fill('#calc-q', cli.linea); await page.click('#calc-sug [data-calc-sel="' + cli.linea + '"]');
   await page.waitForSelector('.calc-sel .cs-info', { timeout: 6000 });
   const t1 = await txt('.calc-sel');
-  check('Al elegir: muestra cliente, línea, tasa del catálogo y Rep9 usado', t1.indexOf(cli.cliente) >= 0 && /línea /.test(t1) && /Tasa/.test(t1) && /Rep9 del 17\/12\/2026/.test(t1), t1);
+  check('Al elegir: muestra cliente, línea, tasa del catálogo y Rep9 usado', t1.indexOf(cli.cliente) >= 0 && /línea /.test(t1) && /Rep9 del 17\/12\/2026/.test(t1) && Math.abs(Number(await page.inputValue('#calc-tasa')) - cli.tasa * 100) < 0.01 && /Del catálogo de tasas/.test(await txt('#v-calc')), t1);
   await page.click('[data-calc-calcular]');
   check('Calcular sin fecha avisa qué falta', /Elige la fecha/.test(await txt('#v-calc')));
   await page.click('[data-calc-fecha]:nth-child(2)'); // mañana
   check('El atajo de fecha queda marcado y la fecha puesta', await page.evaluate(() => document.querySelector('#calc-fecha').value === '2026-12-18' && !!document.querySelector('[data-calc-fecha].activa')));
   await page.click('[data-calc-pena="si"]'); await shot('calc_2_form');
-  check('"Sí lleva pena" ya no pide el porcentaje: siempre es el 1% de Configuración', await page.evaluate(() => !document.querySelector('#calc-pct') && /1% mensual/.test(document.querySelector('#v-calc').textContent)));
+  check('"Sí lleva pena" trae 1% y días hábiles, y se pueden cambiar', await page.evaluate(() => document.querySelector('#calc-pct').value === '1' && document.querySelector('#calc-dias').value === 'habiles'));
   await page.click('[data-calc-calcular]'); await page.waitForSelector('#calc-res .cr-total', { timeout: 8000 });
   const srv = m.plain(m.run(`calcSaldo({linea:'${cli.linea}', fechaPromesa:'2026-12-18', pena:{aplica:true, porcentaje:0.01}})`));
   const t = await txt('#calc-res .cr-total');
   check('El resultado muestra el mismo total que el servidor', t.indexOf(srv.resumen.total.toLocaleString('en-US', { minimumFractionDigits: 2 })) >= 0, t + ' vs ' + srv.resumen.total);
   check('El resultado dice que lleva pena y de cuánto', /Con pena de 1% mensual/.test(await txt('.cr-chips')));
-  check('Trae la tabla de composición con Total', /Capital/.test(await txt('.cr-tabla')) && /Total/.test(await txt('.cr-tabla tr.tot')));
-  await page.click('.cd summary >> nth=0'); await page.waitForTimeout(200);
-  check('"¿Cómo se calculó?" muestra fórmulas', /Rep9 ·/.test(await txt('.cd[open]')));
+  check('Trae el desglose con el total y el saldo vencido', /Capital/.test(await txt('.cr-desg')) && /total a pagar/.test(await txt('.cr-tot')) && /Saldo vencido al 18\/12\/2026/.test(await txt('.cr-venc')));
+  check('Las fórmulas se ven y se pueden ocultar', /Rep9 ·/.test(await txt('.cr-desg')) && await page.isVisible('.cr-desg .cd-f') && await (async () => { await page.click('#calc-formulas'); const v = await page.isVisible('.cr-desg .cd-f'); await page.click('#calc-formulas'); return !v; })());
   await shot('calc_3_resultado');
   await page.evaluate(() => { Object.defineProperty(navigator, 'clipboard', { value: { writeText: t => { window.__cp = t; return Promise.resolve(); } }, configurable: true }); });
   await page.click('[data-calc-copiar]'); await page.waitForTimeout(200);
@@ -77,7 +76,7 @@ const log = []; const check = (n, ok, x) => { log.push((ok ? 'ok   - ' : 'FALLA 
   const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 8000 }), page.click('[data-calc-pdf]')]);
   const nombrePdf = dl.suggestedFilename(); const ruta = await dl.path(); const bytes = fs.readFileSync(ruta).toString();
   check('Descargar PDF baja un archivo .pdf con el nombre línea + fecha', /^Saldo_\d+_20261218\.pdf$/.test(nombrePdf) && bytes.startsWith('%PDF'), nombrePdf);
-  await page.click('[data-calc-carta]', { force: true }); await page.waitForTimeout(250);
+  await page.$eval('[data-calc-carta]', b => b.click()); await page.waitForTimeout(250);
   check('La carta de saldo avisa que está en construcción y no hace nada más', /en construcción/.test(await txt('#toasts')) && (await page.$$('#calc-res')).length === 1);
   await shot('calc_3b_botones');
   // cambiar la pena y volver a calcular, sin pasar por ningún chat
@@ -109,6 +108,38 @@ const log = []; const check = (n, ok, x) => { log.push((ok ? 'ok   - ' : 'FALLA 
     await page.fill('#calc-tasa', '36'); await page.click('[data-calc-calcular]'); await page.waitForSelector('#calc-res .cr-total', { timeout: 8000 });
     check('Con la tasa capturada calcula', /Tasa 36% anual/.test(await txt('#calc-res .cr-chips')));
   } else check('(sin línea sin tasa en la muestra: se omite)', true);
+  // ── Subir Rep1, Rep9 y Rep11 en la misma pantalla ──
+  const X = require(XLSX_DIR), REF = require('./Calculo_referencia.js'), dirX = fs.mkdtempSync(require('os').tmpdir() + '/calc-');
+  const serie = iso => Math.round((Date.parse(iso + 'T00:00:00Z') - Date.UTC(1899, 11, 30)) / 864e5);
+  const e9 = ['Línea de crédito', 'Nombre Cliente', 'Num. Cliente_ID', 'Moneda', 'Cap. Vigente', 'Cap. Vencido', 'IVA Cliente', 'Int. Vigente', 'IVA Int. Vigente', 'Int. Vencido', 'IVA Int. Vencido', 'Moratorios', 'IVA Moratorios', 'IVA Comisiones', '*Saldo Comisiones', '*IVA Saldo Comisiones', '*Saldo Vencido', '*SALDO TOTAL', 'Pagos No Aplicados'];
+  const f9 = [[909001, 'EMPRESA DE PRUEBA, S.A. DE C.V.', 7001, 'MXN', 100000, 20000, 16, 900, 144, 600, 96, 250, 40, '16%', 0, 0, 20986, 122030, -500], [909002, 'EMPRESA DE PRUEBA, S.A. DE C.V.', 7001, 'MXN', 50000, 0, 16, 100, 16, 0, 0, 0, 0, '16%', 0, 0, 0, 50116, 0]];
+  const e1 = ['No. Contrato', 'Nombre de Cliente', 'Fecha Vencimiento', 'Capital', 'Interés', 'Otros', 'IVA'], f1 = [[4000101, f9[0][1], '2026-12-21', 5000, 1500, 0, 240], [4000102, f9[0][1], '2027-01-15', 5000, 1400, 0, 224], [4000201, f9[0][1], '2026-12-20', 2500, 700, 0, 112]];
+  const e11 = ['NUM. CONTRATO', 'NOMBRE CLIENTE', 'CAP. VIGENTE', 'VENCIDO', 'DIAS VENCIDO', 'Proy. Financiero'], f11 = [[4000101, f9[0][1], 60000, 0, 0, 909001], [4000102, f9[0][1], 40000, 20986, 12, 909001], [4000201, f9[0][1], 50000, 0, 0, 909002]];
+  const libro = (n, hojas) => { const w = X.utils.book_new(); hojas.forEach(h => X.utils.book_append_sheet(w, X.utils.aoa_to_sheet(h[1]), h[0])); X.writeFile(w, dirX + '/' + n); return dirX + '/' + n; };
+  const a9 = libro('saldos.xlsx', [['Hoja1', [['Reporte de saldos'], [], e9].concat(f9)]]), a11 = libro('antiguedad.xlsx', [['Hoja1', [e11].concat(f11)]]);
+  const a1 = libro('vencimientos.xlsx', [['Hoja1', [e1].concat(f1.map(f => f.map((v, i) => i === 2 ? serie(v) : v)))]]), otroX = libro('otro.xlsx', [['Hoja1', [['a', 'b'], [1, 2]]]]);
+  const avisosAntes = JSON.stringify([m.sheets.Cache_Rep1.grid, m.sheets.Cache_Rep9.grid]);
+  await page.setViewportSize({ width: 1440, height: 900 }); await page.click('[data-calc-limpiar]'); await page.click('[data-calc-fuente="archivos"]');
+  check('Subir reportes: sin Rep9 pide subirlo y no deja buscar', /Sube primero el Rep9/.test(await txt('#v-calc')) && !(await page.$('#calc-q')));
+  await page.setInputFiles('#calc-archivos', [a11, otroX, a9, a1]); await page.waitForFunction(() => document.querySelectorAll('.calc-reps li.ok').length === 3, null, { timeout: 8000 });
+  const reps = await txt('.calc-reps'); check('Reconoce los tres solo por sus columnas y dice qué trae cada uno', /saldos\.xlsx · 2 renglones/.test(reps) && /antiguedad\.xlsx · 3 renglones/.test(reps) && /vence del 20\/12\/2026 al 15\/01\/2027/.test(reps), reps);
+  check('Avisa del archivo que no es un reporte', /No reconocí.*otro\.xlsx/.test(await txt('#v-calc')));
+  await page.fill('#calc-q', 'empresa de'); await page.click('#calc-sug [data-calc-sel="909001"]'); await page.waitForSelector('.calc-sel .cs-info'); await page.fill('#calc-tasa', '36'); await page.fill('#calc-fecha', '2026-12-28'); await page.click('[data-calc-pena="si"]');
+  await shot('calc_5_subidos'); await page.click('[data-calc-calcular]'); await page.waitForSelector('#calc-res .cr-total');
+  const ob = (enc, fs9) => fs9.map(f => Object.fromEntries(enc.map((h, i) => [h, f[i]])));
+  const parRef = { linea: 909001, fechaCorte: '2026-12-17', fechaPromesa: '2026-12-28', rep9: ob(e9, f9), rep1: ob(e1, f1), rep11: ob(e11, f11), tasaManual: 36, pena: { aplica: true, porcentaje: 0.01, modoDias: 'habiles', diasInhabiles: ['25/12/2026'] } }, ref = REF.calcularSaldo(parRef);
+  const totRef = ref.resumen.total.toLocaleString('en-US', { minimumFractionDigits: 2 });
+  check('El total de los reportes subidos es el mismo que da su calculadora', (await txt('#calc-res .cr-total')).indexOf(totRef) >= 0, (await txt('#calc-res .cr-total')) + ' vs ' + totRef);
+  const todo = await txt('#calc-res'); check('Desglose, vencido, día por día, cierre, datos y cuotas: todas las secciones', ['Saldo vencido al 28/12/2026', 'Intereses moratorios (con IVA)', 'Pena por pago tardío proyectada', '¿Y si no paga a tiempo?', 'Cómo se obtienen el total', 'Renglón de la línea en el Rep9', 'Cuotas del Rep1 de esta línea', 'Contrato de otra línea del cliente'].every(x => todo.indexOf(x) >= 0) && !/undefined|NaN/.test(todo));
+  check('La pena sale por contrato del Rep11', /contrato 4000102: \$40,000\.00/.test(todo));
+  await page.setViewportSize({ width: 1440, height: 2150 }); await page.evaluate(() => { scrollTo(0, 0); document.querySelector('#toasts').innerHTML = ''; }); await page.waitForTimeout(500); await shot('calc_6_resultado'); await page.setViewportSize({ width: 1440, height: 900 });
+  await page.fill('#calc-fecha', '2026-12-29'); check('Si cambia un dato, avisa que el saldo ya no corresponde', await page.isVisible('.cr-vieja')); await page.fill('#calc-fecha', '2026-12-28'); check('Si lo regresa, el aviso se quita', !(await page.isVisible('.cr-vieja')));
+  const [dl2] = await Promise.all([page.waitForEvent('download', { timeout: 8000 }), page.click('[data-calc-pdf]')]); check('PDF con los reportes subidos', dl2.suggestedFilename() === 'Saldo_909001_20261228.pdf');
+  check('Los reportes de los avisos no cambiaron', JSON.stringify([m.sheets.Cache_Rep1.grid, m.sheets.Cache_Rep9.grid]) === avisosAntes);
+  await page.evaluate(() => { irA('hoy'); calcOlvidar(); irA('calc'); }); await page.waitForSelector('.calc-reps li.ok'); check('Al volver a la Calculadora siguen los reportes subidos', (await page.$$('.calc-reps li.ok')).length === 3);
+  await page.setViewportSize({ width: 390, height: 800 }); await page.fill('#calc-q', '909001'); await page.click('#calc-sug [data-calc-sel="909001"]'); await page.waitForSelector('.calc-sel .cs-info'); await page.fill('#calc-tasa', '36'); await page.fill('#calc-fecha', '2026-12-28'); await page.click('[data-calc-pena="si"]'); await page.click('[data-calc-calcular]'); await page.waitForSelector('#calc-res .cr-total');
+  check('Móvil con resultado: sin desbordar', await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)); await page.screenshot({ path: OUT + '/calc_7_movil.png', fullPage: true });
+  await page.click('[data-calc-fuente="plataforma"]'); await page.waitForSelector('#calc-q'); check('Se puede regresar a los reportes de la plataforma', /Rep9 del 17\/12\/2026/.test(await txt('.calc-paso')));
   await page.setViewportSize({ width: 390, height: 800 }); await page.evaluate(() => { S.calc = null; irA('calc'); }); await page.waitForSelector('#calc-q');
   check('Móvil: sin desbordar horizontalmente', await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
   await shot('calc_4_movil');

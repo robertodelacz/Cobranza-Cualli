@@ -50,32 +50,57 @@ t('calcular: sin tasa en catálogo ni manual, avisa o estima, no truena', () => 
 t('aviso si el Rep9 no es de hoy', () => { assert.ok(R.avisosPlataforma.some(a => /Rep9 es del/.test(a)) || R.contexto.corte9 >= '2026-08-26'); });
 console.log(ok + ' ok');
 // El motor dentro de la plataforma debe dar lo mismo que la calculadora independiente (Calculo.gs de Roberto)
-const orig = (() => { const src = fs.readFileSync('/mnt/user-data/uploads/980c4144-attachment.txt', 'utf8'); const mod = { exports: {} }; new Function('module', 'exports', src)(mod, mod.exports); return mod.exports; })();
-t('igual al Calculo.gs original en 25 líneas (con y sin pena)', () => {
-  const { m: mm } = escenario();
-  const filas = m.run('(function(){var r=calcReportes_();return {rep9:r.rep9,rep1:r.rep1,c:r.c9.fechaKey}})()');
-  const f = JSON.parse(JSON.stringify(filas)); let n = 0;
-  f.rep9.filter(x => (Number(x['*SALDO TOTAL']) || 0) > 0).slice(0, 25).forEach(x => {
-    const lin = Number(x['Línea de crédito']);
-    [false, true].forEach(pena => {
-      const base = { linea: lin, fechaCorte: f.c, fechaPromesa: '2026-09-10', rep9: f.rep9, rep1: f.rep1, rep11: [], tasaManual: 0.36, tasaOrigen: 'x', pena: { aplica: pena, porcentaje: pena ? 0.01 : 0 } };
-      const a = orig.calcularSaldo(base);
-      const b = m.plain(m.run(`calcSaldo({linea:'${lin}', fechaPromesa:'2026-09-10', tasa:0.36, pena:{aplica:${pena}, porcentaje:${pena ? 0.01 : 0}}})`));
-      assert.strictEqual(!!a.ok, !!b.ok, lin + ': ' + (a.error || '') + '|' + (b.error || ''));
-      if (a.ok) { assert.strictEqual(b.resumen.total, a.resumen.total, 'línea ' + lin); n++; }
-    });
+
+// ── Mismos importes que la calculadora independiente de Roberto (Calculo_referencia.js es su Calculo.gs, sin cambios) ──
+const REF = require('./Calculo_referencia.js');
+const { rows9, d } = escenario();
+const aObj = (enc, filas) => filas.map(f => { const o = {}; enc.forEach((h, i) => { if (h && !(h in o)) o[h] = f[i] === undefined ? null : f[i]; }); return o; });
+const rep9 = aObj(rows9[0], rows9.slice(1)), num = v => Number(String(v).replace(/[^\d.-]/g, '')) || 0;
+const FC = '2026-08-26', masDias = n => new Date(Date.UTC(2026, 7, 26) + n * 864e5).toISOString().slice(0, 10);
+// Rep1 y Rep11 inventados con la forma del SAP: el Rep1 sin columna de línea (solo contrato y nombre) y el Rep11 con capital por contrato.
+const rep1 = [], rep11 = [];
+rep9.forEach((f, i) => {
+  const L = num(f['Línea de crédito']), cv = num(f['Cap. Vigente']);
+  [0, 1].forEach(k => {
+    const c = 400000000 + i * 10 + k;
+    rep1.push({ 'No. Contrato': c, 'Nombre de Cliente': f['Nombre Cliente'], 'Fecha Vencimiento': masDias([-3, 0, 4, 9, 40][(i + k) % 5]), 'Capital': Math.round(cv / 10) + k, 'Interés': 1000 + i, 'IVA': i % 3 ? 0 : 160, 'Otros': 0 });
+    if ((i + k) % 4) rep11.push({ 'NUM. CONTRATO': c, 'Proy. Financiero': L, 'CAP. VIGENTE': Math.round(cv / 2), 'DIAS VENCIDO': i % 3 ? (i * 7) % 60 : 0 });
   });
-  assert.ok(n >= 20, 'comparadas ' + n);
 });
-// PDF
-const U = require('./load').Utilities; const nb = U.newBlob;
-U.newBlob = (s, tipo, nombre) => ({ tipo, nombre, html: s, getAs(t) { return { getBytes: () => Buffer.from('%PDF-1.4 fake ' + t), html: s }; }, getBytes: () => Buffer.from(s) });
-const PD = m.plain(m.run(`calcPdf({linea:'${vencida.linea}', fechaPromesa:'2026-08-31', tasa:0.36, pena:{aplica:true, porcentaje:0.01}})`));
-t('PDF: devuelve nombre y contenido en base64', () => { assert.ok(PD.ok, PD.error); assert.ok(/^Saldo_\d+_20260831\.pdf$/.test(PD.nombre), PD.nombre); assert.ok(Buffer.from(PD.base64, 'base64').toString().startsWith('%PDF')); });
-const H = m.run(`calcPdfHtml_(calcSaldo_({linea:'${vencida.linea}', fechaPromesa:'2026-08-31', tasa:0.36, pena:{aplica:true, porcentaje:0.01}}), {moneda:'MXN'})`);
-t('PDF: trae cliente, total, composición y la pena', () => { assert.ok(/SALDO TOTAL A PAGAR/.test(H) && /Saldo proyectado al 31\/08\/2026/.test(H) && /Cómo se compone/.test(H) && /Sí, 1% mensual/.test(H)); });
-t('PDF: usa el amarillo de Cualli y nunca el azul', () => { assert.ok(/#FDB913/i.test(H)); assert.ok(!/364494|0b3d73/i.test(H)); });
-t('PDF: el total del PDF es el del cálculo', () => { const tot = m.plain(m.run(`calcSaldo_({linea:'${vencida.linea}', fechaPromesa:'2026-08-31', tasa:0.36, pena:{aplica:true, porcentaje:0.01}})`)).resumen.total; assert.ok(H.indexOf(tot.toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ',')) >= 0); });
-t('PDF: sin línea da error claro, no excepción', () => { const r = m.plain(m.run(`calcPdf({})`)); assert.strictEqual(r.ok, false); assert.ok(r.error); });
-t('PDF: escapa HTML en el nombre', () => { const s = m.run(`calcEsc_('<b>x</b> & "y"')`); assert.ok(!/<b>/.test(s)); });
-U.newBlob = nb;
+const lin = x => num(x['Línea de crédito']);
+// Igual que la pantalla: solo viajan los renglones del cliente.
+const recorte = f => { const id = String(f['Num. Cliente_ID']), r9 = rep9.filter(x => x === f || String(x['Num. Cliente_ID']) === id), ls = new Set(r9.map(lin)), r1 = rep1.filter(x => x['Nombre de Cliente'] === f['Nombre Cliente']), cs = new Set(r1.map(x => x['No. Contrato']));
+  return { fechaCorte: FC, rep9: r9, rep1: r1, rep11: rep11.filter(x => ls.has(x['Proy. Financiero']) || cs.has(x['NUM. CONTRATO'])), hayRep1: true, hayRep11: true, rep1Hasta: masDias(40) }; };
+const claves = ['resumen', 'conceptos', 'vigente', 'vencido', 'vencidoDetalle', 'desglose', 'cierre', 'traslado', 'advertencias', 'rep1Incluidos', 'rep1Excluidos', 'proyeccion'];
+const PARTE = process.env.PARTE ? Number(process.env.PARTE) : null, MIN = PARTE === null ? 400 : 100;   // PARTE=0..3 corre una cuarta parte, para lanzarlas a la vez
+const comparar = (pena, inh) => { let n = 0;
+  rep9.filter((f, i) => PARTE === null || i % 4 === PARTE).forEach(f => [1, 10, 35].forEach(k => {
+    const base = { linea: lin(f), fechaPromesa: masDias(k) }, pr = Object.assign({}, base, { fechaCorte: FC, rep9, rep1, rep11, tasaManual: 0.36, tasaOrigen: 'Captura manual', pena: Object.assign({}, pena, { diasInhabiles: inh }) });
+    const suyo = REF.calcularSaldo(pr); if (suyo.ok) suyo.proyeccion = REF.proyectarPagoTardio(pr);
+    const mio = m.plain(m.run('calcSaldo(' + JSON.stringify(Object.assign({}, base, { tasa: 0.36, tasaOrigen: 'Captura manual', pena, reportes: recorte(f) })) + ')'));
+    assert.strictEqual(mio.ok, suyo.ok, base.linea + ' ' + mio.error + ' / ' + suyo.error);
+    if (suyo.ok) { claves.forEach(c => assert.deepStrictEqual(mio[c], JSON.parse(JSON.stringify(suyo[c])), base.linea + ' +' + k + ' ' + c)); n++; }
+  }));
+  return n; };
+t('igual que su calculadora, todas las líneas del Rep9: sin pena', () => { const n = comparar({ aplica: false }, []); assert.ok(n > MIN, String(n)); console.log('   ' + n + ' cálculos idénticos'); });
+t('igual que su calculadora: con pena en días naturales', () => { const n = comparar({ aplica: true, porcentaje: 0.01, modoDias: 'naturales' }, []); assert.ok(n > MIN); console.log('   ' + n + ' cálculos idénticos'); });
+t('igual que su calculadora: con pena en días hábiles y los mismos inhábiles', () => {
+  const cal = m.plain(m.run("calcInhabiles_('2026-06-01','2027-03-31')")); assert.deepStrictEqual(cal.slice(0, 2), ['2026-09-16', '2026-11-02']);
+  const n = comparar({ aplica: true, porcentaje: 0.01, modoDias: 'habiles', comisionCubiertaHasta: '2026-08-20' }, cal); assert.ok(n > MIN); console.log('   ' + n + ' cálculos idénticos'); });
+t('misma tasa sugerida que su calculadora', () => { let con = 0; rep9.forEach(f => { const e = JSON.parse(JSON.stringify(REF.estimarTasa({ linea: lin(f), fechaCorte: FC, rep9, rep1, rep11 }))), p = m.plain(m.run('calcPreparar(' + JSON.stringify({ linea: lin(f), reportes: recorte(f) }) + ')')); assert.ok(p.ok, p.error); assert.strictEqual(p.tasaSugerida ? p.tasaSugerida.tasa : null, e.ok ? e.tasa : null); if (e.ok) con++; }); console.log('   ' + con + ' con tasa estimada'); });
+t('subir reportes no toca nada de la plataforma', () => {
+  const foto = () => JSON.stringify(['Cache_Rep1', 'Cache_Rep9', 'Config', 'Tasas', 'Bitacora_Envios'].map(k => m.sheets[k] && m.sheets[k].grid)); const a = foto(), f = rep9[3], x = JSON.stringify({ linea: lin(f), fechaPromesa: masDias(5), tasa: 0.36, reportes: recorte(f) });
+  assert.ok(m.run('calcSaldo(' + x + ')').ok); m.run('calcPreparar(' + x + ')'); assert.strictEqual(foto(), a); assert.strictEqual(m.mails.length, 0);
+});
+t('reportes subidos sin Rep9 o sin fecha: error claro', () => {
+  assert.ok(/Rep9 que subiste/.test(m.run("calcSaldo({linea:'101199', fechaPromesa:'2026-09-01', tasa:0.36, reportes:{fechaCorte:'2026-08-26'}})").error));
+  assert.ok(/fecha en que se bajaron/.test(m.run("calcSaldo({linea:'101199', fechaPromesa:'2026-09-01', tasa:0.36, reportes:{rep9:[{}]}})").error));
+});
+t('Maestro: tipo de crédito, contrato y pena; texto en la columna de pena cuenta como 0', () => {
+  m.run(`SpreadsheetApp = { openById: () => ({ getSheets: () => [{ getSheetId: () => 1105318301, getLastColumn: () => 6, getLastRow: () => 4, getRange: (r, c, n, k) => ({ getValues: () => [
+    ['Cliente', 'No. de Contrato', 'Tipo de Crédito', 'Tipo de Contrato', 'Pena por pago tardio', 'Tipo de Crédito'], ['UNO', 101199, '', 'Cuenta  Corriente', 0.01, 'Simple'], ['DOS', 101200, 'Revolvente', 'Cuenta corriente', 'Adelanto', ''], ['TRES', 101201, 'Simple', 'Simple', '1%', '']].slice(r - 1, r - 1 + n).map(f => f.slice(c - 1, c - 1 + k)) }) }] }) }`);
+  const q = l => m.plain(m.run('calcMaestroLinea_(' + l + ')'));
+  assert.deepStrictEqual(q(101199), { ok: true, encontrado: true, tipoCredito: 'Simple', tipoContrato: 'Cuenta Corriente', esCuentaCorriente: true, discrepancia: true, pena: 0.01 });
+  assert.strictEqual(q(101200).pena, 0); assert.strictEqual(q(101200).discrepancia, false); assert.strictEqual(q(101201).esCuentaCorriente, false); assert.strictEqual(q(101201).pena, 0.01); assert.strictEqual(q(5).encontrado, false);
+});
+t('PDF: trae el saldo vencido por concepto y el total', () => { const f = rep9.find(x => num(x['Cap. Vencido']) > 0), h = m.run('(function(p){ const r = calcSaldo_(p); return calcPdfHtml_(r, { moneda: r.contexto.moneda }); })(' + JSON.stringify({ linea: lin(f), fechaPromesa: masDias(5), tasa: 0.36, reportes: recorte(f) }) + ')'); assert.ok(/Saldo vencido al 31\/08\/2026/.test(h) && /Capital vencido/.test(h) && /SALDO TOTAL A PAGAR/.test(h) && !/undefined|NaN/.test(h)); });
