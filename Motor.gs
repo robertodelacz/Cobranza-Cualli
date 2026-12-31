@@ -265,9 +265,9 @@ function calcularCola_(opts) {
     if (contacto && contacto.duplicado) alertas.push({ codigo: 'CONTACTO_DUPLICADO', nivel: 'warn', texto: 'La línea está repetida en el catálogo de correos; se usó la primera.' });
     if (Math.abs(cuota - importe) > 0.01) alertas.push({ codigo: 'IMPORTE_NO_CUADRA', nivel: 'warn', texto: 'Capital + interés + otros + IVA ($' + cuota.toFixed(2) + ') no coincide con el Importe del Rep1 ($' + importe.toFixed(2) + ').' });
     if (!primera) alertas.push({ codigo: 'VENCIDO_EN_PRIMERA', nivel: 'info', texto: 'La línea tiene otra cuota antes: el saldo vencido va en esa.' });
-    if (accion === 'VISPERA' && reg.previo && Math.abs(total - reg.previo.total) > 0.01) {
-      alertas.push({ codigo: 'MONTO_CAMBIO', nivel: 'info', texto: 'El monto cambió contra el aviso 1: de $' + reg.previo.total.toFixed(2) + ' a $' + total.toFixed(2) + '.' });
-    }
+    // El importe ya no es el que se le avisó al cliente: se señala desde que el segundo aviso está en espera, no hasta el día que sale.
+    let cambioMonto = (accion === 'VISPERA' || estado === 'ESPERA_VISPERA') ? cambioDeMonto_(reg.ultimo || reg.previo, total, desglose, primera) : null;
+    if (cambioMonto) alertas.push({ codigo: 'MONTO_CAMBIO', nivel: 'info', texto: textoCambioMonto_(cambioMonto, moneda1) });
     if (ajustesAplicados.length) alertas.push({ codigo: 'CON_AJUSTES', nivel: 'info', texto: 'Incluye ' + ajustesAplicados.length + ' ajuste(s) de saldo.' });
 
     if (accion) {
@@ -282,11 +282,11 @@ function calcularCola_(opts) {
     let descarte = null, accionDescartada = null;
     if (proximoAviso) {
       const d = descartes.get(key + '|' + proximoAviso);
-      if (d) { descarte = d; accionDescartada = proximoAviso; accion = null; estado = 'DESCARTADA'; }
+      if (d) { descarte = d; accionDescartada = proximoAviso; accion = null; estado = 'DESCARTADA'; cambioMonto = null; }
     }
 
     const esFondeo = fondeo.has(linea);
-    if (esFondeo) { estado = 'FONDEO'; accion = null; programadaPara = null; nota = 'Línea de fondeo: no se avisa.'; }
+    if (esFondeo) { cambioMonto = null; estado = 'FONDEO'; accion = null; programadaPara = null; nota = 'Línea de fondeo: no se avisa.'; }
     const tieneVencido = (capVencido + intVencidos + moratoriosAcum + moratoriosProy) > 0.005;
     return {
       key: key, linea: linea, cliente: (contacto && contacto.cliente) || nombreRep1 || (x9 ? String(x9[REP9.NOMBRE] || '') : ''),
@@ -294,7 +294,7 @@ function calcularCola_(opts) {
       nombreRep1: nombreRep1, moneda: moneda1, fechaNominal: c.nominal, fechaPago: c.pago, diasHabiles: dh,
       estado: estado, accion: accion, programadaPara: programadaPara, nota: nota, proximoAviso: proximoAviso, descarte: descarte, accionDescartada: accionDescartada,
       calendario: calendarioAvisos_(c.nominal, dh, reg, dias, hoy, vigenciaHasta),
-      previo: reg.previo, vispera: reg.vispera, reenvios: reg.reenvios, ultimo: reg.ultimo,
+      previo: reg.previo, vispera: reg.vispera, reenvios: reg.reenvios, ultimo: reg.ultimo, cambioMonto: cambioMonto,
       bloqueos: bloqueos, alertas: alertas, destinatarios: destinatarios, cuentaSTP: contacto ? contacto.stp : '',
       tasaContrato: tasaContrato, tasaMoratoria: tasaMoratoria, diasProy: Math.max(0, diasProy),
       desglose: desglose, traza: traza, ajustes: ajustesAplicados, plantilla: tieneVencido ? 'B' : 'A',
@@ -305,6 +305,37 @@ function calcularCola_(opts) {
   frescura.permitirViejos = permitirViejos; frescura.topeRep9 = topeRep9;
   return { ok: true, hoy: hoy, esHabil: esHabil_(hoy), fechaSimulada: fechaSimulada_(), frescura: frescura, vigenciaHasta: vigenciaHasta,
            dias: dias, longitud: L, items: items, stats: estadisticas_(items), advertencias: advertencias.slice(0, 50) };
+}
+
+/**
+ * Diferencia entre lo último que se le avisó al cliente y lo que saldría ahora. null si es menor a un peso.
+ * partes dice qué concepto se movió (la bitácora guarda cuota, saldo vencido y moratorios de cada aviso).
+ */
+function cambioDeMonto_(antes, total, d, primera) {
+  if (!antes || Math.abs(total - antes.total) < 1) return null;
+  const ahora = { cuota: d.cuota, vencido: round2_(d.capVencido + d.intVencidos), moratorios: round2_(d.moratoriosAcum + d.moratoriosProy) };
+  const partes = [];
+  if (antes.cuota > 0) {                                  // avisos viejos sin desglose: solo se compara el total
+    [['cuota', 'Cuota del periodo'], ['vencido', 'Saldo vencido'], ['moratorios', 'Moratorios']].forEach(p => {
+      if (Math.abs(ahora[p[0]] - antes[p[0]]) > 0.01) partes.push({ concepto: p[1], antes: antes[p[0]], ahora: ahora[p[0]] });
+    });
+    const resto = round2_((total - ahora.cuota - ahora.vencido - ahora.moratorios) - (antes.total - antes.cuota - antes.vencido - antes.moratorios));
+    if (Math.abs(resto) > 0.01) partes.push({ concepto: 'Ajustes de saldo', antes: 0, ahora: resto });
+  }
+  return { antes: antes.total, ahora: total, diferencia: round2_(total - antes.total), fecha: antes.fechaKey, partes: partes,
+           enOtraCuota: !primera && antes.vencido > 0.01 && ahora.vencido < 0.01 };
+}
+
+function montoTxt_(n, moneda) {
+  const p = Math.abs(Number(n) || 0).toFixed(2).split('.');
+  return (n < 0 ? '-' : '') + (moneda === 'USD' ? 'US$' : '$') + p[0].replace(/\B(?=(\d{3})+(?!\d))/g, ',') + '.' + p[1];
+}
+
+function textoCambioMonto_(c, moneda) {
+  const m = n => montoTxt_(n, moneda);
+  return 'El importe ' + (c.diferencia < 0 ? 'bajó ' : 'subió ') + m(Math.abs(c.diferencia)) + ' desde el aviso anterior: de ' + m(c.antes) + ' a ' + m(c.ahora) + '.' +
+    (c.partes.length ? ' ' + c.partes.map(p => p.concepto === 'Ajustes de saldo' ? p.concepto + ': ' + m(p.ahora) : p.concepto + ': de ' + m(p.antes) + ' a ' + m(p.ahora)).join('. ') + '.' : '') +
+    (c.enOtraCuota ? ' El saldo vencido ahora va en otra cuota de la misma línea que vence antes.' : '');
 }
 
 function estadisticas_(items) {

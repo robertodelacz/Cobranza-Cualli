@@ -2464,6 +2464,19 @@ a.btn { text-decoration: none; }
   .cd-g .cd-i { padding-left: 0; } .calc-seg button { padding: 9px 12px; }
 }
 
+/* Segundos avisos que cambiaron de importe */
+.cambio-monto { margin: 18px 0; border-color: #F1D68A; border-left: 5px solid var(--amarillo, #F2B705); }
+.cambio-monto h3 { display: flex; align-items: center; gap: 8px; }
+.cambio-monto h3 svg { width: 20px; height: 20px; flex: none; color: var(--amarillo-tinta); }
+.cm-fila { display: grid; grid-template-columns: minmax(180px, 1.2fr) minmax(210px, 1fr) minmax(200px, 1.6fr) auto; gap: 6px 20px; align-items: center; padding: 12px 20px; border-top: 1px solid var(--g200); }
+.cm-quien b, .cm-quien small, .cm-monto > span, .cm-monto small { display: block; }
+.cm-quien small, .cm-monto small, .cm-pq { color: var(--g600); font-size: 13.5px; }
+.cm-monto s { color: var(--g600); margin-right: 6px; } .cm-monto b { font-size: 16px; }
+.cm-pq { margin: 0; } .cm-acc { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.cm-mas > summary { cursor: pointer; padding: 12px 20px; border-top: 1px solid var(--g200); font-weight: 600; }
+@media (max-width: 1100px) { .cm-fila { grid-template-columns: 1fr 1fr; } .cm-pq { grid-column: 1 / -1; } .cm-acc { grid-column: 1 / -1; justify-content: flex-start; } }
+@media (max-width: 560px) { .cm-fila { grid-template-columns: 1fr; padding: 12px 16px; } }
+
 /* ═══ CELULAR (hasta 760 px) ═════════════════════════════════════════════════
    Todo lo de aquí va dentro de la consulta de ancho: en computadora no cambia nada. */
 .btn-menu, .menu-m { display: none; }

@@ -240,6 +240,7 @@ function avisoVisperaDescarga() {
   const hoy = hoyKey_();
   if (!esHabil_(hoy)) return;
   const sig = siguienteHabil_(addDays_(hoy, 1));
+  try { avisarCambiosMonto_(hoy, sig); } catch (e) { logErr_('aviso de importes que cambiaron', e); }
   if (!rep1FaltaManana_(sig)) return;
   const v = ventanaDescarga_(sig);
   const manana = sig === addDays_(hoy, 1);
@@ -307,10 +308,30 @@ function advertirEnvioConSaldosViejos_(s) {
   notificarEquipo_('⚠️ Hoy saldrán avisos con saldos que no son de hoy', lineas, true, fechaChatLarga_(hoyKey_()));
 }
 
+/**
+ * Segundos avisos que saldrán con un importe distinto al que ya se le avisó al cliente. Se avisa la tarde anterior
+ * (todo lo que sale hasta el siguiente día hábil, incluidos fines de semana e inhábiles) y por la mañana, antes del envío.
+ */
+function avisarCambiosMonto_(hoy, hasta) {
+  const calc = calcularCola_();
+  if (!calc.ok) return 0;
+  const sale = i => i.accion ? hoy : i.programadaPara;
+  const lista = calc.items.filter(i => i.cambioMonto && sale(i) && sale(i) <= hasta)
+    .sort((a, b) => Math.abs(b.cambioMonto.diferencia) - Math.abs(a.cambioMonto.diferencia));
+  if (!lista.length) return 0;
+  const MAX = 12, n = lista.length;
+  const lineas = ['Revísalos antes de que salgan. Si el importe no es correcto, toca “No enviar” o ajusta el saldo.'];
+  lista.slice(0, MAX).forEach(i => lineas.push('## ' + i.cliente, '• Línea ' + i.linea + ', sale ' + (sale(i) === hoy ? '*hoy*' : 'el *' + fechaChat_(sale(i)) + '*') + ' — ' + textoCambioMonto_(i.cambioMonto, i.moneda)));
+  if (n > MAX) lineas.push('_Y ' + (n - MAX) + ' más en Inicio._');
+  notificarEquipo_('⚠️ ' + (n === 1 ? 'Un segundo aviso cambió' : n + ' segundos avisos cambiaron') + ' de importe', lineas, true, fechaChatLarga_(hoy), 'Plataforma');
+  return n;
+}
+
 /** Segundo aviso: si ya pasó la hora límite y los reportes no están cargados. */
 function escalarDescarga() {
   const s = situacionDescarga_(), t = s.t;
   if (!t.esHabil) return;
+  try { avisarCambiosMonto_(t.hoy, t.hoy); } catch (e) { logErr_('aviso de importes que cambiaron', e); }
   try { advertirEnvioConSaldosViejos_(s); } catch (e) { logErr_('aviso previo al envío automático', e); }
   if (s.semana) {
     if (!s.faltan.length) return;

@@ -675,7 +675,7 @@ function leerBitacoraMapa_() {
   const total = sh.getLastRow() - 2;
   const filas = Math.min(total, 6000);
   const ini = sh.getLastRow() - filas + 1;
-  sh.getRange(ini, 1, filas, 9).getValues().forEach(r => {
+  sh.getRange(ini, 1, filas, 17).getValues().forEach(r => {
     const status = String(r[7] || '');
     if (status !== 'ENVIADO') return;
     const linea = normLinea_(r[3]);
@@ -688,7 +688,7 @@ function leerBitacoraMapa_() {
     let e = map.get(key);
     if (!e) { e = { previo: null, vispera: null, ultimo: null, reenvios: 0 }; map.set(key, e); }
     const tipo = String(r[2] || '');
-    const reg = { fechaKey: tsKey, total: num_(r[6]), tipo: tipo };
+    const reg = { fechaKey: tsKey, total: num_(r[6]), tipo: tipo, cuota: num_(r[14]), vencido: num_(r[15]), moratorios: num_(r[16]) };
     if (esTipoPrevio_(tipo)) { if (!e.previo || tsKey < e.previo.fechaKey) e.previo = reg; }
     else if (esTipoVispera_(tipo)) { if (!e.vispera || tsKey < e.vispera.fechaKey) e.vispera = reg; }
     else if (tipo === 'REENVIO') e.reenvios++;

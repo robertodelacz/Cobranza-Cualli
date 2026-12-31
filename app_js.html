@@ -684,6 +684,27 @@ function panoramaHTML() {
   return barras ? '<div class="panorama">' + barras + kpisHoyHTML() + '</div>' : '<div style="margin-top:18px">' + kpisHoyHTML() + '</div>';
 }
 
+/* Segundos avisos cuyo importe ya no es el que se le avisó al cliente: se ven desde que están en espera, no el día que salen. */
+const cambiosMonto = () => S.cola && S.cola.ok ? S.cola.items.filter(i => i.cambioMonto).sort((a, b) => (a.accion ? '' : a.programadaPara || '9') < (b.accion ? '' : b.programadaPara || '9') ? -1 : (a.accion ? '' : a.programadaPara || '9') > (b.accion ? '' : b.programadaPara || '9') ? 1 : Math.abs(b.cambioMonto.diferencia) - Math.abs(a.cambioMonto.diferencia)) : [];
+const difMonto = i => { const c = i.cambioMonto; return (c.diferencia < 0 ? 'Baja ' : 'Sube ') + dinero(Math.abs(c.diferencia), i.moneda); };
+function porqueCambio(i) {
+  const c = i.cambioMonto, m = n => dinero(n, i.moneda);
+  const p = c.partes.map(x => x.concepto === 'Ajustes de saldo' ? 'Ajustes de saldo: ' + m(x.ahora) : x.concepto + ': de ' + m(x.antes) + ' a ' + m(x.ahora));
+  if (c.enOtraCuota) p.push('El saldo vencido ahora va en otra cuota de la misma línea que vence antes');
+  return p.length ? p.join('. ') + '.' : 'El aviso anterior no guardó su desglose; abre el cálculo para compararlo.';
+}
+function cambiosMontoHTML() {
+  const l = cambiosMonto(); if (!l.length) return '';
+  const manana = new Date(+pk(S.cola.hoy) + 864e5).toISOString().slice(0, 10);
+  const sale = i => i.accion ? 'Sale hoy' : i.programadaPara === manana ? 'Sale mañana' : 'Sale el ' + dLarga(i.programadaPara);
+  const fila = i => '<div class="cm-fila"><div class="cm-quien"><b>' + esc(i.cliente) + '</b><small>Línea ' + esc(i.linea) + ' · ' + esc(sale(i)) + '</small></div>' +
+    '<div class="cm-monto"><span class="num"><s>' + dinero(i.cambioMonto.antes, i.moneda) + '</s> <b>' + dinero(i.cambioMonto.ahora, i.moneda) + '</b></span><small>' + esc(difMonto(i)) + '</small></div>' +
+    '<p class="cm-pq">' + esc(porqueCambio(i)) + '</p>' +
+    '<div class="cm-acc"><button class="btn chico" data-cm-ver="' + esc(i.key) + '">Ver cálculo</button>' + (can('enviar') ? '<button class="btn texto chico" data-descartar="' + esc(i.key) + '">No enviar</button>' : '') + '</div></div>';
+  return '<div class="panel cambio-monto" role="status"><div class="panel-cab"><div><h3>' + ico('warn') + (l.length === 1 ? 'Un segundo aviso cambió de importe' : l.length + ' segundos avisos cambiaron de importe') + '</h3><p>El cliente ya recibió un primer aviso con otra cantidad. Revísalo antes de que salga el segundo.</p></div></div>' +
+    l.slice(0, 5).map(fila).join('') + (l.length > 5 ? '<details class="cm-mas"><summary>Ver ' + (l.length - 5) + ' más</summary>' + l.slice(5).map(fila).join('') + '</details>' : '') + '</div>';
+}
+
 function pendientesHTML() {
   if (!(S.cola && S.cola.ok)) return '';
   const g = grupos(), lista = g.bloqueadas.concat(g.revisar);
@@ -909,6 +930,7 @@ function pintarHoy() {
     (tourVisto() ? '' : '<button class="link-tuto" id="ver-tutorial">' + icoI('ayuda') + 'Primera vez aquí: ver el tutorial (3 minutos)</button>') + '</div>' + arcoDiaHTML(P) + '</div>' +
     (P.ahora === 0 ? '<div class="pasos pasos-mini" role="list" aria-label="Tu día">' + P.p.map(x => '<span class="pm" role="listitem">' + ico('ok') + esc(x.n === 1 ? 'Reportes al día' : x.n === 2 ? 'Nada por revisar' : 'Hoy no sale ningún aviso') + '</span>').join('') + '</div>'
       : '<div class="pasos" role="list" aria-label="Tu día en tres pasos">' + pasos + '</div>' + detallePasoHTML(P, t)) +
+    cambiosMontoHTML() +
     panoramaHTML() +
     '<div id="cobertura-root" class="cobertura-root"></div>' +
     '<details class="plegable"><summary>' + ico('info') + '<h3>Más detalles</h3><span class="cuantos">Reportes cargados y cartera</span><span class="mas">Ver ' + ico('abajo') + '</span></summary><div class="panel-cuerpo">' + masCargas + carteraResumenHTML() + '</div></details>';
@@ -1108,6 +1130,7 @@ function abrirTour(i) {
 function enlazarGeneral(raiz) {
   $$('[data-ir]', raiz).forEach(b => b.addEventListener('click', () => irA(b.dataset.ir)));
   $$('[data-copiar]', raiz).forEach(b => b.addEventListener('click', () => copiar(b.dataset.copiar)));
+  $$('[data-cm-ver]', raiz).forEach(b => b.addEventListener('click', () => abrirCuota(b.dataset.cmVer)));
   $$('tr[data-cuota]', raiz).forEach(f => f.addEventListener('click', () => abrirCuota(f.dataset.cuota)));
   $$('[data-av-ir]', raiz).forEach(b => b.addEventListener('click', () => { S.avTab = b.dataset.avIr; irA('avisos'); }));
   enlazarDescartes(raiz);
@@ -1555,6 +1578,7 @@ function pintarAvisos() {
   if (caducos && viejosOk()) h += '<div class="banner" style="margin-bottom:6px">' + ico('warn') + '<span><b>Hoy salen con saldos de otro día.</b> ' + esc(textoViejos(c)) + '</span><button class="btn chico" data-ir="reportes">Actualizar con el Rep9 de hoy</button></div>';
   else if (caducos) h += '<div class="banner" style="margin-bottom:6px">' + ico('warn') + '<span>' + esc(c.frescura.permitirViejos ? 'No se puede enviar nada todavía: el Rep9 cargado es demasiado viejo (más de ' + pl(c.frescura.topeRep9, 'día hábil', 'días hábiles') + '). Carga el de hoy.' : textoCaducos(c)) + '</span><button class="btn chico" data-ir="reportes">Cargar reportes</button></div>';
 
+  h += cambiosMontoHTML();
   h += '<div class="av-tabs" role="tablist" aria-label="Clasificación de los avisos">' + tabs.map(t =>
     '<button class="av-tab ' + t[3] + '" role="tab" aria-selected="' + (tab === t[0]) + '" data-avtab="' + t[0] + '"><b class="num">' + (cuenta[t[0]] === undefined ? g.descartadas.length : cuenta[t[0]]) + '</b><span class="tx"><strong>' + t[1] + '</strong><small>' + esc(t[2]) + '</small></span></button>').join('') + '</div>';
 
@@ -1973,7 +1997,7 @@ async function abrirCuota(key) {
   if (dsc) hist.push('Descartado por ' + (dsc.usuario || '').split('@')[0] + ' el ' + dsc.fecha + '. Motivo: ' + (MOTIVO_DESC_TXT[dsc.motivo] || dsc.motivo) + (dsc.detalle ? ' — ' + dsc.detalle : '') + '.');
   const avs = i.bloqueos.map(b => ico('error') + '<span>' + esc(textoMotivo(b.codigo, b.texto)) + '</span>')
     .concat(i.alertas.filter(a => a.nivel === 'warn').map(a => ico('warn') + '<span>' + esc(textoMotivo(a.codigo, a.texto)) + '</span>'))
-    .concat(i.alertas.filter(a => a.nivel !== 'warn').map(a => ico('info') + '<span>' + esc(a.texto) + '</span>'))
+    .concat(i.alertas.filter(a => a.nivel !== 'warn').map(a => ico(a.codigo === 'MONTO_CAMBIO' ? 'warn' : 'info') + '<span>' + esc(a.texto) + '</span>'))
     .concat(hist.map(x => ico('info') + '<span>' + esc(x) + '</span>'));
   cuerpo.innerHTML =
     '<div class="bloque"><div class="grande-num num">' + dinero(i.total, i.moneda) + '<small>' + i.moneda + '</small></div><p style="margin-top:8px">Paga el <b>' + dLarga(i.fechaPago) + '</b>.</p><p style="margin-top:8px">' + chipAviso(i) + ' <span style="color:var(--g600);font-size:14px">' + esc(estadoTxt) + '</span></p></div>' +
@@ -2018,7 +2042,7 @@ function confirmarEnvio(keys) {
   }
   const items = keys.map(k => S.cola.items.find(i => i.key === k)).filter(Boolean);
   if (!items.length) return;
-  const rev = items.filter(i => i.estado === 'REVISAR');
+  const rev = items.filter(i => i.estado === 'REVISAR'), cam = items.filter(i => i.cambioMonto);
   const a1 = items.filter(i => i.accion === 'PREVENTIVO').length, a2 = items.filter(i => i.accion === 'VISPERA').length;
   const partes = [a1 ? pl(a1, 'primer aviso', 'primeros avisos') : '', a2 ? pl(a2, 'segundo aviso', 'segundos avisos') : ''].filter(Boolean).join(' y ');
   const velo = abrirModal({
@@ -2026,6 +2050,7 @@ function confirmarEnvio(keys) {
     cuerpo: '<p>' + partes + ', por <b class="num">' + esc(montosTxt(items)) + '</b>.</p>' +
       '<p style="margin-top:8px;color:var(--g600)">' + (S.estado.modoPrueba ? 'Estás en modo prueba: los correos llegan a un buzón interno, no a los clientes.' : 'Los correos saldrán a los clientes y a la copia fija configurada.') + '</p>' +
       (reportesViejos() && viejosOk() ? '<div class="banner" style="margin:14px 0 0">' + ico('warn') + '<span>' + esc(textoViejos(S.cola)) + '</span></div>' : '') +
+      (cam.length ? '<div class="banner" style="margin:14px 0 0">' + ico('warn') + '<span>' + (cam.length === 1 ? 'El importe de ' + esc(cam[0].cliente) + ' cambió desde el primer aviso: de ' + dinero(cam[0].cambioMonto.antes, cam[0].moneda) + ' a ' + dinero(cam[0].cambioMonto.ahora, cam[0].moneda) + '.' : cam.length + ' segundos avisos cambiaron de importe desde el primero: ' + cam.slice(0, 4).map(i => esc(i.cliente) + ' (' + difMonto(i).toLowerCase() + ')').join(', ') + (cam.length > 4 ? ' y ' + (cam.length - 4) + ' más' : '') + '.') + '</span></div>' : '') +
       (rev.length ? '<div class="banner" style="margin:14px 0 0">' + ico('warn') + '<span>' + (rev.length === 1 ? 'Este aviso tiene una observación: ' : rev.length + ' avisos tienen observaciones: ') + esc(motivos(rev[0]).join(' ')) + (rev.length > 1 ? ' Y otras similares.' : '') + ' Se enviarán así.</span></div>' : '') +
       '<ul class="resumen-lista">' + items.slice(0, 8).map(i => '<li><span>' + esc(i.cliente) + '</span><span class="num">' + dinero(i.total, i.moneda) + '</span></li>').join('') + (items.length > 8 ? '<li><span>y ' + (items.length - 8) + ' más</span><span></span></li>' : '') + '</ul>',
     pie: '<button class="btn" data-cerrar>Cancelar</button><button class="btn principal grande" data-ir-envio>' + icoI('enviar') + 'Enviar ' + (items.length === 1 ? 'aviso' : items.length + ' avisos') + '</button>'
