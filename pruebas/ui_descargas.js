@@ -30,7 +30,7 @@ const log = []; const check = (n, ok, x) => { log.push((ok ? 'ok   - ' : 'FALLA 
   check('Barra superior: próxima descarga', /Próxima descarga de reportes: lun 14 dic/.test(await page.textContent('#ctx-tanda')), await page.textContent('#ctx-tanda'));
   check('Hoy: sin la palabra "tanda"', !/tanda/i.test(await page.textContent('#v-hoy')));
   check('Hoy: con Rep1 vigente y Rep9 de ayer pide solo el Rep9', /Falta el Rep9 de hoy|Hoy toca descargar el Rep9/.test(await page.textContent('#v-hoy h1')), await page.textContent('#v-hoy h1'));
-  check('Tarjeta Rep1: dice hasta cuándo cubre', /Cubre los avisos hasta el miércoles 9 de diciembre/.test(await page.textContent('#v-hoy .carga-card')));
+  check('Tarjeta Rep1: dice hasta cuándo cubre', /Puedes mandar avisos hasta el miércoles 9 de diciembre/.test(await page.textContent('#v-hoy .carga-card')));
   await page.evaluate(() => irA('config')); await page.waitForSelector('.dias-chips');
   await shot('d2_config');
   const act = await page.$$eval('.dia-chip[aria-pressed="true"]', e => e.map(x => x.textContent));
