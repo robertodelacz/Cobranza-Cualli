@@ -144,21 +144,40 @@ aclaraciones +
 function textoContactoCliente_(html) {
   const tel = cfgStr_('CONTACTO_CLIENTES_TELEFONO', '').trim(), t = html ? escaparHtml_(tel) : tel, c = contactoNoreply_();
   if (!sinRespuesta_()) return 'Agradecemos su confirmación de depósito por este medio. Cualquier duda o aclaración estamos a sus órdenes' + (tel ? ' en el teléfono ' + t : '') + '.';
-  if (c.length) return 'Esta dirección no recibe respuestas. Agradecemos enviar su comprobante de depósito, o cualquier duda o aclaración, con el botón de este correo o escribiendo a: ' + (html ? escaparHtml_(c.join(', ')) : c.join(', ')) + (tel ? '. También puede llamar al ' + t : '') + '.';
+  if (c.length) return 'Agradecemos enviar su comprobante de depósito, o cualquier duda o aclaración, a: ' + (html ? escaparHtml_(c.join(', ')) : c.join(', ')) + 
+    (whatsClientes_() ? ', o por WhatsApp al ' + whatsClientes_().slice(2) : '') + (tel ? '. También puede llamar al ' + t : '') + '. Por favor no responda a este mensaje: sale de una dirección que no recibe correos.';
   if (tel) return 'Esta dirección no recibe respuestas. Para confirmar su depósito o aclarar cualquier duda, comuníquese al ' + t + '.';
   return 'Esta dirección no recibe respuestas. Para cualquier duda o aclaración, comuníquese con su ejecutivo de Financiera Cualli.';
 }
 /** Correos a los que escribe el cliente cuando el aviso sale de noreply ([] si sí puede responder o no hay correos). */
 function contactoNoreply_() { return sinRespuesta_() ? parsearDestinatarios_(cfgStr_('CONTACTO_CLIENTES_CORREO', '') || cfgStr_('REPLY_TO', '')) : []; }
 
+/** WhatsApp para comprobantes: 10 dígitos (se antepone 52) o 12 con el 52. Otra cosa = '' y no aparece. */
+function whatsClientes_() {
+  const d = cfgStr_('WHATSAPP_CLIENTES', '').replace(/\D/g, '');
+  return d.length === 10 ? '52' + d : /^52\d{10}$/.test(d) ? d : '';
+}
+
+/** Datos del aviso que ya van escritos en el mensaje del cliente, para saber de cuál habla. */
+function datosAviso_(item) {
+  const moneda = (item.moneda || 'MXN').toUpperCase();
+  return ['Aviso al que me refiero:', 'Cliente: ' + (item.cliente || item.nombreRep1 || ''), 'Línea de crédito: ' + item.linea,
+    'Fecha de vencimiento: ' + formatearFechaLarga_(item.fechaPago), 'Cantidad a pagar: ' + formatearMoney_(item.total, moneda) + ' ' + moneda].join('\r\n');
+}
+
 /**
- * Botón para escribirle al equipo. Un correo que sale de noreply no admite respuesta (Google ignora el "responder a"),
- * así que el aviso trae un botón que abre un mensaje nuevo a los correos de contacto, con el asunto ya puesto.
+ * Botones para escribirle al equipo. Un correo que sale de noreply no admite respuesta (Google ignora el "responder a"),
+ * así que el aviso abre un mensaje nuevo, por correo o por WhatsApp, con los datos del aviso ya escritos.
  */
 function botonContacto_(item, correos) {
-  if (!correos.length) return '';
-  const asunto = 'Línea ' + item.linea + ' - ' + (item.cliente || item.nombreRep1 || '');
-  return '<tr><td align="center" style="padding:4px 36px 20px 36px;"><a href="mailto:' + escaparHtml_(correos.join(',')) + '?subject=' + encodeURIComponent(asunto) + '" target="_blank" style="display:inline-block; padding:12px 26px; background-color:' + COLOR.YELLOW + '; border-radius:6px; font-family: Arial, sans-serif; font-size:14px; font-weight:bold; color:' + COLOR.GRAY_DARK + '; text-decoration:none;">Enviar comprobante o aclarar una duda</a></td></tr>\n';
+  const wa = whatsClientes_(), datos = datosAviso_(item), botones = [];
+  const boton = (url, texto, fondo, color) => '<a href="' + url + '" target="_blank" style="display:inline-block; margin:4px; padding:12px 24px; background-color:' + fondo + '; border-radius:6px; font-family: Arial, sans-serif; font-size:14px; font-weight:bold; color:' + color + '; text-decoration:none;">' + texto + '</a>';
+  if (correos.length) {
+    const asunto = 'Línea ' + item.linea + ' - ' + (item.cliente || item.nombreRep1 || '') + ' - Vencimiento ' + formatearFechaCorta_(item.fechaPago);
+    botones.push(boton('mailto:' + escaparHtml_(correos.join(',')) + '?subject=' + escaparHtml_(encodeURIComponent(asunto)) + '&amp;body=' + escaparHtml_(encodeURIComponent('Adjunto mi comprobante o escribo mi duda:\r\n\r\n\r\n' + datos)), 'Enviar comprobante por correo', COLOR.YELLOW, COLOR.GRAY_DARK));
+  }
+  if (wa) botones.push(boton('https://wa.me/' + wa + '?text=' + escaparHtml_(encodeURIComponent('Hola, envío mi comprobante o una duda.\r\n\r\n' + datos)), 'Enviar por WhatsApp', COLOR.GRAY_DARK, '#ffffff'));
+  return botones.length ? '<tr><td align="center" style="padding:0 32px 18px 32px;">' + botones.join(' ') + '</td></tr>\n' : '';
 }
 
 // ─── TEXTO PLANO ───────────────────────────────────────────────────────────

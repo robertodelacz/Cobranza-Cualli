@@ -25,6 +25,14 @@ t('noreply con REPLY_TO: sin reply-to, con botón y correos visibles; sin norepl
   assert.strictEqual(m.plain(m.run('previsualizarAviso(' + JSON.stringify(k[0]) + ')')).sinRespuesta, true);
   m.run("setConfig('ENVIO_SIN_RESPUESTA', 'FALSE')"); const h = m.plain(m.run('previsualizarAviso(' + JSON.stringify(k[0]) + ')')).html; assert.ok(/por este medio/.test(h) && !/mailto:a@/.test(h));
 });
+t('el botón trae los datos del aviso y WhatsApp solo aparece con un número válido', () => {
+  const m = build({ hoy: '2026-08-26' }); m.run("setConfig('REPLY_TO', 'a@cualli.mx')"); const k = listas(m)[0];
+  const ver = () => m.plain(m.run('previsualizarAviso(' + JSON.stringify(k) + ')')).html;
+  const h = ver(), cuerpo = decodeURIComponent(/&amp;body=([^"]*)"/.exec(h)[1].replace(/&#039;/g, "'"));
+  assert.ok(/Línea de crédito: \d+\r\nFecha de vencimiento: .+\r\nCantidad a pagar: \$[\d,.]+ MXN$/.test(cuerpo), cuerpo); assert.ok(!/wa\.me/.test(h));
+  assert.ok(m.run("setConfig('WHATSAPP_CLIENTES', '123')").ok); assert.ok(!/wa\.me/.test(ver()));
+  m.run("setConfig('WHATSAPP_CLIENTES', '55 1234 5678')"); assert.ok(/https:\/\/wa\.me\/525512345678\?text=/.test(ver()) && /WhatsApp al 5512345678/.test(ver()));
+});
 t('el modo prueba también sale como noReply', () => {
   const m = build({ hoy: '2026-08-26' }); setCfg(m, 'MODO_PRUEBA', true);
   const k = listas(m).slice(0, 1);

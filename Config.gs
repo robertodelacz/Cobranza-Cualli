@@ -67,6 +67,7 @@ const CONFIG_DEFAULTS = [
   ['POSVENC_DIAS_HABILES', 2, 'Aviso de pago pendiente: cuántos días hábiles después del día de pago se ofrece enviarlo. Nunca sale solo.'],
   ['POSVENC_MAX_DIAS', 15, 'Aviso de pago pendiente: hasta cuántos días después del día de pago se ofrece. Después es cobranza administrativa.'],
   ['CONTACTO_CLIENTES_CORREO', '', 'Correo que ve el cliente en el aviso para mandar su comprobante o aclarar dudas cuando el aviso sale como "no responder".'],
+  ['WHATSAPP_CLIENTES', '', 'WhatsApp de 10 dígitos que ve el cliente en el aviso para mandar su comprobante. Vacío = no aparece.'],
   ['CONTACTO_CLIENTES_TELEFONO', '', 'Teléfono que ve el cliente en el aviso para aclarar dudas. Vacío = no aparece.'],
   ['HORA_RECORDATORIO', 8, 'Hora (0-23) del recordatorio por Chat para descargar reportes.'],
   ['HORA_VISPERA_DESCARGA', 16, 'Hora (0-23) del aviso del día anterior: "mañana toca descargar".'],
