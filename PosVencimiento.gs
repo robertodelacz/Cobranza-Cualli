@@ -96,7 +96,7 @@ function enviarPosVencimiento_(lineas) {
       const ahora = new Date(), correos = d.prueba ? d.to[0] : item.destinatarios.join(', ');
       try {
         const mail = correoPosvenc_(item), adv = { htmlBody: mail.html, inlineImages: mail.imagenes, name: cfgStr_('REMITENTE_NOMBRE', 'Cobranza Cualli') };
-        if (sinRespuesta_()) adv.noReply = true; else adv.replyTo = replyTo_();
+        opcionesRespuesta_(adv);
         if (d.cc) adv.cc = d.cc; if (d.bcc) adv.bcc = d.bcc;
         MailApp.sendEmail(d.to.join(','), asuntoCodificado_((d.prueba ? '[PRUEBA] ' : '') + mail.asunto), mail.plain, adv);
       } catch (e) {

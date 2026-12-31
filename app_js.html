@@ -4354,10 +4354,10 @@ const CONFIG_TABS = [
     { t: 'Remitente y firma', p: [
       ['REMITENTE_NOMBRE', 'Nombre que ve el cliente como remitente', '', 'txt', 'c'],
       ['FIRMA_NOMBRE', 'Nombre que firma el correo', '', 'txt', 'c'],
-      ['ENVIO_SIN_RESPUESTA', 'Enviar como "no responder"', 'Encendido: el cliente no puede contestar el aviso. Apagado: las respuestas llegan al correo de abajo.', 'bool', 'c'],
-      ['CONTACTO_CLIENTES_CORREO', 'Correo para comprobantes y dudas', 'Lo ve el cliente en el aviso cuando sale como "no responder": ahí manda su comprobante. Usa un buzón que alguien revise todos los días.', 'txt', 'c'],
+      ['ENVIO_SIN_RESPUESTA', 'Enviar desde noreply', 'Encendido: el aviso sale de la dirección noreply. Apagado: sale de la cuenta que publicó la plataforma. En los dos casos, si el cliente responde le llega a los correos de abajo.', 'bool', 'c'],
+      ['CONTACTO_CLIENTES_CORREO', 'Correo para comprobantes y dudas', 'Solo se usa si nadie recibe respuestas (campo de abajo vacío): el aviso le dice que mande aquí su comprobante. Usa un buzón que alguien revise todos los días.', 'txt', 'c'],
       ['CONTACTO_CLIENTES_TELEFONO', 'Teléfono para dudas', 'Lo ve el cliente en el aviso. Vacío = no aparece.', 'txt', 'c'],
-      ['REPLY_TO', 'Correo al que responde el cliente', 'Solo funciona con "no responder" apagado. Vacío usa el correo del equipo.', 'txt', 'h']] },
+      ['REPLY_TO', 'Correos que reciben la respuesta del cliente', 'Varios separados por coma. Cuando el cliente da Responder, su mensaje llega aquí aunque el aviso salga de noreply. Vacío y con noreply encendido: el cliente no puede contestar.', 'txt', 'h']] },
     { t: 'Copias', p: [
       ['CC_FIJO', 'Copia fija en todos los avisos', 'Varios correos separados por coma.', 'txt', 'h'],
       ['BCC_FIJO', 'Copia oculta fija', '', 'txt', 'h'],

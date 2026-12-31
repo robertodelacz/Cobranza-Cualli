@@ -40,7 +40,7 @@ function archivosDesactualizados_() {
     ['Motor', () => typeof calcularCola_ === 'function', 'calcularCola_'],
     ['Cartera', () => typeof identidadLinea_ === 'function', 'identidadLinea_'],
     ['Email', () => typeof construirCorreo_ === 'function' && typeof textoContactoCliente_ === 'function', 'textoContactoCliente_'],
-    ['Sender', () => typeof previsualizar_ === 'function', 'previsualizar_'],
+    ['Sender', () => typeof previsualizar_ === 'function' && typeof opcionesRespuesta_ === 'function', 'opcionesRespuesta_'],
     ['Chat', () => typeof chatEnviar_ === 'function' && typeof vigilanteEnvios === 'function', 'vigilanteEnvios'],
     ['Setup', () => typeof inicializarV2 === 'function', 'inicializarV2'],
     ['Seguridad', () => typeof protegerHojasCriticas_ === 'function', 'protegerHojasCriticas_'],

@@ -137,13 +137,13 @@ aclaraciones +
 }
 
 /**
- * Cómo confirma o aclara el cliente. Si el aviso sale como "no responder" no se le puede pedir que conteste
- * ese correo: se le da el correo o teléfono de CONTACTO_CLIENTES_* (o REPLY_TO) y, si no hay, no se promete ninguno.
+ * Cómo confirma o aclara el cliente. Con REPLY_TO lleno puede contestar aunque salga de noreply. Si el aviso sale como "no responder" no se le puede pedir que conteste
+ * ese correo: se le da el correo o teléfono de CONTACTO_CLIENTES_* y, si no hay, no se promete ninguno.
  */
 function textoContactoCliente_(html) {
   const tel = cfgStr_('CONTACTO_CLIENTES_TELEFONO', '').trim();
-  if (!sinRespuesta_()) return 'Agradecemos su confirmación de depósito por este medio. Cualquier duda o aclaración estamos a sus órdenes' + (tel ? ' en el teléfono ' + (html ? escaparHtml_(tel) : tel) : '') + '.';
-  const correo = parsearDestinatarios_(cfgStr_('CONTACTO_CLIENTES_CORREO', '') || cfgStr_('REPLY_TO', ''))[0] || '';
+  if (puedeResponder_()) return 'Agradecemos su confirmación de depósito por este medio. Cualquier duda o aclaración estamos a sus órdenes' + (tel ? ' en el teléfono ' + (html ? escaparHtml_(tel) : tel) : '') + '.';
+  const correo = parsearDestinatarios_(cfgStr_('CONTACTO_CLIENTES_CORREO', ''))[0] || '';
   const c = !correo ? '' : html ? '<a href="mailto:' + escaparHtml_(correo) + '" style="color:' + COLOR.GRAY_DARK + ';font-weight:bold;">' + escaparHtml_(correo) + '</a>' : correo;
   const t = html ? escaparHtml_(tel) : tel;
   if (correo) return 'Esta dirección no recibe respuestas. Agradecemos enviar su comprobante de depósito a ' + c + (tel ? ' o comunicarse al ' + t : '') + ', donde también atendemos cualquier duda o aclaración.';

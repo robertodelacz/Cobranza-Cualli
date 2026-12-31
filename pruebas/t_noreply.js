@@ -17,6 +17,13 @@ t('con ENVIO_SIN_RESPUESTA = FALSE vuelve a salir con reply-to', () => {
   m.run('ejecutarEnvios_(' + JSON.stringify(k) + ", {origen:'MANUAL'})");
   assert.ok(m.mails[0].adv.replyTo); assert.strictEqual(m.mails[0].adv.noReply, undefined);
 });
+t('noreply con REPLY_TO: sale de noreply y la respuesta llega a todos los correos', () => {
+  const m = build({ hoy: '2026-08-26' }); setCfg(m, 'MODO_PRUEBA', false); m.run("setConfig('REPLY_TO', 'a@cualli.mx, b@cualli.mx,c@cualli.mx')");
+  const k = listas(m).slice(0, 1); m.run('ejecutarEnvios_(' + JSON.stringify(k) + ", {origen:'MANUAL'})");
+  assert.strictEqual(m.mails[0].adv.noReply, true); assert.strictEqual(m.mails[0].adv.replyTo, 'a@cualli.mx,b@cualli.mx,c@cualli.mx');
+  assert.ok(/por este medio/.test(m.mails[0].plain) && !/no recibe respuestas/.test(m.mails[0].plain));
+  const p = m.plain(m.run('previsualizarAviso(' + JSON.stringify(k[0]) + ')')); assert.strictEqual(p.sinRespuesta, false);
+});
 t('el modo prueba también sale como noReply', () => {
   const m = build({ hoy: '2026-08-26' }); setCfg(m, 'MODO_PRUEBA', true);
   const k = listas(m).slice(0, 1);
