@@ -56,7 +56,7 @@ t('instalación: si falta construirCorreo_ (Email.gs viejo) lo dice con el nombr
   m.run('var __guardada = construirCorreo_; construirCorreo_ = undefined;');
   try {
     const r = m.plain(m.run('archivosDesactualizados_()')); assert.deepStrictEqual(r.map(x => x.archivo), ['Email']);
-    assert.strictEqual(m.plain(m.run('getEstadoInicial()')).archivosDesactualizados[0].funcion, 'construirCorreo_');
+    assert.strictEqual(m.plain(m.run('getEstadoInicial()')).archivosDesactualizados[0].funcion, 'textoContactoCliente_');
   } finally { m.run('construirCorreo_ = __guardada;'); }
   assert.deepStrictEqual(m.plain(m.run('archivosDesactualizados_()')), []);
 });

@@ -301,6 +301,7 @@ function avisosEnviadosRecientes_(desdeVenc) {
     const ts = r[0], tsKey = (Object.prototype.toString.call(ts) === '[object Date]') ? Utilities.formatDate(ts, TZ, 'yyyy-MM-dd') : fechaKeyDeHoja_(ts);
     const k = linea + '|' + venc;
     let e = porKey.get(k);
+    if (String(r[2] || '') === 'POSVENC') { if (e) e.posvenc = tsKey; return; }
     if (!e) { e = { linea: linea, venc: venc, cliente: String(r[4] || ''), total: 0, previo: null, vispera: null, reenvio: null }; porKey.set(k, e); }
     const tipo = String(r[2] || '');
     e.total = num_(r[6]) || e.total;
@@ -655,6 +656,10 @@ function textoSeguimientoChat_() {
     sinG.slice(0, 5).forEach(l => L.push('• ' + l.cliente + ' · línea ' + l.linea + ' — ' + $(l.vencido, l.moneda) + ' · ' + l.dias + ' días'));
     cola(sinG.length, 5).forEach(x => L.push(x)); L.push('');
   }
+  try {
+    const pv = armarPosVencimiento_().items.filter(i => i.estado !== 'BLOQUEADO').length;
+    if (pv) L.push('*Aviso de pago pendiente:* ' + pv + (pv === 1 ? ' cliente listo' : ' clientes listos') + ' para revisar y enviar en Cobranza › Pago pendiente.', '');
+  } catch (e) { logErr_('posvencimiento en el Chat', e); }
   if (!L.filter(x => x !== '').length) return { ok: true, vacio: true, texto: '' };   // nada que dar seguimiento: no se manda nada
   if (!s.rep11.cargado) L.push('_Aún no hay un Rep 11 cargado._');
   else if (!s.rep11.alDia) L.push('_El Rep 11 cargado es del ' + fechaChat_(s.rep11.fechaReporte) + '. Cárgalo con fecha de mañana para tener los días vencidos de hoy._');

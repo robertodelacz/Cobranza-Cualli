@@ -33,20 +33,23 @@ function envolver_(fn) {
  */
 function archivosDesactualizados_() {
   const centinelas = [
-    ['Config', () => typeof cfg_ === 'function' && typeof VERSION === 'string', 'cfg_'],
+    ['Config', () => typeof cfg_ === 'function' && typeof VERSION === 'string' && !!SHEETS.TELEFONOS, 'SHEETS.TELEFONOS'],
     ['Calendario', () => typeof cargarCalendario_ === 'function', 'cargarCalendario_'],
     ['Tandas', () => typeof longitudTanda_ === 'function', 'longitudTanda_'],
-    ['Datos', () => typeof nombresCatalogo_ === 'function', 'nombresCatalogo_'],
+    ['Datos', () => typeof nombresCatalogo_ === 'function' && String(leerDatosMaestro_).indexOf('telOriginal') > 0, 'telefonos del Maestro'],
     ['Motor', () => typeof calcularCola_ === 'function', 'calcularCola_'],
     ['Cartera', () => typeof identidadLinea_ === 'function', 'identidadLinea_'],
-    ['Email', () => typeof construirCorreo_ === 'function', 'construirCorreo_'],
+    ['Email', () => typeof construirCorreo_ === 'function' && typeof textoContactoCliente_ === 'function', 'textoContactoCliente_'],
     ['Sender', () => typeof previsualizar_ === 'function', 'previsualizar_'],
-    ['Chat', () => typeof chatEnviar_ === 'function', 'chatEnviar_'],
+    ['Chat', () => typeof chatEnviar_ === 'function' && typeof vigilanteEnvios === 'function', 'vigilanteEnvios'],
     ['Setup', () => typeof inicializarV2 === 'function', 'inicializarV2'],
     ['Seguridad', () => typeof protegerHojasCriticas_ === 'function', 'protegerHojasCriticas_'],
     ['Seguimiento', () => typeof agregarSeguimientos_ === 'function', 'agregarSeguimientos_'],
     ['Importar', () => typeof aplicarImportacion === 'function', 'aplicarImportacion'],
-    ['Clientes', () => typeof accionLineas_ === 'function', 'accionLineas_']
+    ['Clientes', () => typeof accionLineas_ === 'function', 'accionLineas_'],
+    ['Directorio', () => typeof armarDirectorio_ === 'function', 'armarDirectorio_'],
+    ['PosVencimiento', () => typeof armarPosVencimiento_ === 'function', 'armarPosVencimiento_'],
+    ['Resultados', () => typeof armarResultados_ === 'function', 'armarResultados_']
   ];
   return centinelas.filter(c => { try { return !c[1](); } catch (e) { return true; } }).map(c => ({ archivo: c[0], funcion: c[2] }));
 }
@@ -85,6 +88,7 @@ function getEstadoInicial() {
       tanda: estadoTanda_(cortes),
       cortes: cortes,
       chatConfigurado: !!webhookChat_(), triggers: triggers,
+      horariosFaltantes: triggersFaltantes_(triggers), sinContactoCliente: sinRespuesta_() && !cfgStr_('CONTACTO_CLIENTES_CORREO', '') && !cfgStr_('REPLY_TO', '') && !cfgStr_('CONTACTO_CLIENTES_TELEFONO', ''),
       correosPausados: !cfgBool_('CORREOS_ACTIVOS', true),
       modoPrueba: cfgBool_('MODO_PRUEBA', false), fechaSimulada: fechaSimulada_(), permiteReportesViejos: permitirViejos_(),
       inicializado: !!(sh1 && sh9 && ss.getSheetByName(SHEETS.CORTES)),
@@ -176,7 +180,7 @@ function getCola() {
   return envolver_(() => {
     requerir_('ver');
     const c = calcularCola_();
-    if (c.ok) { c.tanda = estadoTanda_(); c.ventana = ventanaContacto_(); c.envioAuto = cfgBool_('ENVIO_AUTOMATICO', false); c.horaAuto = Math.round(cfgNum_('HORA_ENVIO_AUTOMATICO', 10)); }
+    if (c.ok) { c.tanda = estadoTanda_(); c.ventana = ventanaContacto_(); c.envioAuto = envioAutomaticoListo_(); c.horaAuto = Math.round(cfgNum_('HORA_ENVIO_AUTOMATICO', 10)); }
     return c;
   });
 }
@@ -568,6 +572,11 @@ const VALIDADORES_CONFIG = {
   HORA_RECORDATORIO: v => /^\d+$/.test(v) && Number(v) <= 23,
   HORA_ESCALACION: v => /^\d+$/.test(v) && Number(v) <= 23,
   HORA_RESUMEN_VENCIMIENTOS: v => /^\d+$/.test(v) && Number(v) <= 23,
+  HORA_VIGILANTE: v => /^\d+$/.test(v) && Number(v) <= 23,
+  POSVENC_DIAS_HABILES: v => /^\d+$/.test(v) && Number(v) >= 1 && Number(v) <= 10,
+  POSVENC_MAX_DIAS: v => /^\d+$/.test(v) && Number(v) >= 3 && Number(v) <= 45,
+  CONTACTO_CLIENTES_CORREO: v => v === '' || (esCorreo_(v) && !problemaDominio_(v)),
+  CONTACTO_CLIENTES_TELEFONO: v => v.length <= 80,
   HORA_SEGUIMIENTO: v => /^\d+$/.test(v) && Number(v) <= 23,
   SEGUIMIENTO_DIAS: v => /^\d+$/.test(v) && Number(v) >= 3 && Number(v) <= 90,
   SEGUIMIENTO_TOLERANCIA: v => /^\d+$/.test(v) && Number(v) <= 10,
@@ -612,6 +621,10 @@ function getConfigUI() {
   });
 }
 
+/** Al cambiar cualquiera de estos se reinstalan los horarios. */
+const CLAVES_HORARIO = ['ENVIO_AUTOMATICO', 'HORA_ENVIO_AUTOMATICO', 'VIGILANTE_ENVIOS', 'HORA_VIGILANTE', 'HORA_RECORDATORIO', 'HORA_VISPERA_DESCARGA', 'HORA_ESCALACION',
+  'CHAT_RESUMEN_VENCIMIENTOS', 'HORA_RESUMEN_VENCIMIENTOS', 'CHAT_SEGUIMIENTO', 'HORA_SEGUIMIENTO', 'RESPALDO_SEMANAL', 'REVISAR_REBOTES'];
+
 function setConfig(clave, valor) {
   return envolver_(() => {
     requerir_('config');
@@ -636,7 +649,9 @@ function setConfig(clave, valor) {
       sh.getRange(3 + i, 2).setValue(textoSeguro_(nuevo));
       registrarCambio_('Config', '', k, String(actual), String(nuevo));
       invalidarConfig_();
-      return { ok: true, valor: nuevo };
+      if (CLAVES_HORARIO.indexOf(k) < 0) return { ok: true, valor: nuevo };
+      try { instalarTriggers(); return { ok: true, valor: nuevo, horarios: true }; }   // el cambio se aplica solo, sin ir a reinstalar
+      catch (e) { logErr_('horarios', e); return { ok: true, valor: nuevo, horarios: false, avisoHorarios: 'Se guardó, pero no se pudieron actualizar los horarios: ' + String(e && e.message ? e.message : e) }; }
     });
   });
 }
@@ -898,7 +913,7 @@ function enviosPorDia_(desde, hasta) {
     const d = out[f] || (out[f] = { total: 0, a1: 0, a2: 0, reenv: 0, prueba: 0, error: 0, grupos: {} });
     if (st === 'ERROR') { d.error++; return; }
     if (st === 'ENVIADO_PRUEBA') { d.prueba++; return; }
-    if (st !== 'ENVIADO') return;
+    if (st !== 'ENVIADO' || tipo === 'POSVENC') return;
     d.total++;
     const g = tipo === 'REENVIO' ? 'R' : esTipoPrevio_(tipo) ? 'A1' : esTipoVispera_(tipo) ? 'A2' : '';
     if (g === 'A1') d.a1++; else if (g === 'A2') d.a2++; else if (g === 'R') d.reenv++;

@@ -30,6 +30,7 @@ function inicializarV2() {
   asegurarHoja_(ss, SHEETS.DESCARTES, null, DESCARTES_HEADERS, 1, reporte);
   asegurarHojaDescartes_();   // hojas anteriores: agrega la columna de fecha de pago o promesa
   asegurarHoja_(ss, SHEETS.SEGUIMIENTO, null, SEGUIMIENTO_HEADERS, 1, reporte);
+  asegurarHoja_(ss, SHEETS.TELEFONOS, null, TELEFONOS_HEADERS, 1, reporte);
   asegurarHoja_(ss, SHEETS.CACHE_REP11, 'CACHE — ÚLTIMO REP 11 CARGADO (antigüedad de saldos)', REP11_HEADERS, 4, reporte);
   asegurarHoja_(ss, SHEETS.HIST_REP11, null, HIST_REP11_HEADERS, 1, reporte);
   asegurarHoja_(ss, SHEETS.INHABILES, null, ['Fecha', 'Descripción', 'Origen', 'Estado (ACTIVO / QUITAR)'], 1, reporte);

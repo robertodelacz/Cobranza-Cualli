@@ -116,3 +116,10 @@ Primer bloque de la ficha, siempre editable con permiso de catálogo. Debajo de 
 ## Logo
 
 En computadora el logo va en un colgante blanco de base curva con filo amarillo que cubre los dos niveles del menú (idea de la opción B, "La ruta del día"). Al bajar, se encoge y se queda en la franja amarilla (`.cab.fija`). En pantallas de menos de 1040 px va sin colgante. Si la imagen no carga, se dibujan el arco y el nombre.
+
+## Directorio, pago pendiente y resultados
+- **Teléfonos**: hoja `Telefonos` (una fila por línea), aparte de Correos para no perderse al reemplazar el catálogo. La regla para leer números está dos veces y debe ir igual: `parsearTelefonos_` (Directorio.gs) y `telLeer` (app_js).
+- **Directorio**: un renglón por cliente (`nombreClave_`), no por línea. Un correo a varios clientes siempre va en copia oculta.
+- **Pago pendiente**: tipo `POSVENC` en la Bitácora. No cuenta como primer ni segundo aviso, no se reenvía y nunca sale solo.
+- **Resultados**: usa los históricos de Rep1 y Rep9. No afirma que el aviso sea la causa del pago.
+- **Horarios**: al guardar una clave de `CLAVES_HORARIO` se reinstalan solos; `vigilanteEnvios` revisa cada día lo que salió.

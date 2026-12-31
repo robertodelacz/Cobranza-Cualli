@@ -2329,4 +2329,45 @@ input.precargado { background: #FFF8E1; border-color: var(--amarillo-fuerte); }
 .av-est.ok { color: var(--verde-fuerte); }
 .av-est.mal { color: var(--ladrillo); }
 .rojo-t { color: var(--ladrillo) !important; max-width: 260px; white-space: normal; }
+
+/* ─── Directorio, pago pendiente y resultados ─── */
+#v-directorio .titulo-pag h2::before { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%231F1F1F' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 3h4l2 5-2.6 1.7a12 12 0 0 0 5.9 5.9L16 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 5a2 2 0 0 1 2-2z'/%3E%3C/svg%3E"); }
+#v-posvenc .titulo-pag h2::before { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%231F1F1F' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 5h18v14H3zM3 7l9 6 9-6'/%3E%3C/svg%3E"); }
+#v-resultados .titulo-pag h2::before { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%231F1F1F' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 20h16M7 16v-4M12 16V6M17 16v-7'/%3E%3C/svg%3E"); }
+.dir-tel { color: var(--g900); font-weight: 600; text-decoration: underline; text-decoration-color: var(--amarillo); text-decoration-thickness: 2px; text-underline-offset: 3px; white-space: nowrap; }
+.dir-tel:hover { text-decoration-color: var(--g900); }
+.dir-tels { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: baseline; }
+.dir-con, .dir-venc { display: block; margin-top: 3px; font-size: 12.5px; color: var(--g500); }
+.dir-venc { color: var(--ladrillo); font-weight: 600; }
+.dir-llamar { display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: baseline; margin: 0 0 14px; font-size: 16px; }
+.dir-llamar small { color: var(--g500); font-size: 13px; }
+.dir-lista { list-style: none; margin: 0; padding: 0; }
+.dir-lista li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--g100); }
+.dir-lista li:last-child { border-bottom: 0; }
+.dir-lista small { display: block; font-size: 12.5px; color: var(--g500); }
+.dir-lista span { min-width: 0; overflow-wrap: anywhere; }
+.dir-lista .btn { flex: none; }
+.dir-bts { display: flex; gap: 8px; }
+a.btn { text-decoration: none; }
+.pv-nota { display: block; margin-top: 4px; max-width: 46ch; font-size: 12.5px; line-height: 1.35; color: var(--g600); }
+.rs-tabla { border: 0; border-top: 1px solid var(--g200); border-radius: 0; box-shadow: none; }
+.rs-av { display: inline-flex; align-items: center; gap: 12px; }
+.rs-av b { min-width: 44px; }
+.rs-av .pista { width: 120px; height: 8px; margin: 0; border-radius: 999px; background: var(--g100); overflow: hidden; }
+.rs-av .pista i { display: block; height: 100%; background: var(--verde); }
+.rs-sin { color: var(--g500); font-size: 13px; }
+.vinc-barra [data-guardar-todo] { margin-left: auto; }
+.vinc-barra [data-guardar-todo]:not([hidden]) + .btn { margin-left: 0; }
+@media (max-width: 760px) {
+  .fila-datos .acc { flex-wrap: wrap; } .rs-av .pista { width: 56px; } .vinc-barra { flex-wrap: wrap; } .vinc-barra .btn { margin-left: 0; white-space: normal; }
+  /* En el celular el directorio pone los teléfonos debajo del nombre, a la mano para llamar */
+  #v-directorio .tabla thead { display: none; }
+  #v-directorio .tabla tbody tr { display: grid; grid-template-columns: 44px minmax(0, 1fr) 30px; align-items: center; border-bottom: 1px solid var(--g100); }
+  #v-directorio .tabla td { border: 0; padding: 10px 4px; }
+  #v-directorio .tabla td.col-tilde { grid-row: 1 / span 2; padding-left: 14px; }
+  #v-directorio .tabla td:nth-child(3) { grid-column: 2; grid-row: 2; padding-top: 0; }
+  #v-directorio .tabla td:last-child { grid-column: 3; grid-row: 1 / span 2; }
+  #v-directorio .tabla td.oculta-m { display: none; }
+  #v-directorio .quien b { white-space: normal; }
+}
 </style>

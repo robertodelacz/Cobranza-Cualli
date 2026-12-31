@@ -143,9 +143,9 @@ function lineasRango_(v, diaCorte) {
 }
 
 /** Manda el mismo mensaje por Chat (como tarjeta) y por correo (a NOTIFICAR_A). subtitulo va junto al título. */
-function notificarEquipo_(asunto, lineas, conMencion, subtitulo) {
+function notificarEquipo_(asunto, lineas, conMencion, subtitulo, textoUrl) {
   const url = urlApp_();
-  const cuerpo = lineas.concat(url ? ['Cárgalos aquí: ' + url] : []);
+  const cuerpo = lineas.concat(url ? [(textoUrl || 'Cárgalos aquí') + ': ' + url] : []);
   const mm = asunto.match(/^([^A-Za-zÁÉÍÓÚáéíóú¿¡\s]+)\s+(.*)$/), titulo = mm ? mm[1] + ' *' + mm[2] + '*' : '*' + asunto + '*';
   const res = { chat: null, correo: null };
   if (webhookChat_()) res.chat = chatEnviar_(titulo + (subtitulo ? ' (' + subtitulo + ')' : '') + '\n' + cuerpo.join('\n'), conMencion);
@@ -391,6 +391,44 @@ function resumenVencimientosDiario() {
   try { resumenVencimientosChat_(false); } catch (e) { logErr_('resumen de vencimientos', e); }
 }
 
+// ─── Vigilante: ¿salieron los avisos de hoy? ───────────────────────────────
+
+/** Qué avisos tocaban hoy, cuáles salieron y por qué faltan los demás. Solo lee. */
+function revisarEnviosDelDia_() {
+  const hoy = hoyKey_(), calc = calcularCola_();
+  if (!calc.ok) return { ok: false, error: calc.error };
+  const salieron = new Set(), conError = new Set();
+  bitacoraRegistros_(1500).forEach(b => {
+    if (b.timestamp.slice(0, 10) !== hoy || !(esTipoPrevio_(b.tipo) || esTipoVispera_(b.tipo))) return;
+    if (b.status === 'ENVIADO') salieron.add(b.linea + '|' + b.fechaVenc); else if (b.status === 'ERROR') conError.add(b.linea + '|' + b.fechaVenc);
+  });
+  const auto = cfgBool_('ENVIO_AUTOMATICO', false), pausa = !cfgBool_('CORREOS_ACTIVOS', true);
+  const faltan = calc.items.filter(i => i.accion).map(i => ({ linea: i.linea, cliente: i.cliente, aviso: i.accion === 'VISPERA' ? '2º aviso' : '1er aviso', pago: i.fechaPago,
+    motivo: pausa ? 'El envío de correos está en pausa' : i.bloqueos.length ? i.bloqueos[0].texto : i.estado === 'REVISAR' ? 'Espera revisión: ' + (i.alertas.find(a => a.nivel === 'warn') || { texto: '' }).texto
+      : conError.has(i.key) ? 'El correo dio error al enviarse' : auto ? 'Estaba listo y el envío automático no lo mandó' : 'Está listo y nadie lo ha enviado (el envío automático está apagado)' }));
+  return { ok: true, hoy: hoy, enviados: salieron.size, faltan: faltan, tocaban: salieron.size + faltan.length, rep1Cubre: !!calc.frescura.rep1.ok };
+}
+
+/** Trigger diario, también en fin de semana: confirma que salió todo o avisa qué faltó (Chat y correo). */
+function vigilanteEnvios() {
+  if (!cfgBool_('VIGILANTE_ENVIOS', true) || cfgBool_('MODO_PRUEBA', false)) return { ok: true, omitido: true };
+  let r; try { r = revisarEnviosDelDia_(); } catch (e) { logErr_('vigilante de envíos', e); r = { ok: false, error: String(e && e.message ? e.message : e) }; }
+  const sub = fechaChat_(hoyKey_()), ir = 'Abrir el Centro de avisos';
+  if (!r.ok) { notificarEquipo_('🚨 No se pudo revisar si salieron los avisos', ['• ' + r.error], true, sub, ir); return r; }
+  if (r.faltan.length || !r.rep1Cubre) {
+    const L = ['Tocaban *' + r.tocaban + '*, salieron *' + r.enviados + '* y faltan *' + r.faltan.length + '*.'], por = new Map();
+    r.faltan.forEach(f => { if (!por.has(f.motivo)) por.set(f.motivo, []); por.get(f.motivo).push(f); });
+    por.forEach((fs, motivo) => {
+      L.push('## ' + motivo.replace(/\.$/, '') + ' (' + fs.length + ')');
+      fs.slice(0, 10).forEach(f => L.push('• *' + f.cliente + '* · línea ' + f.linea + ' · ' + f.aviso + ' · paga ' + fechaChat_(f.pago)));
+      if (fs.length > 10) L.push('… y ' + (fs.length - 10) + ' más en la plataforma.');
+    });
+    if (!r.rep1Cubre) L.push('_El Rep1 cargado no cubre los avisos de hoy: puede haber clientes por avisar que no aparecen. Carga el Rep1._');
+    notificarEquipo_(r.faltan.length ? '🚨 Faltan avisos por salir hoy' : '⚠️ Revisa el Rep1: puede faltar algún aviso', L, true, sub, ir);
+  } else chatEnviar_('✅ *Avisos de hoy completos* (' + sub + ')\n' + (r.tocaban ? 'Tocaban *' + r.tocaban + '* y salieron todos.' : 'Hoy no tocaba ningún aviso.'), false);
+  return r;
+}
+
 // ─── Triggers ──────────────────────────────────────────────────────────────
 
 /**
@@ -399,7 +437,7 @@ function resumenVencimientosDiario() {
  * hora indicada.
  */
 function instalarTriggers() {
-  const manejadores = ['avisoVisperaDescarga', 'recordatorioDescarga', 'escalarDescarga', 'envioAutomaticoDiario', 'cronEnvioDiario', 'respaldoSemanal', 'revisarRebotes', 'resumenVencimientosDiario', 'seguimientoCobranzaDiario'];
+  const manejadores = ['avisoVisperaDescarga', 'recordatorioDescarga', 'escalarDescarga', 'envioAutomaticoDiario', 'cronEnvioDiario', 'respaldoSemanal', 'revisarRebotes', 'resumenVencimientosDiario', 'seguimientoCobranzaDiario', 'vigilanteEnvios'];
   ScriptApp.getProjectTriggers().forEach(t => { if (manejadores.indexOf(t.getHandlerFunction()) >= 0) ScriptApp.deleteTrigger(t); });
   const creados = [];
   const crear = (fn, hora) => { ScriptApp.newTrigger(fn).timeBased().everyDays(1).atHour(hora).nearMinute(5).inTimezone(TZ).create(); creados.push(fn + ' ~' + hora + ':05'); };
@@ -408,6 +446,7 @@ function instalarTriggers() {
   crear('escalarDescarga', Math.round(cfgNum_('HORA_ESCALACION', 9)));
   if (cfgBool_('CHAT_RESUMEN_VENCIMIENTOS', true)) crear('resumenVencimientosDiario', Math.round(cfgNum_('HORA_RESUMEN_VENCIMIENTOS', 9)));
   if (cfgBool_('CHAT_SEGUIMIENTO', true)) crear('seguimientoCobranzaDiario', Math.round(cfgNum_('HORA_SEGUIMIENTO', 12)));
+  if (cfgBool_('VIGILANTE_ENVIOS', true)) crear('vigilanteEnvios', Math.round(cfgNum_('HORA_VIGILANTE', 13)));
   if (cfgBool_('ENVIO_AUTOMATICO', false)) crear('envioAutomaticoDiario', Math.round(cfgNum_('HORA_ENVIO_AUTOMATICO', 10)));
   if (cfgBool_('RESPALDO_SEMANAL', true)) {
     ScriptApp.newTrigger('respaldoSemanal').timeBased().onWeekDay(ScriptApp.WeekDay.MONDAY).atHour(6).nearMinute(30).inTimezone(TZ).create();
@@ -415,6 +454,23 @@ function instalarTriggers() {
   }
   if (cfgBool_('REVISAR_REBOTES', false)) { ScriptApp.newTrigger('revisarRebotes').timeBased().everyHours(1).create(); creados.push('revisarRebotes cada hora'); }
   return { ok: true, triggers: creados };
+}
+
+/** Tareas que deberían estar instaladas según la Configuración y no lo están. */
+function triggersFaltantes_(activos) {
+  const e = ['avisoVisperaDescarga', 'recordatorioDescarga', 'escalarDescarga'];
+  if (cfgBool_('CHAT_RESUMEN_VENCIMIENTOS', true)) e.push('resumenVencimientosDiario');
+  if (cfgBool_('CHAT_SEGUIMIENTO', true)) e.push('seguimientoCobranzaDiario');
+  if (cfgBool_('VIGILANTE_ENVIOS', true)) e.push('vigilanteEnvios');
+  if (cfgBool_('ENVIO_AUTOMATICO', false)) e.push('envioAutomaticoDiario');
+  if (cfgBool_('RESPALDO_SEMANAL', true)) e.push('respaldoSemanal');
+  return e.filter(x => activos.indexOf(x) < 0);
+}
+
+/** ¿Los avisos salen solos de verdad? Encendido en Configuración y con su horario instalado. */
+function envioAutomaticoListo_() {
+  if (!cfgBool_('ENVIO_AUTOMATICO', false)) return false;
+  try { return triggersActivos_().indexOf('envioAutomaticoDiario') >= 0; } catch (e) { logErr_('triggers', e); return true; }
 }
 
 function triggersActivos_() {

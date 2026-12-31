@@ -239,15 +239,15 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') { if ($('#mo
 const MODULOS = [
   { id: 'hoy', n: 'Envío de avisos', s: 'Reportes, avisos e historial de envíos', ic: 'hoy', vistas: ['hoy', 'reportes', 'avisos', 'historial'] },
   { id: 'calendario', n: 'Calendario', s: 'Cuándo descargar cada reporte y qué avisos salen', ic: 'calendario', vistas: ['calendario'] },
-  { id: 'cobranza', n: 'Cobranza', s: 'Seguimiento y próximos pagos', ic: 'seg', vistas: ['seg', 'venc'] },
-  { id: 'clientes', n: 'Clientes y consulta', s: 'Cartera de clientes, saldos y datos faltantes', ic: 'cartera', vistas: ['clientes', 'cartera', 'hoja', 'datos'] },
+  { id: 'cobranza', n: 'Cobranza', s: 'Seguimiento, próximos pagos, pago pendiente y resultados', ic: 'seg', vistas: ['seg', 'venc', 'posvenc', 'resultados'] },
+  { id: 'clientes', n: 'Clientes y consulta', s: 'Directorio, cartera de clientes, saldos y datos faltantes', ic: 'cartera', vistas: ['clientes', 'directorio', 'cartera', 'hoja', 'datos'] },
   { id: 'calculadora', n: 'Calculadora', s: 'Cuánto paga un cliente en una fecha', ic: 'calc', vistas: ['calc'] },
   { id: 'admin', n: 'Administración', s: 'Pagos, accesos y reglas', ic: 'config', vistas: ['ajustes', 'accesos', 'config'] }
 ];
-const TAB_TXT = { hoy: 'Inicio', reportes: 'Cargar reportes', avisos: 'Centro de avisos', seg: 'Seguimiento', venc: 'Próximos vencimientos', calendario: 'Calendario', clientes: 'Cartera de clientes', cartera: 'Saldos (Rep9)', hoja: 'Hoja de trabajo', calc: 'Calculadora', historial: 'Historial de envíos', datos: 'Datos faltantes', ajustes: 'Pagos y ajustes', accesos: 'Accesos', config: 'Configuración' };
-const TAB_SUB = { hoy: 'Qué sigue hoy, paso a paso', reportes: 'Sube el Rep1 y el Rep9', avisos: 'Todos los avisos: hoy, pendientes y descartados', seg: 'Qué pasó con los avisados', venc: 'Cuánto paga cada cliente', calendario: 'Cuándo descargar y qué sale', clientes: 'Datos para los envíos, altas y liquidaciones', cartera: 'Saldo, vencido y próxima cuota de cada línea', hoja: 'Cómo se calcula cada monto', calc: 'Cuánto debe pagar un cliente en una fecha', historial: 'Lo que ya salió, con hora', datos: 'Correos, cuentas y tasas', ajustes: 'Pagos que llegaron después', accesos: 'Quién entra y con qué rol', config: 'Reglas, correo y Chat' };
-const TAB_IC = { hoy: 'hoy', reportes: 'reportes', avisos: 'avisos', seg: 'seg', venc: 'venc', calendario: 'calendario', clientes: 'persona', cartera: 'cartera', hoja: 'hoja', calc: 'calc', historial: 'historial', datos: 'datos', ajustes: 'ajustes', accesos: 'persona', config: 'config' };
-const SOLO_COBRANZA = ['seg', 'venc', 'clientes', 'cartera', 'calc'];   // el rol Cobranza ve únicamente su trabajo
+const TAB_TXT = { directorio: 'Directorio', posvenc: 'Pago pendiente', resultados: 'Resultados', hoy: 'Inicio', reportes: 'Cargar reportes', avisos: 'Centro de avisos', seg: 'Seguimiento', venc: 'Próximos vencimientos', calendario: 'Calendario', clientes: 'Cartera de clientes', cartera: 'Saldos (Rep9)', hoja: 'Hoja de trabajo', calc: 'Calculadora', historial: 'Historial de envíos', datos: 'Datos faltantes', ajustes: 'Pagos y ajustes', accesos: 'Accesos', config: 'Configuración' };
+const TAB_SUB = { directorio: 'Teléfonos y correos de todos los clientes activos', posvenc: 'Avisos después del vencimiento, con tu revisión', resultados: 'Quién pagó a tiempo y quién se atrasa', hoy: 'Qué sigue hoy, paso a paso', reportes: 'Sube el Rep1 y el Rep9', avisos: 'Todos los avisos: hoy, pendientes y descartados', seg: 'Qué pasó con los avisados', venc: 'Cuánto paga cada cliente', calendario: 'Cuándo descargar y qué sale', clientes: 'Datos para los envíos, altas y liquidaciones', cartera: 'Saldo, vencido y próxima cuota de cada línea', hoja: 'Cómo se calcula cada monto', calc: 'Cuánto debe pagar un cliente en una fecha', historial: 'Lo que ya salió, con hora', datos: 'Correos, cuentas y tasas', ajustes: 'Pagos que llegaron después', accesos: 'Quién entra y con qué rol', config: 'Reglas, correo y Chat' };
+const TAB_IC = { directorio: 'telefono', posvenc: 'avisos', resultados: 'resultados', hoy: 'hoy', reportes: 'reportes', avisos: 'avisos', seg: 'seg', venc: 'venc', calendario: 'calendario', clientes: 'persona', cartera: 'cartera', hoja: 'hoja', calc: 'calc', historial: 'historial', datos: 'datos', ajustes: 'ajustes', accesos: 'persona', config: 'config' };
+const SOLO_COBRANZA = ['seg', 'venc', 'posvenc', 'resultados', 'clientes', 'directorio', 'cartera', 'calc'];   // el rol Cobranza ve únicamente su trabajo
 const rolActual = () => (S.estado && S.estado.usuario ? S.estado.usuario.rol : '');
 function vistaVisible(v) {
   if (v === 'estilo') return true;
@@ -278,9 +278,10 @@ function pintarTabsMod() {
   raiz.hidden = false;
   raiz.innerHTML = '<div class="pestanas mod-pest" role="tablist" aria-label="' + esc(m.n) + '">' + vs.map(v => '<button role="tab" data-nav="' + v + '" aria-selected="' + (v === S.vista) + '" title="' + esc(TAB_SUB[v] || '') + '"><svg class="tab-ic" aria-hidden="true"><use href="#i-' + TAB_IC[v] + '"/></svg>' + TAB_TXT[v] + cuentaTab(v) + '</button>').join('') + '</div>';
 }
-const VISTAS = ['hoy', 'reportes', 'avisos', 'calendario', 'venc', 'seg', 'hoja', 'calc', 'clientes', 'cartera', 'historial', 'ajustes', 'datos', 'accesos', 'config', 'estilo'];
+const VISTAS = ['hoy', 'reportes', 'avisos', 'calendario', 'venc', 'seg', 'hoja', 'calc', 'clientes', 'cartera', 'historial', 'ajustes', 'datos', 'accesos', 'config', 'directorio', 'posvenc', 'resultados', 'estilo'];
 const NOMBRE_VISTA = { hoy: 'Inicio', estilo: 'Guía de estilo' };
 const RENDER = {
+  directorio: () => cargarDir(), posvenc: () => cargarPosvenc(), resultados: () => cargarResultados(),
   hoy: () => pintarHoy(), reportes: () => cargarReportes(), avisos: () => pintarAvisos(), calendario: () => cargarCalendario(), venc: () => cargarVenc(), seg: () => cargarSeg(), hoja: () => cargarHoja(), calc: () => cargarCalc(),
   clientes: () => cargarClientes(), cartera: () => cargarCartera(), historial: () => cargarHistorial(), ajustes: () => cargarAjustes(), datos: () => cargarDatos(), accesos: () => cargarAccesos(), config: () => cargarConfig(), estilo: () => pintarEstilo()
 };
@@ -351,7 +352,7 @@ async function actualizarTodo() {
     S.estado = e; pintarBanners(); pintarCtx();
     // Se olvida lo guardado en memoria; cada pantalla lo vuelve a pedir cuando se abre.
     S.cola = null; S.cartera = null; S.ccli = null; S.resumen = null; S.hoja = null; S.saldosV = null; S.cortes = null;
-    S.bitacora = null; S.ajustes = null; S.datos = null; S.config = null; S.accesos = null; S.seg = null; S.segDet = {}; S.cv = null; S.cobRefrescar = true;
+    S.bitacora = null; S.ajustes = null; S.datos = null; S.config = null; S.accesos = null; S.seg = null; S.segDet = {}; S.cv = null; S.cobRefrescar = true; S.dir = null; S.pv = null; S.rs = null;
     if (S.cal) S.cal.datos = null;
     if (S.calc && S.vista !== 'calc') S.calc = null;   // en la calculadora abierta no se borra lo capturado
     const soloCobranza = rolActual() === 'COBRANZA';
@@ -386,6 +387,7 @@ function pintarCtx() {
   pintarLadoDia();
 }
 
+const HORARIO_TXT = { avisoVisperaDescarga: 'aviso del día anterior', recordatorioDescarga: 'recordatorio de la mañana', escalarDescarga: 'segundo aviso de reportes', envioAutomaticoDiario: 'envío automático', vigilanteEnvios: 'revisión de que salieron los avisos', resumenVencimientosDiario: 'resumen de vencimientos', seguimientoCobranzaDiario: 'seguimiento de cobranza', respaldoSemanal: 'respaldo semanal', revisarRebotes: 'correos no entregados' };
 function pintarBanners() {
   const e = S.estado, b = [];
   if (!e.inicializado) b.push('<div class="banner error">' + ico('error') + '<span>Falta preparar el libro Maestro. En Apps Script ejecuta <b>inicializarV2</b> una vez y recarga esta página.</span></div>');
@@ -394,9 +396,16 @@ function pintarBanners() {
   if (e.archivosDesactualizados && e.archivosDesactualizados.length) {
     e.archivosDesactualizados.forEach(a => b.push('<div class="banner error">' + ico('error') + '<span>El archivo <b>' + esc(a.archivo) + '</b> del proyecto de Apps Script es de una versión anterior (le falta <b>' + esc(a.funcion) + '</b>). Reemplázalo con <b>' + esc(a.archivo) + '.gs</b> del repositorio, guarda y publica una nueva versión de la aplicación web.</span></div>'));
   }
+  if (can('config') && e.inicializado && e.horariosFaltantes && e.horariosFaltantes.length) {
+    const auto = e.horariosFaltantes.indexOf('envioAutomaticoDiario') >= 0;
+    b.push('<div class="banner ' + (auto ? 'error' : 'aviso') + '">' + ico(auto ? 'error' : 'warn') + '<span>' + (auto ? '<b>El envío automático está encendido pero su horario no está instalado:</b> hoy los avisos no van a salir solos.' : '<b>Hay horarios sin instalar</b> (' + esc(e.horariosFaltantes.map(x => HORARIO_TXT[x] || x).join(', ')) + ').') + '</span><button class="btn chico principal" data-horarios style="margin-left:auto">Instalar ahora</button></div>');
+  }
+  if (can('config') && e.sinContactoCliente) b.push('<div class="banner aviso">' + ico('warn') + '<span><b>El aviso no le dice al cliente a dónde mandar su comprobante.</b> Sale como "no responder" y falta poner un correo o teléfono de contacto.</span><button class="btn chico" data-contacto-cli style="margin-left:auto">Ponerlo</button></div>');
   if (e.usuario.rol === 'SIN_ACCESO') b.push('<div class="banner error"><span>Tu cuenta (' + esc(e.usuario.email) + ') todavía no tiene acceso a la plataforma. Pide al administrador que la dé de alta en Accesos.</span></div>');
   if (e.usuario.rol === 'AUDITORIA') b.push('<div class="banner"><span>Tienes acceso de solo consulta.</span></div>');
   $('#banners').innerHTML = b.join('');
+  const bh = $('[data-horarios]'); if (bh) bh.addEventListener('click', async () => { const r = await accion(bh, () => api('instalarTriggersUI'), { cargando: 'Instalando…', listo: 'Instalados' }); if (!r || !r.ok) { toast((r && r.error) || 'No se pudo instalar.', 'error'); return; } toast('Horarios instalados.'); await refrescarEstado(); if (S.vista === 'config') cargarConfig(); if (S.cola) cargarCola(true); });
+  const bc = $('[data-contacto-cli]'); if (bc) bc.addEventListener('click', () => { S.cfgTab = 'correo'; irA('config'); });
 }
 
 const sinAcceso = () => !!(S.estado && S.estado.usuario && S.estado.usuario.rol === 'SIN_ACCESO');
@@ -910,14 +919,17 @@ const GUIA_MOD = [
     historial: 'Registro de cada correo que salió, con quién lo mandó y a qué hora. Desde aquí se reenvía un aviso y se descarga todo en Excel para auditoría.' } },
   { id: 'cobranza', p: 'Qué pasó con los clientes después del aviso y quién sigue vencido.', v: {
     seg: 'El trabajo de cobranza. "Sin atender": avisos cuyo día de pago ya pasó, separados por ese día, para anotar qué pasó con cada uno; se puede descargar en Excel. "Cobranza administrativa": todos los vencidos del Rep 11, por días. "Qué cambió": lo que subió o bajó contra el corte anterior. "Promesas de pago" y "Bitácora": lo que se ha anotado de cada cliente. Aquí también se carga el Rep 11.',
+    posvenc: 'Clientes ya avisados que pasaron su día de pago y siguen con saldo vencido en el Rep9. Revisas el correo y lo envías tú: nunca sale solo y solo se manda una vez por vencimiento.',
+    resultados: 'Cuántos pagaron a tiempo, cuánto se cobró, si les fue mejor a los que recibieron los avisos y quién se atrasa seguido.',
     venc: 'Qué cuotas vencen en los próximos días y cuánto debe pagar cada cliente, con el desglose de cada monto.' } },
   { id: 'calendario', p: 'Qué días se descarga cada reporte y qué avisos salen cada día.', v: {
     calendario: 'Toca un día para ver qué reportes bajar, qué avisos salen con su fecha de pago y, en días pasados, cuántos salieron.' } },
   { id: 'clientes', p: 'Consultar a un cliente y mantener sus datos al día.', v: {
     clientes: 'Todos tus clientes con su línea, tasa, cuenta STP y correos: lo que usan los avisos. Aquí das de alta una línea nueva (si el cliente ya existía, te propone sus datos) y, desde el detalle del cliente, marcas una línea como liquidada con su motivo.',
+    directorio: 'Un renglón por cliente activo con sus teléfonos, correos y líneas. Llama o manda WhatsApp desde ahí, marca varios para escribirles un correo en copia oculta o descárgalo en Excel.',
     cartera: 'Todas las líneas del Rep9 con su saldo, lo vencido y su próxima cuota. Toca una para ver su ficha. Con "Importar desde Excel" actualizas la tasa, la cuenta STP y los correos de varios clientes a la vez; ahí mismo puedes bajar el catálogo completo con fórmulas que lo llenan desde tu Maestro.',
     hoja: 'La hoja de cálculo de siempre, dentro de la plataforma: ve cómo sale el saldo a pagar de cada cuota.',
-    datos: 'Clientes a los que les falta correo, cuenta STP o tasa para poder avisarles bien. Se completan uno por uno o con "Importar desde Excel".' } },
+    datos: 'Clientes a los que les falta correo, cuenta STP, tasa o teléfono. Se completan uno por uno o con "Importar desde Excel".' } },
   { id: 'calculadora', p: 'Cuánto debe pagar un cliente en la fecha que tú elijas.', v: {
     calc: 'Elige al cliente, la fecha de pago y si lleva pena, y te dice cuánto debe pagar ese día, con el desglose de cómo salió. Puedes cambiar cualquier dato y volver a calcular.' } },
   { id: 'admin', p: 'Ajustes de saldo, accesos y reglas de la plataforma.', v: {
@@ -3499,7 +3511,7 @@ async function abrirCliente(linea, foco) {
   $('.lateral-cab p', velo).textContent = (idLin(f.linea) ? 'ID ' + idLin(f.linea) + ', ' : '') + 'Línea ' + f.linea + (!idLin(f.linea) && f.clienteId ? ', cliente ' + f.clienteId : '') + ', ' + f.moneda;
   const s = f.saldos, m = f.moneda;
   const estTxt = { ENVIADO: 'Enviado', ENVIADO_PRUEBA: 'Prueba', ERROR: 'Error', OMITIDO: 'Omitido' };
-  const tipoTxt = { PREVENTIVO: 'Primer aviso', VISPERA: 'Segundo aviso', REENVIO: 'Reenvío', 'T-5': 'Primer aviso', 'T-1': 'Segundo aviso', 'T+0': 'Segundo aviso' };
+  const tipoTxt = { PREVENTIVO: 'Primer aviso', VISPERA: 'Segundo aviso', REENVIO: 'Reenvío', POSVENC: 'Pago pendiente', 'T-5': 'Primer aviso', 'T-1': 'Segundo aviso', 'T+0': 'Segundo aviso' };
   const proxima = f.cuotas.find(c => c.diasHabiles >= 0);
   const fechaIni = proxima ? proxima.fechaNominal : S.estado.tanda.hoy;
   cuerpo.innerHTML = identidadHTML(f) +
@@ -3515,7 +3527,7 @@ async function abrirCliente(linea, foco) {
     '<div class="campo"><label for="fc-stp">Cuenta STP <em>(18 dígitos)</em></label><input id="fc-stp" data-v="stp" inputmode="numeric" maxlength="22" value="' + esc(f.contacto.stp) + '" placeholder="18 dígitos" autocomplete="off" ' + (can('catalogo') ? '' : 'disabled') + '></div></div>' +
     '<div class="campo" style="margin-top:14px"><label for="fc-correos">Correos del cliente <em>(varios, separados por coma)</em></label><input id="fc-correos" data-v="correos" value="' + esc(f.contacto.correo) + '" placeholder="uno@empresa.com, dos@empresa.com" autocomplete="off" spellcheck="false" ' + (can('catalogo') ? '' : 'disabled') + '></div>' +
     (can('catalogo') || can('tasas') ? '<div class="acciones" style="margin-top:16px"><button class="btn principal" data-enviar-form data-guardar-datos>Guardar datos</button></div>' : '') + '</div></div>' +
-    gestionLineaHTML(f) +
+    telFichaHTML(f) + gestionLineaHTML(f) +
     '<div class="bloque"><h3>Historial de saldos</h3>' + histSaldosHTML(f) + '</div>' +
     '<div class="bloque"><h3>Avisos enviados</h3>' + (f.avisos.length ? '<ul class="linea-tiempo">' + f.avisos.map(a => '<li><span class="num">' + dm(fechaDe(a.timestamp)) + ' ' + horaDe(a.timestamp) + '</span><span>' + (tipoTxt[a.tipo] || esc(a.tipo)) + ', ' + dinero(a.total, a.moneda) + '<br><small>Pago ' + (a.pagoEfectivo ? dCorta(a.pagoEfectivo) : dCorta(a.fechaVenc)) + '</small></span><span class="chip ' + (a.status === 'ENVIADO' ? 'oscuro' : a.status === 'ERROR' ? 'rojo' : 'suave') + '">' + (estTxt[a.status] || esc(a.status)) + '</span></li>').join('') + '</ul>' : '<p style="color:var(--g500)">Todavía no se le ha enviado ningún aviso.</p>') + '</div>' +
     (f.ajustes.length ? '<div class="bloque"><h3>Ajustes de saldo</h3><ul class="linea-tiempo">' + f.ajustes.map(a => '<li><span class="num">' + esc(a.fecha.slice(0, 10)) + '</span><span>' + dinero(a.monto, m) + '<br><small>' + esc(a.motivo) + '</small></span><span class="chip ' + (a.vigente ? 'amarillo' : '') + '">' + (a.estado === 'PENDIENTE' ? 'Espera aprobación' : a.estado === 'ANULADO' ? 'Anulado' : a.vigente ? 'Aplicando' : 'Caducó') + '</span></li>').join('') + '</ul></div>' : '');
@@ -3537,6 +3549,7 @@ async function abrirCliente(linea, foco) {
   });
   enlazarValidacion(cuerpo);
   enlazarIdentidad(cuerpo, f);
+  if (puedeTel()) enlazarFormTel($('#fc-tel', cuerpo), { linea: f.linea, cliente: f.cliente, lineas: [f.linea], listo: () => { if (S.vista === 'directorio') cargarDir(); abrirCliente(f.linea); } });
   enlazarGestionLinea(cuerpo, f);
   const gd = $('[data-guardar-datos]', cuerpo);
   if (gd) gd.addEventListener('click', async () => {
@@ -3577,7 +3590,7 @@ function nombreAviso(tipo, corto) {
   const ant = n => n === undefined || n === null ? '' : ' · ' + (n === 1 ? '1 día antes' : n + ' días antes');
   if (tipo === 'PREVENTIVO' || tipo === 'T-5') return '1er aviso' + (corto || !d ? '' : ant(d.a1));
   if (tipo === 'VISPERA' || tipo === 'T-1' || tipo === 'T+0') return '2º aviso' + (corto || !d ? '' : ant(d.a2));
-  return { REENVIO: 'Reenvío', REBOTE: 'No se entregó' }[tipo] || tipo;
+  return { REENVIO: 'Reenvío', REBOTE: 'No se entregó', POSVENC: 'Pago pendiente' }[tipo] || tipo;
 }
 /* "Vence dom 3 ene · paga lun 4 ene" (o "Vence y paga …" si es el mismo día) */
 function venceYPaga(vence, paga) {
@@ -3689,7 +3702,7 @@ function pintarHistorial() {
     h += '<tr class="clic" data-hist="' + b.registros.indexOf(r) + '" title="Ver el detalle del envío"><td class="num" style="color:var(--g500);width:64px">' + horaDe(r.timestamp) + '</td><td>' + quienHTML({ cliente: r.cliente, linea: r.linea }) + '</td>' +
       '<td><div class="cuando">' + esc(nombreAviso(r.tipo)) + '<small>' + esc(venceYPaga(r.fechaVenc, r.pagoEfectivo)) + '</small></div></td><td class="der monto num">' + dinero(r.total, r.moneda) + '</td>' +
       '<td><div class="cuando">' + chip(r.status) + cuotaHist(r) + '<small>' + esc(r.status === 'ENVIADO' || r.status === 'ENVIADO_PRUEBA' ? (r.usuario || '').split('@')[0] : r.status === 'REBOTADO' ? String(r.mensaje || '').replace(/^Rebote de\s+([^\s:·]+)\s*:?\s*([^·]*).*$/i, 'No llegó a $1: $2').trim() : r.mensaje) + '</small>' + ccoHist(r) + '</div></td>' +
-      '<td class="der"><span class="hist-acc">' + (r.status === 'ENVIADO' && can('enviar') ? '<button class="btn chico" data-reenv="' + esc(r.linea + '|' + r.fechaVenc) + '">Reenviar</button>' : '') + FLECHA + '</span></td></tr>';
+      '<td class="der"><span class="hist-acc">' + (r.status === 'ENVIADO' && r.tipo !== 'POSVENC' && can('enviar') ? '<button class="btn chico" data-reenv="' + esc(r.linea + '|' + r.fechaVenc) + '">Reenviar</button>' : '') + FLECHA + '</span></td></tr>';
   });
   cierra();
   raiz.innerHTML = h;
@@ -3772,7 +3785,7 @@ function abrirDetalleEnvio(r) {
       fila('Corte del Rep1', esc(r.corteRep1 || '')) + fila('Corte del Rep9', esc(r.corteRep9 || '')) + '</dl></div>' : '') +
     (notas.length || r.idAviso ? '<div class="bloque"><h3>' + (r.status === 'ERROR' ? 'Error' : 'Notas') + '</h3>' + notas.map(x => '<p class="explica">' + esc(x) + '</p>').join('') + (r.idAviso ? '<p class="explica"><small>Folio: ' + esc(r.idAviso) + '</small></p>' : '') + '</div>' : '');
   pie.classList.remove('oculto');
-  pie.innerHTML = '<button class="btn" data-det-ficha>Ver ficha del cliente</button>' + (r.status === 'ENVIADO' && can('enviar') ? '<button class="btn principal" data-det-reenv>Reenviar</button>' : '');
+  pie.innerHTML = '<button class="btn" data-det-ficha>Ver ficha del cliente</button>' + (r.status === 'ENVIADO' && r.tipo !== 'POSVENC' && can('enviar') ? '<button class="btn principal" data-det-reenv>Reenviar</button>' : '');
   $('[data-det-ficha]', pie).addEventListener('click', () => { cerrarLateral(); abrirCliente(r.linea); });
   const rv = $('[data-det-reenv]', pie); if (rv) rv.addEventListener('click', () => reenviarDesdeHistorial(r.linea + '|' + r.fechaVenc));
 }
@@ -3868,6 +3881,7 @@ const LISTAS_DATOS = [
   ['sinTasa', 'Sin tasa', 'Sin la tasa del contrato no se pueden proyectar los moratorios de un cliente con capital vencido.'],
   ['sinCorreo', 'Sin correo', 'Sin correo registrado no se puede enviar el aviso.'],
   ['sinStp', 'Sin cuenta STP', 'Sin cuenta STP el aviso no sabe a dónde pagar.'],
+  ['sinTelefono', 'Sin teléfono', 'Un renglón por cliente que no tiene teléfono en ninguna de sus líneas. No detiene los avisos; sirve para el Directorio y para llamarle.'],
   ['correoInvalido', 'Correo inválido', 'El correo está mal escrito, o lo que va después de la @ no existe o no recibe correo. Se revisa sin enviar nada.'],
   ['rebotados', 'Correos no entregados', 'Gmail avisó que el aviso no llegó a estos correos. Corrige el correo y guarda: la línea sale de aquí y puedes reenviar el aviso desde el Historial.'],
   ['tasasDuplicadas', 'Tasas repetidas', 'La línea aparece más de una vez en el catálogo de tasas; el cálculo usa la primera fila.'],
@@ -3879,9 +3893,10 @@ const CAMPOS_LISTA = {
   sinCorreo: { permiso: 'catalogo', campos: ['correos', 'stp?'] },
   sinStp: { permiso: 'catalogo', campos: ['stp'] },
   correoInvalido: { permiso: 'catalogo', campos: ['correos', 'stp?'] },
-  rebotados: { permiso: 'catalogo', campos: ['correos'] }
+  rebotados: { permiso: 'catalogo', campos: ['correos'] },
+  sinTelefono: { permiso: 'catalogo', campos: ['contacto', 'telefono', 'celular'] }
 };
-const ETQ_CAMPO = { tasa: 'Tasa anual del contrato', correos: 'Correo del cliente', stp: 'Cuenta STP (18 dígitos)' };
+const ETQ_CAMPO = { tasa: 'Tasa anual del contrato', correos: 'Correo del cliente', stp: 'Cuenta STP (18 dígitos)', contacto: 'Persona de contacto', telefono: 'Teléfono', celular: 'Celular' };
 
 function datosPendientes(a) {
   const u = new Set(); ['sinTasa', 'sinCorreo', 'correoInvalido', 'sinStp'].forEach(k => (a[k] || []).forEach(x => u.add(x.linea))); return u.size;
@@ -3896,11 +3911,13 @@ function filaDatosHTML(x, tipo) {
     const op = k.indexOf('?') > 0, n = k.replace('?', '');
     if (op && x.stp) return '';                 // la STP ya existe: no se pide otra vez
     const id = 'd-' + x.linea + '-' + n;
+    if (n === 'contacto') return '<div class="campo"><label for="' + id + '">' + ETQ_CAMPO[n] + '<em>(opcional)</em></label><input id="' + id + '" data-campo="contacto" maxlength="120" autocomplete="off"></div>';
+    if (n === 'telefono' || n === 'celular') return '<div class="campo"><label for="' + id + '">' + ETQ_CAMPO[n] + '</label><input id="' + id + '" data-campo="' + n + '" data-v="telefono" inputmode="tel" placeholder="10 dígitos" autocomplete="off"></div>';
     if (n === 'tasa') return '<div class="campo"><label for="' + id + '">' + ETQ_CAMPO.tasa + '</label><div class="entrada"><input id="' + id + '" data-campo="tasa" data-v="tasa" data-req inputmode="decimal" placeholder="Por ejemplo 36" autocomplete="off"><span class="suf">%</span></div></div>';
     if (n === 'correos') return '<div class="campo"><label for="' + id + '">' + ETQ_CAMPO.correos + '<em>(varios, con coma)</em></label><input id="' + id + '" data-campo="correos" data-v="correos" data-req value="' + esc(tipo === 'correoInvalido' || tipo === 'rebotados' ? x.correo || '' : '') + '" placeholder="nombre@empresa.com" autocomplete="off" spellcheck="false"></div>';
     return '<div class="campo"><label for="' + id + '">' + ETQ_CAMPO.stp + '</label><input id="' + id + '" data-campo="stp" data-v="stp" data-req inputmode="numeric" maxlength="22" placeholder="18 dígitos" autocomplete="off"></div>';
   };
-  return '<div class="fila-datos" data-form data-fila="' + esc(x.linea) + '">' + (can('catalogo') ? casilla('datos', x.linea, x.cliente || 'línea ' + x.linea) : '') + '<div class="quien"><b title="' + esc(x.cliente || '') + '">' + esc(x.cliente || ('Línea ' + x.linea)) + '</b><small>Línea ' + esc(x.linea) + '</small>' + (x.saldo ? '<div class="saldo">Saldo ' + dinero(x.saldo, x.moneda) + '</div>' : '') +
+  return '<div class="fila-datos" data-form data-fila="' + esc(x.linea) + '">' + (can('catalogo') ? casilla('datos', x.linea, x.cliente || 'línea ' + x.linea) : '') + '<div class="quien"><b title="' + esc(x.cliente || '') + '">' + esc(x.cliente || ('Línea ' + x.linea)) + '</b><small>Línea ' + esc(x.linea) + (x.otras ? ' y ' + pl(x.otras, 'otra', 'otras') : '') + '</small>' + (x.saldo ? '<div class="saldo">Saldo ' + dinero(x.saldo, x.moneda) + '</div>' : '') +
     (x.problema ? '<div class="rebote-info"><b>' + esc(x.problema) + '</b><small>Corrígelo antes de que salga el próximo aviso.</small></div>' : '') +
     (x.rebotado ? '<div class="rebote-info"><b>' + esc(x.rebotado) + '</b> no recibió el aviso' + (x.fecha ? ' del ' + esc(dCorta(x.fecha)) : '') + '<small>' + esc(x.motivo || '') + '</small></div>' : '') + '</div>' +
     (editable ? '<div class="campos">' + cfg.campos.map(campo).join('') + '</div><div class="acc"><button class="btn principal" data-enviar-form data-guardar-fila="' + esc(x.linea) + '">Guardar</button><button class="btn chico" data-vincular="' + esc(x.linea) + '" title="Busca la línea en el Maestro y precarga lo que tenga">Vincular con Maestro</button><button class="btn texto chico" data-ficha="' + esc(x.linea) + '">Ver ficha</button></div>'
@@ -3910,14 +3927,14 @@ function filaDatosHTML(x, tipo) {
 
 function pintarDatos() {
   const raiz = $('#v-datos'), c = S.datos;
-  const cab = '<div class="titulo-pag"><div><h2>Datos faltantes</h2><p class="para">Clientes a los que les falta correo, cuenta STP o tasa para poder avisarles bien.</p></div>' + importarBoton() + '</div>';
+  const cab = '<div class="titulo-pag"><div><h2>Datos faltantes</h2><p class="para">Clientes a los que les falta correo, cuenta STP, tasa o teléfono.</p></div>' + importarBoton() + '</div>';
   if (!c || !c.ok) { raiz.innerHTML = cab + '<div class="panel">' + vacioHTML('datos', 'No se pudo leer', esc(c && c.error)) + '</div>'; return; }
   const a = c.auditoria;
   if (!a.cartera) { raiz.innerHTML = cab + '<div class="panel">' + vacioHTML('reportes', 'Primero sube un Rep9', 'La revisión compara los catálogos contra la cartera del Rep9.', false, '<div style="margin-top:16px"><button class="btn principal" data-ir="reportes">Cargar los reportes</button></div>') + '</div>'; enlazarGeneral(raiz); return; }
   const actual = LISTAS_DATOS.find(l => l[0] === S.listaDatos) || LISTAS_DATOS[0];
   const lista = a[actual[0]] || [], editable = !!CAMPOS_LISTA[actual[0]], tope = S.datosTope || 40;
   raiz.innerHTML = cab + avanceDatosHTML(a) + (editable && lista.length && can('catalogo') ? '<p class="para" style="margin:0 2px 14px">¿Ya se liquidaron o son de fondeo? Márcalas y quítalas de aquí en un paso.</p>' : '') +
-    (editable && lista.length && can(CAMPOS_LISTA[actual[0]].permiso) ? '<div class="vinc-barra"><span><b>¿Ya están en el Maestro?</b> Precarga el correo, la STP o la tasa que tenga capturados. Nada se guarda hasta que lo revises y des Guardar en cada cliente.</span><button class="btn principal chico" data-vincular-todo>Vincular ' + (Math.min(lista.length, tope) === 1 ? 'la línea' : 'las ' + Math.min(lista.length, tope) + ' líneas') + ' con el Maestro</button></div>' : '') +
+    (editable && lista.length && can(CAMPOS_LISTA[actual[0]].permiso) ? '<div class="vinc-barra"><span><b>¿Ya están en el Maestro?</b> Precarga ' + (actual[0] === 'sinTelefono' ? 'el contacto y los teléfonos que tenga capturados' : 'el correo, la STP o la tasa que tenga capturados') + '. Nada se guarda hasta que lo revises y des Guardar.</span>' + (actual[0] === 'sinTelefono' ? '<button class="btn chico" data-guardar-todo hidden></button>' : '') + '<button class="btn principal chico" data-vincular-todo>Vincular ' + (Math.min(lista.length, tope) === 1 ? 'la línea' : 'las ' + Math.min(lista.length, tope) + ' líneas') + ' con el Maestro</button></div>' : '') +
     '<div class="pildoras" style="margin-bottom:12px">' + LISTAS_DATOS.map(l => '<button aria-pressed="' + (actual[0] === l[0]) + '" data-cl="' + l[0] + '">' + l[1] + '<b>' + (a[l[0]] || []).length + '</b></button>').join('') + '</div>' +
     '<p class="grupo-nota" style="padding-left:0;margin-bottom:12px">' + esc(actual[2]) + '</p>' +
     (lista.length ? (editable ? '<div class="filas-datos" id="filas-datos">' + lista.slice(0, tope).map(x => filaDatosHTML(x, actual[0])).join('') + '</div>' +
@@ -3941,18 +3958,21 @@ function pintarDatos() {
   }
   $$('[data-guardar-fila]', raiz).forEach(b => b.addEventListener('click', () => guardarFilaDatos(b, actual[0])));
   $$('[data-vincular]', raiz).forEach(b => b.addEventListener('click', () => vincularFilas([b.dataset.vincular], b)));
+  const gt = $('[data-guardar-todo]', raiz); if (gt) gt.addEventListener('click', () => guardarTelPrecargados(gt));
   const vt = $('[data-vincular-todo]', raiz); if (vt) vt.addEventListener('click', () => vincularFilas($$('[data-vincular]', raiz).map(b => b.dataset.vincular), vt));
 }
 
 /* Busca las líneas en el Maestro y precarga lo encontrado en cada formulario; la persona lo revisa y guarda. */
 async function vincularFilas(lineas, btn) {
   if (!lineas.length) return;
-  const r = await accion(btn, () => api('vincularMaestro', lineas));
+  const auds = S.datos && S.datos.ok ? S.datos.auditoria.sinTelefono || [] : [], esTel = S.listaDatos === 'sinTelefono';
+  const delCliente = l => { const x = esTel && auds.find(i => i.linea === l); return x ? x.lineasCliente : [l]; };
+  const r = await accion(btn, () => api('vincularMaestro', [].concat.apply([], lineas.map(delCliente))), { cargando: 'Buscando…', listo: 'Listo', espera: 200 });
   if (!r || !r.ok) { toast((r && r.error) || 'No se pudo leer el Maestro.', 'error'); return; }
   let llenas = 0, sin = 0;
   lineas.forEach(l => {
     const fila = $('.fila-datos[data-fila="' + l + '"]'); if (!fila) return;
-    const d = r.datos[l], viejo = $('.vinc-nota', fila); if (viejo) viejo.remove();
+    const d = (esTel && telDelMaestro(r.datos, delCliente(l))) || r.datos[l], viejo = $('.vinc-nota', fila); if (viejo) viejo.remove();
     const nota = (cls, t) => { const q = $('.quien', fila); if (q) q.insertAdjacentHTML('beforeend', '<div class="vinc-nota ' + cls + '">' + t + '</div>'); };
     if (!d) { sin++; nota('no', 'Esta línea no está en el Maestro.'); return; }
     const puestos = [], iguales = [];
@@ -3962,14 +3982,31 @@ async function vincularFilas(lineas, btn) {
       inp.value = v; inp.dataset.tocado = '1'; inp.classList.add('precargado'); inp.dispatchEvent(new Event('input', { bubbles: true })); puestos.push(txt);
     };
     poner('correos', d.correo, 'correo'); poner('stp', d.stp, 'STP'); poner('tasa', d.tasa, 'tasa');
+    poner('telefono', d.telefono, 'teléfono'); poner('celular', d.celular, 'celular'); if (!esTel || puestos.length) poner('contacto', d.contacto, 'contacto');
     const est = d.estatus ? ' Estatus en el Maestro: ' + esc(d.estatus) + '.' : '';
-    if (puestos.length) { llenas++; nota('si', 'Del Maestro: ' + puestos.join(', ') + '. Revísalo y da Guardar.' + est); }
+    if (puestos.length) { llenas++; nota('si', 'Del Maestro: ' + puestos.join(', ') + '. Revísalo y da Guardar.' + (esTel && d.telOriginal ? ' Ahí dice: ' + esc(d.telOriginal) + '.' : '') + est); }
     else { sin++; nota('no', (iguales.length ? 'El Maestro tiene el mismo ' + iguales.join(' y ') + ' que ya está aquí.' : 'El Maestro no tiene este dato para la línea.') + est); }
   });
   toast(llenas ? (llenas === 1 ? '1 cliente precargado' : llenas + ' clientes precargados') + ' del Maestro. Revisa y guarda cada uno.' + (sin ? ' ' + sin + ' sin datos.' : '') : 'El Maestro no tiene datos nuevos para ' + (lineas.length === 1 ? 'esta línea.' : 'estas líneas.'), llenas ? 'ok' : 'aviso');
+  if (esTel) botonGuardarTel();
   const p = $('.precargado'); if (p) p.focus({ preventScroll: false });
 }
 
+/* Los clientes precargados con números correctos se pueden guardar de un jalón; los dudosos se quedan para corregirse. */
+const filasTelListas = () => $$('#filas-datos .fila-datos:not(.sale)').filter(f => $('.precargado', f) && $$('[data-v="telefono"]', f).some(i => i.value.trim()) && $$('[data-v="telefono"]', f).every(i => VALIDA.telefono(i.value).ok));
+function botonGuardarTel() { const b = $('[data-guardar-todo]'); if (!b) return; const n = filasTelListas().length; b.hidden = !n; b.textContent = 'Guardar ' + (n === 1 ? 'el que está listo' : 'los ' + n + ' que están listos'); }
+async function guardarTelPrecargados(btn) {
+  const v = (f, n) => $('[data-campo="' + n + '"]', f).value.trim(), lista = S.datos.auditoria.sinTelefono;
+  const items = filasTelListas().map(f => { const x = lista.find(i => i.linea === f.dataset.fila) || {}; return { linea: f.dataset.fila, cliente: x.cliente, contacto: v(f, 'contacto'), telefono: v(f, 'telefono'), celular: v(f, 'celular') }; });
+  if (!items.length) return;
+  const r = await accion(btn, () => api('guardarTelefonosVarios', items), { espera: 300 });
+  if (!r || !r.ok) { toast((r && r.error) || 'No se pudo guardar.', 'error'); return; }
+  const ya = new Set(r.lineas); S.datos.auditoria.sinTelefono = lista.filter(x => !ya.has(x.linea)); S.dir = null;
+  ya.forEach(l => { const f = $('.fila-datos[data-fila="' + l + '"]'); if (f) f.remove(); });
+  const c = $('[data-cl="sinTelefono"] b'); if (c) c.textContent = S.datos.auditoria.sinTelefono.length;
+  toast('Teléfonos guardados de ' + pl(r.guardados, 'cliente', 'clientes') + '.' + (r.errores.length ? ' ' + pl(r.errores.length, 'quedó', 'quedaron') + ' por corregir.' : ''));
+  if (!$$('.fila-datos').length) pintarDatos(); else botonGuardarTel();
+}
 async function guardarFilaDatos(btn, tipo) {
   const fila = btn.closest('.fila-datos'), linea = btn.dataset.guardarFila;
   const lista = S.datos.auditoria[tipo], x = lista.find(i => i.linea === linea); if (!x) return;
@@ -3977,19 +4014,21 @@ async function guardarFilaDatos(btn, tipo) {
   const v = n => { const e = $('[data-campo="' + n + '"]', fila); return e ? e.value.trim() : ''; };
   const r = await accion(btn, async () => {
     if (tipo === 'sinTasa') return api('guardarTasa', linea, x.cliente, v('tasa'));
+    if (tipo === 'sinTelefono') return api('guardarTelefonos', { linea: linea, cliente: x.cliente, contacto: v('contacto'), telefono: v('telefono'), celular: v('celular') });
     return api('guardarContacto', linea, x.cliente, v('correos') || x.correo, v('stp') || x.stp);
   }, { espera: 350 });
   if (!r.ok) {
-    const inp = $('[data-campo="' + (tipo === 'sinTasa' ? 'tasa' : /correo/i.test(r.error || '') ? 'correos' : /STP/i.test(r.error || '') ? 'stp' : 'correos') + '"]', fila) || $('[data-v]', fila);
+    const inp = $('[data-campo="' + (tipo === 'sinTasa' ? 'tasa' : tipo === 'sinTelefono' ? r.campo || 'telefono' : /correo/i.test(r.error || '') ? 'correos' : /STP/i.test(r.error || '') ? 'stp' : 'correos') + '"]', fila) || $('[data-v]', fila);
     errorServidor(inp, r.error || 'No se pudo guardar. Inténtalo otra vez.'); toast(r.error || 'No se pudo guardar.', 'error'); return;
   }
   if (tipo === 'rebotados') api('getResumenInicio').then(x => { S.resumen = x; });
   // 1) la fila confirma y se cierra
-  $('.confirma span', fila).textContent = (x.cliente || 'Línea ' + linea) + ': ' + (tipo === 'sinTasa' ? 'tasa guardada' : 'datos guardados');
+  $('.confirma span', fila).textContent = (x.cliente || 'Línea ' + linea) + ': ' + (tipo === 'sinTasa' ? 'tasa guardada' : tipo === 'sinTelefono' ? 'teléfonos guardados' : 'datos guardados');
   fila.classList.add('hecha'); await sleep(900); fila.classList.add('sale'); await sleep(520);
   // 2) se actualiza el conteo sin volver a pedir todo
   const a = S.datos.auditoria;
   if (tipo === 'sinTasa') a.sinTasa = a.sinTasa.filter(i => i.linea !== linea);
+  else if (tipo === 'sinTelefono') { a.sinTelefono = a.sinTelefono.filter(i => i.linea !== linea); S.dir = null; setTimeout(botonGuardarTel); }
   else ['sinCorreo', 'correoInvalido', 'sinStp'].forEach(k => { a[k] = a[k].filter(i => i.linea !== linea); });
   S.cartera = null; S.hoja = null; contadores(); cargarCola(true);
   if (S.vista === 'datos') {
@@ -3999,7 +4038,259 @@ async function guardarFilaDatos(btn, tipo) {
     $$('[data-cl]').forEach(b => { const n = (a[b.dataset.cl] || []).length; $('b', b).textContent = n; });
     if (!restan) pintarDatos(); else { const sig = $('.fila-datos input:not([disabled])'); if (sig) sig.focus(); }
   }
-  toast((x.cliente || 'Línea ' + linea) + ' quedó completo' + (tipo === 'sinTasa' ? ' en tasa.' : '.'));
+  toast((x.cliente || 'Línea ' + linea) + (tipo === 'sinTelefono' ? ' ya tiene teléfono.' : ' quedó completo' + (tipo === 'sinTasa' ? ' en tasa.' : '.')));
+}
+
+/* ═══════════════════════ TELÉFONOS Y DIRECTORIO DE CLIENTES ════════════════ */
+VALIDA.telefono = v => {
+  const t = v.trim(); if (!t) return { ok: true };
+  const r = telLeer(t);
+  if (r.mal.length) return { ok: false, msg: 'El número ' + esc(r.mal[0].texto) + ' ' + r.mal[0].motivo + '.' };
+  if (!r.ok.length) return { ok: false, msg: 'Escribe el número con sus 10 dígitos.' };
+  return { ok: true, nota: r.ok.length > 1 ? r.ok.length + ' números: ' + r.ok.map(telTxt).join(', ') : '' };
+};
+/* Misma regla que parsearTelefonos_ en Directorio.gs */
+function telLeer(v) {
+  const out = { ok: [], mal: [] };
+  (String(v || '').replace(/\bext(ensi[oó]n)?\.?\s*:?\s*\d+/gi, ' ').match(/\+?\(?\d[\d \t().\-]*\d/g) || []).forEach(t => {
+    const mas = t.charAt(0) === '+'; let d = t.replace(/\D/g, ''); if (d.length < 7) return;
+    if (d.length === 13 && /^(044|045|521)/.test(d)) d = d.slice(3); else if (d.length === 12 && /^(52|01)/.test(d)) d = d.slice(2);
+    const poner = n => { if (out.ok.indexOf(n) < 0) out.ok.push(n); };
+    if (d.length === 10) poner(d); else if (d.length === 20) { poner(d.slice(0, 10)); poner(d.slice(10)); }
+    else if (mas && d.length >= 9 && d.length <= 15 && !/^52/.test(d)) poner('+' + d);
+    else out.mal.push({ texto: t.trim(), motivo: d.length === 7 || d.length === 8 ? 'no trae la LADA: deben ser 10 dígitos' : 'tiene ' + d.length + ' dígitos y deben ser 10' });
+  });
+  return out;
+}
+const telTxt = n => /^\d{10}$/.test(n) ? (/^(55|56|33|81)/.test(n) ? n.slice(0, 2) + ' ' + n.slice(2, 6) + ' ' + n.slice(6) : n.slice(0, 3) + ' ' + n.slice(3, 6) + ' ' + n.slice(6)) : n;
+const telE164 = n => n.charAt(0) === '+' ? n : '+52' + n;
+const telLink = n => '<a class="dir-tel num" href="tel:' + esc(telE164(n)) + '" title="Llamar">' + esc(telTxt(n)) + '</a>';
+const puedeTel = () => can('catalogo') || can('seguimiento');
+const camposTel = (pre, t) => '<div class="campo"><label for="' + pre + '-contacto">Persona de contacto <em>(opcional)</em></label><input id="' + pre + '-contacto" data-campo="contacto" maxlength="120" value="' + esc(t.contacto || '') + '" autocomplete="off"></div>' +
+  '<div class="form-grid" style="margin-top:14px"><div class="campo"><label for="' + pre + '-telefono">Teléfono</label><input id="' + pre + '-telefono" data-campo="telefono" data-v="telefono" inputmode="tel" value="' + esc(t.telefono || '') + '" placeholder="10 dígitos" autocomplete="off"></div>' +
+  '<div class="campo"><label for="' + pre + '-celular">Celular</label><input id="' + pre + '-celular" data-campo="celular" data-v="telefono" inputmode="tel" value="' + esc(t.celular || '') + '" placeholder="10 dígitos" autocomplete="off"></div></div>' +
+  '<div class="campo" style="margin-top:14px"><label for="' + pre + '-nota">Nota <em>(opcional)</em></label><input id="' + pre + '-nota" data-campo="nota" maxlength="300" value="' + esc(t.nota || '') + '" placeholder="Por ejemplo: contesta por las tardes" autocomplete="off"></div>';
+
+/* Un formulario de teléfonos: Vincular precarga del Maestro (busca en todas las líneas del cliente) y Guardar lo registra. */
+function enlazarFormTel(caja, o) {
+  const inp = n => $('[data-campo="' + n + '"]', caja), v = n => inp(n).value.trim();
+  enlazarValidacion(caja);
+  const bv = $('[data-tel-vincular]', caja), bg = $('[data-tel-guardar]', caja);
+  if (bv) bv.addEventListener('click', async () => {
+    const r = await accion(bv, () => api('vincularMaestro', o.lineas), { cargando: 'Buscando…', listo: 'Listo', espera: 200 });
+    if (!r || !r.ok) { toast((r && r.error) || 'No se pudo leer el Maestro.', 'error'); return; }
+    const d = telDelMaestro(r.datos, o.lineas), viejo = $('.vinc-nota', caja); if (viejo) viejo.remove();
+    const nota = (c, t) => bv.closest('.acciones').insertAdjacentHTML('beforebegin', '<div class="vinc-nota ' + c + '" style="margin-top:12px">' + t + '</div>');
+    if (!d) { nota('no', 'El Maestro no tiene teléfono para ' + (o.lineas.length === 1 ? 'esta línea.' : 'las líneas de este cliente.')); return; }
+    ['contacto', 'telefono', 'celular'].forEach(n => { if (!d[n]) return; const e = inp(n); e.value = d[n]; e.dataset.tocado = '1'; e.classList.add('precargado'); e.dispatchEvent(new Event('input', { bubbles: true })); });
+    nota('si', 'Precargado del Maestro' + (d.telOriginal ? '. Ahí dice: ' + esc(d.telOriginal) : '') + '. Revísalo y da Guardar.');
+  });
+  if (bg) bg.addEventListener('click', async () => {
+    if (!validarForm(caja)) return;
+    if (!v('telefono') && !v('celular')) { errorServidor(inp('telefono'), 'Escribe al menos un teléfono o un celular.'); inp('telefono').focus(); return; }
+    const r = await accion(bg, () => api('guardarTelefonos', { linea: o.linea, cliente: o.cliente, contacto: v('contacto'), telefono: v('telefono'), celular: v('celular'), nota: v('nota') }), { espera: 400 });
+    if (!r || !r.ok) { errorServidor(inp((r && r.campo) || 'telefono'), (r && r.error) || 'No se pudo guardar.'); return; }
+    caja.querySelectorAll('[data-tocado]').forEach(e => { delete e.dataset.tocado; });
+    S.dir = null; if (S.datos && S.datos.ok) { const a = S.datos.auditoria; a.sinTelefono = (a.sinTelefono || []).filter(x => (x.lineasCliente || [x.linea]).indexOf(o.linea) < 0); if (S.vista === 'datos') pintarDatos(); }
+    toast('Teléfonos de ' + (o.cliente || 'la línea ' + o.linea) + ' guardados.');
+    if (o.listo) o.listo(r); else if (S.vista === 'directorio') cargarDir();
+  });
+}
+/* De todas las líneas del cliente, la primera que tenga teléfono en el Maestro */
+function telDelMaestro(datos, lineas) { for (const l of lineas) { const d = datos[l]; if (d && (d.telefono || d.celular)) return d; } return null; }
+const botonesTel = () => '<div class="acciones" style="margin-top:16px">' + '<button class="btn principal" data-enviar-form data-tel-guardar>Guardar teléfonos</button><button class="btn" data-tel-vincular>Vincular con Maestro</button></div>';
+function telFichaHTML(f) {
+  const t = f.telefonos || {}, nums = telLeer(t.celular).ok.concat(telLeer(t.telefono).ok);
+  return '<div class="bloque" id="fc-tel" data-form><h3>Teléfonos</h3>' + (nums.length ? '<p class="dir-llamar">' + nums.map(telLink).join('') + (t.contacto ? '<small>' + esc(t.contacto) + '</small>' : '') + '</p>' : puedeTel() ? '' : '<p style="color:var(--g500)">Sin teléfono registrado.</p>') + (puedeTel() ? camposTel('ft', t) + botonesTel() : '') + '</div>';
+}
+
+const dirCab = lead => '<div class="titulo-pag"><div><h2>Directorio de clientes</h2><p class="para">Todos los clientes activos en un solo lugar, para llamarles o escribirles.</p>' + (lead ? '<p class="lead">' + lead + '</p>' : '') + '</div><div class="ccli-acciones"><button class="btn" data-dir-xls>' + icoI('descarga') + 'Descargar en Excel</button></div></div>';
+const DIR_F = {
+  cartera: ['En cartera', c => c.enRep9], vencido: ['Con saldo vencido', c => Object.keys(c.vencido).length > 0], sinTel: ['Sin teléfono', c => c.enRep9 && !c.telefonos.length],
+  sinCorreo: ['Sin correo', c => c.enRep9 && !c.correos.length], fuera: ['Fuera del Rep9', c => !c.enRep9], todos: ['Todos', () => true]
+};
+async function cargarDir() {
+  const raiz = $('#v-directorio');
+  if (!S.dir) { raiz.innerHTML = dirCab() + '<div class="cargando"><span class="giro"></span>Armando el directorio…</div>'; S.dir = await api('getDirectorio'); }
+  pintarDir();
+}
+const dirMontos = o => Object.keys(o).sort().map(k => dinero(o[k], k)).join(' y ');
+function pintarDir() {
+  const raiz = $('#v-directorio'), d = S.dir;
+  if (!d || !d.ok) { raiz.innerHTML = dirCab() + '<div class="panel">' + vacioHTML('persona', 'No se pudo abrir el directorio', esc(d && d.error)) + '</div>'; return; }
+  const plano = s => String(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''), q = plano(S.busqueda.trim()), qn = q.replace(/\D/g, '');
+  const base = d.clientes.filter(c => !q || plano([c.cliente, c.contacto, c.nota, c.ids.join(' '), c.correos.join(' '), c.lineas.map(l => l.linea).join(' ')].join(' ')).indexOf(q) >= 0 || (qn.length >= 4 && qn.length >= q.length - 4 && c.telefonos.some(t => t.num.indexOf(qn) >= 0)));
+  if (!DIR_F[S.dirF]) S.dirF = d.hayRep9 ? 'cartera' : 'todos';
+  const lista = base.filter(DIR_F[S.dirF][1]), tope = S.dirTope || 80, seg = can('seguimiento');
+  const fila = c => '<tr class="clic" data-dir="' + esc(c.clave) + '"><td class="col-tilde">' + casilla('directorio', c.clave, c.cliente) + '</td>' +
+    '<td><div class="quien"><b title="' + esc(c.cliente) + '">' + esc(c.cliente) + '</b><small>' + (c.ids.length ? 'ID ' + esc(c.ids.join(', ')) + ' · ' : '') + (c.lineas.length === 1 ? 'Línea ' + esc(c.lineas[0].linea) : pl(c.lineas.length, 'línea', 'líneas')) + '</small></div></td>' +
+    '<td>' + (c.telefonos.length ? '<div class="dir-tels">' + c.telefonos.slice(0, 2).map(t => telLink(t.num)).join('') + (c.telefonos.length > 2 ? '<small>+' + (c.telefonos.length - 2) + '</small>' : '') + '</div>' + (c.contacto ? '<small class="dir-con">' + esc(c.contacto) + '</small>' : '') : puedeTel() ? '<button class="btn chico" data-dir-tel>Agregar teléfono</button>' : '<span class="ccli-falta">Falta</span>') + '</td>' +
+    '<td class="oculta-m"><div class="ccli-correos" title="' + esc(c.correos.join(', ')) + '">' + (c.correos.length ? esc(c.correos[0]) + (c.correos.length > 1 ? ' <small>+' + (c.correos.length - 1) + '</small>' : '') : '<span class="ccli-falta">Falta</span>') + '</div></td>' +
+    '<td class="der num oculta-m">' + (Object.keys(c.saldo).length ? dirMontos(c.saldo) : '—') + (Object.keys(c.vencido).length ? '<small class="dir-venc">Vencido ' + dirMontos(c.vencido) + '</small>' : '') + '</td><td class="der">' + FLECHA + '</td></tr>';
+  raiz.innerHTML = dirCab('Toca a un cliente para ver todos sus datos. Marca varios para escribirles a la vez.') +
+    '<div class="herramientas"><div class="pildoras">' + Object.keys(DIR_F).map(k => '<button aria-pressed="' + (S.dirF === k) + '" data-df="' + k + '">' + DIR_F[k][0] + '<b>' + base.filter(DIR_F[k][1]).length + '</b></button>').join('') + '</div><input class="buscar" type="search" placeholder="Buscar por cliente, teléfono, correo, línea o ID" value="' + esc(S.busqueda) + '" aria-label="Buscar en el directorio"></div>' +
+    (lista.length ? '<div class="tabla-wrap" data-mk-zona><table class="tabla"><thead><tr><th class="col-tilde">' + casillaGrupo('todos los que se ven') + '</th><th>Cliente</th><th>Teléfonos</th><th class="oculta-m">Correos</th><th class="der oculta-m">Saldo</th><th></th></tr></thead><tbody>' + lista.slice(0, tope).map(fila).join('') + '</tbody></table></div>'
+      : '<div class="panel">' + vacioHTML('buscar', 'Sin resultados', 'Cambia el filtro o la búsqueda.') + '</div>') +
+    (lista.length > tope ? '<div style="text-align:center;margin-top:16px"><button class="btn" data-mas>Mostrar más (' + (lista.length - tope) + ' restantes)</button></div>' : '');
+  raiz.classList.remove('con-marcas');
+  const de = new Map(d.clientes.map(c => [c.clave, c])), sel = ks => ks.map(k => de.get(k)).filter(Boolean);
+  enlazarMarcas(raiz, { ctx: 'directorio', existen: d.clientes.map(c => c.clave), filtradas: lista.map(c => c.clave), uno: 'cliente elegido', varios: 'clientes elegidos',
+    resumen: ks => { const n = sel(ks).filter(c => !c.correos.length).length; return n ? pl(n, 'no tiene correo', 'no tienen correo') : ''; },
+    acciones: ks => { const cs = sel(ks), co = dirCorreos(cs), te = cs.filter(c => c.telefonos.length);
+      return [{ txt: 'Descargar en Excel', icono: 'descarga', fn: () => dirExcel(cs) }, te.length && { txt: 'Copiar teléfonos', icono: 'persona', fn: () => copiarTexto(te.map(c => c.cliente + '\t' + c.telefonos.map(t => telTxt(t.num)).join(', ')).join('\n'), 'Teléfonos de ' + pl(te.length, 'cliente copiados', 'clientes copiados') + '.') },
+        co.length && { txt: 'Copiar correos', icono: 'avisos', fn: () => copiarTexto(co.join(', '), pl(co.length, 'correo copiado', 'correos copiados') + '.') }, co.length && { txt: 'Escribir correo', icono: 'enviar', clase: 'principal', fn: () => dirEscribir(cs) }]; } });
+  $('[data-dir-xls]', raiz).addEventListener('click', () => dirExcel(lista));
+  $$('[data-df]', raiz).forEach(b => b.addEventListener('click', () => { S.dirF = b.dataset.df; S.dirTope = 80; pintarDir(); }));
+  const bu = $('.buscar', raiz); bu.addEventListener('input', () => { S.busqueda = bu.value; S.dirTope = 80; const p = bu.selectionStart; pintarDir(); const n = $('.buscar', $('#v-directorio')); n.focus(); n.setSelectionRange(p, p); });
+  const mas = $('[data-mas]', raiz); if (mas) mas.addEventListener('click', () => { S.dirTope = tope + 120; pintarDir(); });
+  $$('a.dir-tel', raiz).forEach(a => a.addEventListener('click', e => e.stopPropagation()));
+  $$('tr[data-dir]', raiz).forEach(tr => tr.addEventListener('click', e => abrirContacto(de.get(tr.dataset.dir), !!e.target.closest('[data-dir-tel]'))));
+}
+const dirCorreos = cs => Array.from(new Set([].concat.apply([], cs.map(c => c.correos))));
+/* Abre un correo nuevo en Gmail. Con varios clientes van en copia oculta, para que nadie vea los correos de los demás. */
+function dirEscribir(cs) {
+  const co = dirCorreos(cs); if (!co.length) return;
+  const uno = cs.length === 1, u = 'https://mail.google.com/mail/?view=cm&fs=1&' + (uno ? 'to=' : 'bcc=') + encodeURIComponent(co.join(','));
+  if (u.length < 1900) { window.open(u, '_blank', 'noopener'); return; }
+  copiarTexto(co.join(', '), 'Son muchos correos para abrirlos directo: ya están copiados. Pégalos en Cco (copia oculta).');
+  window.open('https://mail.google.com/mail/?view=cm&fs=1', '_blank', 'noopener');
+}
+function dirExcel(cs) {
+  const mon = Array.from(new Set([].concat.apply([], cs.map(c => Object.keys(c.saldo))))).sort();
+  descargarExcel('Directorio_clientes_' + S.estado.tanda.hoy + '.xlsx', [{ nombre: 'Directorio', filas: [['Cliente', 'ID', 'Líneas', 'Persona de contacto', 'Teléfonos', 'Correos', 'Nota', 'En el Rep9'].concat([].concat.apply([], mon.map(m => ['Saldo ' + m, 'Vencido ' + m])))]
+    .concat(cs.map(c => [c.cliente, c.ids.join(', '), c.lineas.map(l => l.linea).join(', '), c.contacto, c.telefonos.map(t => telTxt(t.num)).join(', '), c.correos.join(', '), c.nota, c.enRep9 ? 'Sí' : 'No'].concat([].concat.apply([], mon.map(m => [c.saldo[m] || 0, c.vencido[m] || 0]))))) }]);
+}
+function abrirContacto(c, editar) {
+  if (!c) return;
+  const velo = abrirLateral(c.cliente, (c.ids.length ? 'ID ' + c.ids.join(', ') + ' · ' : '') + pl(c.lineas.length, 'línea activa', 'líneas activas')), cu = $('.lateral-cuerpo', velo), pie = $('.lateral-pie', velo), pr = c.lineas[0];
+  const wa = n => '<a class="btn chico" target="_blank" rel="noopener" href="https://wa.me/' + esc(telE164(n).slice(1)) + '">WhatsApp</a>';
+  cu.innerHTML = '<div class="bloque"><h3>Teléfonos</h3>' + (c.contacto ? '<p class="explica" style="margin:-4px 0 10px">Preguntar por <b>' + esc(c.contacto) + '</b></p>' : '') +
+      (c.telefonos.length ? '<ul class="dir-lista">' + c.telefonos.map(t => '<li><span>' + telLink(t.num) + '<small>' + t.tipo + '</small></span><span class="dir-bts">' + wa(t.num) + '<button class="btn chico" data-copiar="' + esc(telTxt(t.num)) + '">Copiar</button></span></li>').join('') + '</ul>' : '<p style="color:var(--g500)">Todavía no tiene teléfono registrado.</p>') +
+      (c.nota ? '<p class="explica">' + esc(c.nota) + '</p>' : '') + (puedeTel() ? '<button class="btn chico" data-dir-editar style="margin-top:12px">' + (c.telefonos.length ? 'Cambiar teléfonos' : 'Agregar teléfono') + '</button><div id="dir-form" data-form hidden></div>' : '') + '</div>' +
+    '<div class="bloque"><h3>Correos</h3>' + (c.correos.length ? '<ul class="dir-lista">' + c.correos.map(x => '<li><span class="det-correo">' + esc(x) + '</span><button class="btn chico" data-copiar="' + esc(x) + '">Copiar</button></li>').join('') + '</ul>' : '<p style="color:var(--g500)">Sin correo registrado.</p>') + '</div>' +
+    '<div class="bloque"><h3>Líneas</h3>' + (Object.keys(c.saldo).length ? '<p class="explica" style="margin:-4px 0 10px">Saldo ' + dirMontos(c.saldo) + (Object.keys(c.vencido).length ? ' · <b style="color:var(--ladrillo)">vencido ' + dirMontos(c.vencido) + '</b>' : '') + '</p>' : '') +
+      '<ul class="dir-lista">' + c.lineas.map(l => '<li><span class="num">' + esc(l.linea) + '<small>' + esc([l.moneda, l.enRep9 ? '' : 'fuera del Rep9'].filter(Boolean).join(' · ')) + '</small></span><button class="btn chico" data-dir-ficha="' + esc(l.linea) + '">Ver ficha</button></li>').join('') + '</ul></div>';
+  pie.classList.remove('oculto');
+  pie.innerHTML = (can('seguimiento') ? '<button class="btn" data-dir-anotar>Anotar llamada</button>' : '') + (c.correos.length ? '<button class="btn principal" data-dir-escribir>Escribir correo</button>' : '');
+  $$('[data-copiar]', cu).forEach(b => b.addEventListener('click', () => copiar(b.dataset.copiar)));
+  $$('[data-dir-ficha]', cu).forEach(b => b.addEventListener('click', () => abrirCliente(b.dataset.dirFicha)));
+  const an = $('[data-dir-anotar]', pie); if (an) an.addEventListener('click', () => abrirRegistroSeg({ linea: pr.linea, cliente: c.cliente }));
+  const es = $('[data-dir-escribir]', pie); if (es) es.addEventListener('click', () => dirEscribir([c]));
+  const ed = $('[data-dir-editar]', cu), form = $('#dir-form', cu);
+  const abrir = async () => {
+    ed.hidden = true; form.hidden = false; form.innerHTML = '<div class="cargando" style="padding:16px"><span class="giro"></span>Leyendo…</div>';
+    // se edita la línea que ya tiene el teléfono; si ninguna lo tiene, la más reciente
+    const r = await api('getTelefonosCliente', c.lineas.map(l => l.linea)); if (!form.isConnected) return;
+    const linea = (r && r.ok && r.linea) || pr.linea, t = (r && r.ok && r.telefonos) || {};
+    form.innerHTML = '<div style="margin-top:12px">' + camposTel('dt', t) + botonesTel() + '</div>';
+    enlazarFormTel(form, { linea: linea, cliente: c.cliente, lineas: c.lineas.map(l => l.linea), listo: async () => { cerrarLateral(); await cargarDir(); } });
+    $('[data-campo="telefono"]', form).focus();
+  };
+  if (ed) { ed.addEventListener('click', abrir); if (editar) abrir(); }
+}
+
+/* ═══════════════════════ AVISO DE PAGO PENDIENTE (después del vencimiento) ═ */
+const pvCab = () => '<div class="titulo-pag"><div><h2>Pago pendiente</h2><p class="para">Clientes que ya fueron avisados, pasó su día de pago y siguen con saldo vencido.</p><p class="lead">Estos correos nunca salen solos: los revisas y los envías tú, una sola vez por vencimiento.</p></div></div>';
+async function cargarPosvenc(forzar) {
+  const raiz = $('#v-posvenc');
+  if (!S.pv || forzar) { raiz.innerHTML = pvCab() + '<div class="cargando"><span class="giro"></span>Revisando quién sigue vencido…</div>'; S.pv = await api('getPosVencimiento'); }
+  pintarPosvenc();
+}
+function pintarPosvenc() {
+  const raiz = $('#v-posvenc'), p = S.pv;
+  if (!p || !p.ok) { raiz.innerHTML = pvCab() + '<div class="panel">' + vacioHTML('avisos', 'No se pudo revisar', esc(p && p.error)) + '</div>'; return; }
+  const env = p.items.filter(i => i.estado !== 'BLOQUEADO'), puede = can('enviar'), viejo = !p.sinRep9 && !p.rep9AlDia;
+  const no = [p.alCorriente && pl(p.alCorriente, 'ya no debe', 'ya no deben'), p.conPago && pl(p.conPago, 'con pago anotado', 'con pago anotado'), p.conPromesa && pl(p.conPromesa, 'con promesa de pago vigente', 'con promesa de pago vigente'), p.esperando && pl(p.esperando, 'pagaba hace menos de ', 'pagaban hace menos de ') + pl(p.minHabiles, 'día hábil', 'días hábiles')].filter(Boolean);
+  const chip = i => i.estado === 'LISTO' ? '<span class="chip oscuro">Listo para enviar</span>' : i.estado === 'REVISAR' ? '<span class="chip amarillo">Revisa antes</span>' : '<span class="chip rojo">No se puede enviar</span>';
+  const fila = i => '<tr' + (puede && i.estado !== 'BLOQUEADO' ? '' : ' class="pv-bloq"') + '>' + (puede ? '<td class="col-tilde">' + (i.estado === 'BLOQUEADO' ? '' : casilla('posvenc', i.linea, i.cliente)) + '</td>' : '') +
+    '<td><div class="quien"><b title="' + esc(i.cliente) + '">' + esc(i.cliente) + '</b><small>' + idPre(i.linea) + 'Línea ' + esc(i.linea) + '</small></div></td>' +
+    '<td>' + esc(dCorta(i.fechaPago)) + '<small class="sg-sub" style="display:block">hace ' + pl(i.diasDesdePago, 'día', 'días') + '</small></td><td class="der num"><b>' + dinero(i.total, i.moneda) + '</b></td>' +
+    '<td>' + chip(i) + i.bloqueos.concat(i.alertas).map(x => '<small class="pv-nota">' + esc(x) + '</small>').join('') + (i.ultimaGestion ? '<small class="pv-nota">Última gestión: ' + esc(i.ultimaGestion.tipoTxt) + ', ' + esc(dCorta(i.ultimaGestion.fecha.slice(0, 10))) + '</small>' : '') + '</td>' +
+    '<td class="der"><span class="hist-acc"><button class="btn chico" data-pv-ver="' + esc(i.linea) + '">Ver correo</button><button class="btn chico" data-pv-ficha="' + esc(i.linea) + '">Ficha</button></span></td></tr>';
+  const m = montoPrincipal(p.items, i => i.total);
+  raiz.innerHTML = pvCab() + (p.sinRep9 || viejo ? '<div class="banner aviso">' + ico('warn') + '<span><b>' + (p.sinRep9 ? 'Falta cargar el Rep9.' : 'El Rep9 no es de hoy (es del ' + esc(dma(p.corte9.fechaKey)) + ').') + '</b> Carga el de hoy antes de enviar: con uno viejo se le podría reclamar a quien ya pagó.</span>' + (vistaVisible('reportes') ? '<button class="btn chico principal" data-ir="reportes" style="margin-left:auto">Cargar el Rep9</button>' : '') + '</div>' : '') +
+    '<div class="kpis"><div class="kpi dest"><div class="t">Por enviar</div><div class="v">' + env.length + '</div><div class="m">' + (p.items.length - env.length ? pl(p.items.length - env.length, 'más no se puede enviar', 'más no se pueden enviar') : 'listos o por revisar') + '</div></div>' +
+    '<div class="kpi"><div class="t">Saldo pendiente</div><div class="v">' + m.v + '</div><div class="m">' + (m.extra || (p.corte9 ? 'según el Rep9 del ' + dma(p.corte9.fechaKey) : 'sin Rep9')) + '</div></div>' +
+    '<div class="kpi"><div class="t">Ya enviados</div><div class="v">' + p.enviados.length + '</div><div class="m">en los últimos ' + p.maxDias + ' días</div></div>' +
+    '<div class="kpi"><div class="t">Ya no deben</div><div class="v">' + (p.alCorriente + p.conPago) + '</div><div class="m">pagaron después del aviso</div></div></div>' +
+    (p.items.length ? '<div class="tabla-wrap" data-mk-zona><table class="tabla"><thead><tr>' + (puede ? '<th class="col-tilde">' + (env.length ? casillaGrupo('todos') : '') + '</th>' : '') + '<th>Cliente</th><th>Debía pagar</th><th class="der">Saldo pendiente</th><th>Estado</th><th></th></tr></thead><tbody>' + p.items.map(fila).join('') + '</tbody></table></div>'
+      : p.sinRep9 ? '' : '<div class="panel">' + vacioHTML('check', 'Nadie pendiente por avisar', 'Ningún cliente avisado cumple las condiciones en este momento.', true) + '</div>') +
+    (no.length ? '<p class="explica" style="margin-top:14px">No aparecen: ' + no.join(', ') + '.</p>' : '') +
+    (p.enviados.length ? '<details class="plegable" style="margin-top:18px"><summary>' + ico('ok') + '<h3>Ya enviados</h3><span class="cuantos">' + p.enviados.length + '</span><span class="mas">Ver ' + ico('abajo') + '</span></summary><div class="panel-cuerpo"><ul class="dir-lista">' + p.enviados.map(e => '<li><span>' + esc(e.cliente) + '<small>Línea ' + esc(e.linea) + ' · debía pagar el ' + esc(dCorta(e.pago)) + '</small></span><span class="num">' + esc(dCorta(e.fecha)) + '</span></li>').join('') + '</ul></div></details>' : '');
+  enlazarGeneral(raiz); raiz.classList.remove('con-marcas');
+  $$('[data-pv-ver]', raiz).forEach(b => b.addEventListener('click', () => pvVer(b.dataset.pvVer)));
+  $$('[data-pv-ficha]', raiz).forEach(b => b.addEventListener('click', () => abrirCliente(b.dataset.pvFicha)));
+  if (puede && env.length) enlazarMarcas(raiz, { ctx: 'posvenc', existen: env.map(i => i.linea), uno: 'cliente elegido', varios: 'clientes elegidos', resumen: ks => montosTxt(env.filter(i => ks.indexOf(i.linea) >= 0)),
+    acciones: () => [{ txt: 'Revisar y enviar', icono: 'enviar', clase: 'principal', fn: ks => pvConfirmar(ks) }] });
+}
+async function pvVer(linea) {
+  const i = S.pv.items.find(x => x.linea === linea), velo = abrirLateral(i.cliente, 'Línea ' + linea + ' · así le llega el correo'), cu = $('.lateral-cuerpo', velo), pie = $('.lateral-pie', velo);
+  const r = await api('previsualizarPosVencimiento', linea);
+  if (!r.ok) { cu.innerHTML = '<div class="vacio"><b>No se pudo armar</b>' + esc(r.error) + '</div>'; return; }
+  cu.innerHTML = '<div class="bloque"><dl class="meta-correo"><dt>Asunto</dt><dd>' + esc(r.asunto) + '</dd><dt>Para</dt><dd>' + esc(r.para.join(', ') || 'Sin correo registrado') + '</dd></dl><iframe class="marco-correo" sandbox title="Vista previa del correo"></iframe></div>';
+  $('.marco-correo', cu).srcdoc = r.html;
+  if (can('enviar') && i.estado !== 'BLOQUEADO') { pie.classList.remove('oculto'); pie.innerHTML = '<button class="btn principal" data-pv-uno>Enviar este correo</button>'; $('[data-pv-uno]', pie).addEventListener('click', () => pvConfirmar([linea])); }
+}
+function pvConfirmar(lineas) {
+  const its = S.pv.items.filter(i => lineas.indexOf(i.linea) >= 0 && i.estado !== 'BLOQUEADO'); if (!its.length) return;
+  const al = its.filter(i => i.alertas.length);
+  const velo = abrirModal({ titulo: its.length === 1 ? 'Enviar aviso de pago pendiente' : 'Enviar ' + its.length + ' avisos de pago pendiente',
+    cuerpo: (S.estado.modoPrueba ? '<div class="banner prueba" style="margin:0 0 12px"><span>Modo prueba: llegan al buzón interno, no al cliente.</span></div>' : '') + listaElegidos(its.map(i => [i.cliente, i.destinatarios.join(', '), dinero(i.total, i.moneda)]), 6) +
+      (al.length ? '<div class="banner aviso" style="margin:14px 0 0">' + ico('warn') + '<span><b>Revisa antes de enviar:</b> ' + al.slice(0, 4).map(i => '<b>' + esc(i.cliente) + '</b>: ' + esc(i.alertas[0])).join('<br>') + (al.length > 4 ? '<br>y ' + (al.length - 4) + ' más.' : '') + '</span></div>' : '') + '<p class="error-ds" id="pv-err" role="alert" hidden></p>',
+    pie: '<button class="btn" data-cerrar>Cancelar</button><button class="btn principal grande" data-pv-ok>' + icoI('enviar') + 'Enviar ' + (its.length === 1 ? 'correo' : its.length + ' correos') + '</button>', sinFoco: true });
+  $('[data-cerrar]', velo).addEventListener('click', cerrarModal);
+  $('[data-pv-ok]', velo).addEventListener('click', async ev => {
+    const r = await accion(ev.currentTarget, () => api('enviarPosVencimiento', its.map(i => i.linea)), { cargando: 'Enviando…', listo: 'Listo', espera: 300 });
+    if (!r || !r.ok) { const e = $('#pv-err', velo); e.textContent = (r && r.error) || 'No se pudo enviar.'; e.hidden = false; return; }
+    cerrarModal(); cerrarLateral(); marcasDe('posvenc').clear();
+    const mal = r.errores.concat(r.omitidos);
+    toast((r.enviados ? pl(r.enviados, 'correo enviado', 'correos enviados') + (r.prueba ? ' al buzón de prueba' : '') + '.' : 'No salió ningún correo.') + (mal.length ? ' ' + pl(mal.length, 'no salió', 'no salieron') + ': ' + mal[0].cliente + ', ' + mal[0].motivo : ''), mal.length ? 'error' : undefined);
+    await cargarPosvenc(true);
+  });
+}
+
+/* ═══════════════════════ RESULTADOS: ¿pagaron a tiempo? ════════════════════ */
+const RS_TXT = { A_TIEMPO: ['oscuro', 'A tiempo'], TARDE: ['amarillo', 'Pagó tarde'], VENCIDO: ['rojo', 'Sigue vencido'], SIN_DATO: ['', 'Sin dato'] };
+const rsCab = r => '<div class="titulo-pag"><div><h2>Resultados</h2><p class="para">Cuántos clientes pagaron a tiempo, cuánto se cobró y quién se atrasa seguido.</p>' + (r && r.ok ? '<p class="lead">Cuotas que vencieron desde el ' + esc(dLargaAnio(r.desde)) + '.</p>' : '') + '</div><div class="ccli-acciones">' + (r && r.ok && r.filas.length ? '<button class="btn" data-rs-xls>' + icoI('descarga') + 'Descargar en Excel</button>' : '') + '</div></div>';
+async function cargarResultados(forzar) {
+  const raiz = $('#v-resultados'); if (!S.rsMeses) S.rsMeses = 6;
+  if (!S.rs || forzar) { raiz.innerHTML = rsCab() + '<div class="cargando"><span class="giro"></span>Cruzando pagos y avisos…</div>'; S.rs = await api('getResultados', S.rsMeses); }
+  pintarResultados();
+}
+function rsCuenta(fs) {
+  const n = k => fs.filter(f => f.resultado === k).length, con = fs.filter(f => f.resultado !== 'SIN_DATO');
+  return { total: fs.length, con: con.length, a: n('A_TIEMPO'), t: n('TARDE'), v: n('VENCIDO'), s: n('SIN_DATO'), pct: con.length ? Math.round(n('A_TIEMPO') / con.length * 100) : null };
+}
+/* Clientes con 2 o más cuotas fuera de tiempo */
+function rsAtrasados(fs) {
+  const m = new Map();
+  fs.filter(f => f.resultado !== 'SIN_DATO').forEach(f => { const k = f.cliente || f.linea; if (!m.has(k)) m.set(k, { cliente: k, linea: f.linea, tot: 0, mal: 0, dias: 0, venc: 0, fs: [] }); const x = m.get(k); x.tot++; if (f.resultado !== 'A_TIEMPO') { x.mal++; x.dias = Math.max(x.dias, f.dias || 0); x.fs.push(f); if (f.resultado === 'VENCIDO') x.venc++; } });
+  return Array.from(m.values()).filter(x => x.mal >= 2).sort((a, b) => b.mal - a.mal || b.dias - a.dias);
+}
+function pintarResultados() {
+  const raiz = $('#v-resultados'), r = S.rs;
+  if (!r || !r.ok) { raiz.innerHTML = rsCab(r) + '<div class="panel">' + vacioHTML('historial', 'No se pudo calcular', esc(r && r.error)) + '</div>'; return; }
+  const c = rsCuenta(r.filas), at = rsAtrasados(r.filas), cob = r.filas.filter(f => f.resultado === 'A_TIEMPO' || f.resultado === 'TARDE'), mc = montoPrincipal(cob, f => f.monto), pend = r.filas.filter(f => f.resultado === 'VENCIDO'), mv = montoPrincipal(pend, f => f.monto);
+  const pil = '<div class="herramientas"><div class="pildoras" role="group" aria-label="Periodo">' + [[3, '3 meses'], [6, '6 meses'], [12, '12 meses']].map(x => '<button aria-pressed="' + (S.rsMeses === x[0]) + '" data-rs-m="' + x[0] + '">' + x[1] + '</button>').join('') + '</div></div>';
+  const avance = v => v === null ? '<span class="rs-sin">sin dato</span>' : '<span class="rs-av"><b class="num">' + v + '%</b><span class="pista"><i style="width:' + v + '%"></i></span></span>';
+  const tr = (n, fs) => { const x = rsCuenta(fs), m = montosTxt(fs.filter(f => f.resultado === 'A_TIEMPO' || f.resultado === 'TARDE'), f => f.monto); return '<tr><td><b>' + n + '</b></td><td>' + avance(x.pct) + '</td><td class="der num">' + x.a + '</td><td class="der num">' + x.t + '</td><td class="der num">' + x.v + '</td><td class="der num oculta-m">' + x.s + '</td><td class="der num oculta-m">' + (m || '—') + '</td></tr>'; };
+  const tabla = (tit, nota, col, filas) => '<div class="panel" style="margin-top:18px"><div class="panel-cab"><div><h3>' + tit + '</h3><p>' + nota + '</p></div></div><div class="tabla-wrap rs-tabla"><table class="tabla"><thead><tr><th>' + col + '</th><th>Pagaron a tiempo</th><th class="der">A tiempo</th><th class="der">Tarde</th><th class="der">Siguen vencidas</th><th class="der oculta-m">Sin dato</th><th class="der oculta-m">Cobrado</th></tr></thead><tbody>' + filas + '</tbody></table></div></div>';
+  const meses = Array.from(new Set(r.filas.map(f => f.mes))).sort().reverse(), nomMes = k => { const t = MES_L[Number(k.slice(5)) - 1] + ' ' + k.slice(0, 4); return t.charAt(0).toUpperCase() + t.slice(1); };
+  raiz.innerHTML = rsCab(r) + pil + (!r.filas.length ? '<div class="panel">' + vacioHTML('reloj', 'Todavía no hay cuotas que medir', 'Una cuota se mide ' + pl(r.margen, 'día', 'días') + ' después de su día de pago, con el Rep9 que se cargue entonces.' + (r.porVencer ? ' Hay ' + pl(r.porVencer, 'cuota', 'cuotas') + ' por llegar a esa fecha.' : '')) + '</div>' :
+    '<div class="kpis"><div class="kpi dest"><div class="t">Pagaron a tiempo</div><div class="v">' + (c.pct === null ? '—' : c.pct + '%') + '</div><div class="m">' + c.a + ' de ' + pl(c.con, 'cuota', 'cuotas') + ' con dato</div></div>' +
+    '<div class="kpi"><div class="t">Cobrado</div><div class="v">' + mc.v + '</div><div class="m">' + (mc.extra || 'importe de las cuotas pagadas') + '</div></div>' +
+    '<div class="kpi"><div class="t">Siguen vencidas</div><div class="v ' + (c.v ? 'rojo' : '') + '">' + c.v + '</div><div class="m">' + (c.v ? mv.v + ' ' + mv.extra : 'ninguna') + '</div></div>' +
+    '<div class="kpi"><div class="t">Se atrasan seguido</div><div class="v">' + at.length + '</div><div class="m">2 o más cuotas fuera de tiempo</div></div></div>' +
+    tabla('Según los avisos que recibieron', 'Compara a quienes recibieron los dos avisos, uno o ninguno. Sirve de referencia; no prueba que el aviso sea la causa del pago.', 'Avisos recibidos', [2, 1, 0].map(n => [n, r.filas.filter(f => f.avisos === n)]).filter(x => x[1].length).map(x => tr(['Ninguno', 'Un aviso', 'Los dos avisos'][x[0]], x[1])).join('')) +
+    tabla('Por mes', 'Mes en que debían pagar.', 'Mes', meses.map(k => tr(nomMes(k), r.filas.filter(f => f.mes === k))).join('')) +
+    '<div class="panel" style="margin-top:18px"><div class="panel-cab"><div><h3>Clientes que se atrasan seguido</h3><p>Con 2 o más cuotas pagadas tarde o todavía vencidas en el periodo.</p></div></div>' + (at.length ? '<div class="tabla-wrap rs-tabla"><table class="tabla"><thead><tr><th>Cliente</th><th class="der">Fuera de tiempo</th><th class="der">Mayor atraso</th><th>Hoy</th><th></th></tr></thead><tbody>' +
+      at.slice(0, 40).map(x => '<tr class="clic" data-rs-cli="' + esc(x.linea) + '"><td><div class="quien"><b>' + esc(x.cliente) + '</b><small>' + idPre(x.linea) + 'Línea ' + esc(x.linea) + '</small></div></td><td class="der num">' + x.mal + ' de ' + x.tot + '</td><td class="der num">' + pl(x.dias, 'día', 'días') + '</td><td>' + (x.venc ? '<span class="chip rojo">Sigue vencido</span>' : '<span class="chip oscuro">Ya pagó</span>') + '</td><td class="der">' + FLECHA + '</td></tr>').join('') + '</tbody></table></div>' : vacioHTML('check', 'Nadie por ahora', 'Ningún cliente acumula 2 cuotas fuera de tiempo.', true)) + '</div>' +
+    '<details class="plegable" style="margin-top:18px"><summary>' + ico('info') + '<h3>Cómo se mide</h3><span class="mas">Ver ' + ico('abajo') + '</span></summary><div class="panel-cuerpo"><p>Una cuota cuenta como pagada a tiempo si ' + pl(r.margen, 'día', 'días') + ' después de su día de pago la línea ya no tenía saldo vencido en el Rep9, o si en Seguimiento anotaron que pagó ese día o antes. Se mira la línea completa: quien ya traía atraso cuenta como vencido.</p><p style="margin-top:8px">"Sin dato" es cuando no se cargó un Rep9 en esos días o la línea no aparece; esas cuotas no entran en el porcentaje. ' + (r.porVencer ? pl(r.porVencer, 'cuota todavía no llega', 'cuotas todavía no llegan') + ' a la fecha de medirse.' : '') + '</p></div></details>');
+  $$('[data-rs-m]', raiz).forEach(b => b.addEventListener('click', () => { S.rsMeses = Number(b.dataset.rsM); cargarResultados(true); }));
+  $$('[data-rs-cli]', raiz).forEach(b => b.addEventListener('click', () => abrirCliente(b.dataset.rsCli)));
+  const x = $('[data-rs-xls]', raiz); if (x) x.addEventListener('click', () => descargarExcel('Resultados_cobranza_' + r.hoy + '.xlsx', [
+    { nombre: 'Cuotas', filas: [['Cliente', 'Línea', 'Vencimiento', 'Día de pago', 'Moneda', 'Importe de la cuota', 'Avisos recibidos', 'Aviso de pago pendiente', 'Resultado', 'Días de atraso', 'De dónde sale']].concat(r.filas.map(f => [f.cliente, f.linea, dma(f.venc), dma(f.pago), f.moneda, f.monto, f.avisos, f.pagoPendiente ? 'Sí' : 'No', RS_TXT[f.resultado][1], f.dias === null ? '' : f.dias, f.fuente || ''])) },
+    { nombre: 'Se atrasan seguido', filas: [['Cliente', 'Línea', 'Cuotas fuera de tiempo', 'Cuotas medidas', 'Mayor atraso (días)', 'Siguen vencidas']].concat(at.map(a => [a.cliente, a.linea, a.mal, a.tot, a.dias, a.venc])) }]));
 }
 
 /* ═══════════════════════ CONFIGURACIÓN ═════════════════════════════════════ */
@@ -4039,14 +4330,16 @@ const CONFIG_TABS = [
       ['CORREOS_ACTIVOS', 'Enviar correos a los clientes', 'Apágalo para pausar todos los correos. Al encenderlo vuelven a poder salir.', 'bool', 'c']] },
     { t: 'Envío automático', p: [
       ['ENVIO_AUTOMATICO', 'Enviar solos los avisos que salen hoy', 'Apagado: los avisos se mandan únicamente desde el Centro de avisos. Para que salgan solos en sábado y domingo debe estar encendido.', 'bool', 'c'],
-      ['HORA_ENVIO_AUTOMATICO', 'Hora del envío automático', 'De 0 a 23. Por ejemplo 10 = 10:00 a. m. Debe ir después de los recordatorios, para que alcances a cargar los reportes.', 'num', 'c']] },
+      ['HORA_ENVIO_AUTOMATICO', 'Hora del envío automático', 'De 0 a 23. Por ejemplo 10 = 10:00 a. m. Debe ir después de los recordatorios, para que alcances a cargar los reportes.', 'num', 'c'],
+      ['VIGILANTE_ENVIOS', 'Revisar cada día que salieron los avisos', 'Todos los días, también sábado y domingo. Si faltó alguno, avisa por Chat y por correo al equipo con el motivo; si salieron todos, lo confirma por Chat.', 'bool', 'h'],
+      ['HORA_VIGILANTE', 'Hora de la revisión', 'De 0 a 23. Debe ir después del envío automático. Por ejemplo 13 = 1:00 p. m.', 'num', 'h']] },
     { t: 'Avisos al equipo por Chat', n: 'Un espacio de Chat recibe el recordatorio de descarga, el aviso de reportes faltantes y el resumen de cada envío.', chat: true, p: [
       ['HORA_RECORDATORIO', 'Recordatorio de la mañana', 'Hora (0 a 23). Te dice si hoy toca cargar el Rep9 y el Rep1.', 'num', 'c'],
       ['CHAT_RESUMEN_VENCIMIENTOS', 'Resumen diario de próximos vencimientos', 'Cada día hábil se publica en el Chat qué clientes pagan hoy y en los próximos días, con su total a pagar. También puedes enviarlo cuando quieras desde Próximos vencimientos.', 'bool', 'h'],
-      ['HORA_RESUMEN_VENCIMIENTOS', 'Hora del resumen de vencimientos', 'Hora (0 a 23). Por ejemplo 9 = 9:00 a. m. Si la cambias, reinstala los recordatorios.', 'num', 'h'],
+      ['HORA_RESUMEN_VENCIMIENTOS', 'Hora del resumen de vencimientos', 'Hora (0 a 23). Por ejemplo 9 = 9:00 a. m. Si la cambias, se aplica sola al guardar.', 'num', 'h'],
       ['CHAT_RESUMEN_DIAS', 'Cuántos días hacia adelante cubre el resumen', 'Además de hoy. Con 3, el resumen incluye de hoy a dentro de 3 días.', 'num', 'h'],
       ['CHAT_SEGUIMIENTO', 'Aviso diario de seguimiento de cobranza', 'Cada día hábil se publica en el Chat quién prometió pagar hoy, qué avisados siguen sin pagar y qué clientes vencidos no tienen gestión. También puedes enviarlo cuando quieras desde Seguimiento.', 'bool', 'c'],
-      ['HORA_SEGUIMIENTO', 'Hora del aviso de seguimiento', 'Hora (0 a 23). Por ejemplo 12 = 12:00 p. m. Si la cambias, reinstala los recordatorios.', 'num', 'c'],
+      ['HORA_SEGUIMIENTO', 'Hora del aviso de seguimiento', 'Hora (0 a 23). Por ejemplo 12 = 12:00 p. m. Si la cambias, se aplica sola al guardar.', 'num', 'c'],
       ['HORA_ESCALACION', 'Segundo aviso si siguen sin cargarse', 'Hora (0 a 23). Va después del recordatorio y antes del envío automático.', 'num', 'c'],
       ['HORA_VISPERA_DESCARGA', 'Aviso del día anterior ("mañana toca descargar")', 'Hora (0 a 23). Se manda el día hábil antes de que el Rep1 deje de cubrir los avisos.', 'num', 'c'],
       ['NOTIFICAR_A', 'Correos del equipo que reciben los recordatorios', 'Los recordatorios de reportes llegan también a estos correos, además del Chat. Puedes poner varios separados por coma.', 'txt', 'h'],
@@ -4054,12 +4347,16 @@ const CONFIG_TABS = [
     { t: 'Seguimiento de cobranza', n: 'Cómo se vigila qué pasó con los clientes que ya recibieron su aviso.', p: [
       ['SEGUIMIENTO_DIAS', 'Días que se vigila un aviso', 'Cuántos días hacia atrás se revisan los avisos enviados cuya cuota ya venció, para confirmar si pagaron.', 'num', 'h'],
       ['CARTERA_DIAS_MIN', 'Días mínimos para contar un vencido', 'En "Cartera vencida": un contrato cuenta desde este número de días vencido. Con 2, lo que lleva solo 1 día todavía no se cuenta.', 'num', 'h'],
+      ['POSVENC_DIAS_HABILES', 'Pago pendiente: desde cuántos días hábiles', 'Cuántos días hábiles después del día de pago aparece el cliente en Cobranza › Pago pendiente. El correo nunca sale solo.', 'num', 'c'],
+      ['POSVENC_MAX_DIAS', 'Pago pendiente: hasta cuántos días', 'Días naturales después del día de pago. Pasado este número ya no se ofrece ese correo.', 'num', 'c'],
       ['SEGUIMIENTO_TOLERANCIA', 'Margen de días contra el Rep 11', 'Al comparar la fecha de la cuota con los días vencidos del Rep 11. Cubre fines de semana y días inhábiles. Lo normal es 3.', 'num', 'h']] }] },
   { id: 'correo', t: 'Correo', n: 'Cómo se ve el aviso que recibe el cliente.', grupos: [
     { t: 'Remitente y firma', p: [
       ['REMITENTE_NOMBRE', 'Nombre que ve el cliente como remitente', '', 'txt', 'c'],
       ['FIRMA_NOMBRE', 'Nombre que firma el correo', '', 'txt', 'c'],
       ['ENVIO_SIN_RESPUESTA', 'Enviar como "no responder"', 'Encendido: el cliente no puede contestar el aviso. Apagado: las respuestas llegan al correo de abajo.', 'bool', 'c'],
+      ['CONTACTO_CLIENTES_CORREO', 'Correo para comprobantes y dudas', 'Lo ve el cliente en el aviso cuando sale como "no responder": ahí manda su comprobante. Usa un buzón que alguien revise todos los días.', 'txt', 'c'],
+      ['CONTACTO_CLIENTES_TELEFONO', 'Teléfono para dudas', 'Lo ve el cliente en el aviso. Vacío = no aparece.', 'txt', 'c'],
       ['REPLY_TO', 'Correo al que responde el cliente', 'Solo funciona con "no responder" apagado. Vacío usa el correo del equipo.', 'txt', 'h']] },
     { t: 'Copias', p: [
       ['CC_FIJO', 'Copia fija en todos los avisos', 'Varios correos separados por coma.', 'txt', 'h'],
@@ -4079,7 +4376,7 @@ const CONFIG_TABS = [
       ['CONTACTO_ACLARACIONES', 'Medio para aclaraciones o quejas (aparece en el aviso)', 'Correo, teléfono y domicilio de la unidad de atención. Vacío = el aviso no lleva esa línea. Se recomienda llenarlo.', 'txt', 'c']] },
     { t: 'Alertas y respaldos', p: [
       ['ALERTA_CUOTA_CORREOS', 'Avisar por Chat si quedan menos correos que…', 'Cuota diaria de Google; cada copia (CC/BCC) cuenta como un destinatario. 0 = sin alerta.', 'num', 'h'],
-      ['RESPALDO_SEMANAL', 'Respaldo semanal de las hojas críticas', 'Cada lunes se copian Bitácora, Descartes, Ajustes, Usuarios y catálogos a un archivo aparte. Para activarlo usa "Instalar o reinstalar" en Envío y Chat.', 'bool', 't'],
+      ['RESPALDO_SEMANAL', 'Respaldo semanal de las hojas críticas', 'Cada lunes se copian Bitácora, Descartes, Ajustes, Usuarios y catálogos a un archivo aparte.', 'bool', 't'],
       ['RESPALDO_SEMANAS', 'Semanas de respaldo que se conservan', 'De 1 a 52.', 'num', 't'],
       ['REVISAR_REBOTES', 'Revisar correos no entregados', 'Revisa cada hora en la cuenta que envía los avisos si Gmail devolvió alguno. Los que no se entregaron quedan en Historial › No entregados y en Datos faltantes › Correos no entregados. Se enciende solo cuando la cuenta ya dio el permiso de Gmail.', 'bool', 'h']] }] },
   { id: 'inhabiles', t: 'Días inhábiles', n: 'Los días que no cuentan como hábiles, además de sábados y domingos.', inhabiles: true, grupos: [] },
@@ -4093,10 +4390,10 @@ const CONFIG_TABS = [
 
 /* Textos de los "?" de Configuración. Si una clave no está aquí se usa la descripción corta de CONFIG_GRUPOS. */
 const AYUDA_CFG = {
-  HORA_ENVIO_AUTOMATICO: 'Hora del día (0 a 23) en que la plataforma manda sola los avisos que ya están listos. Por ejemplo 10 = 10:00 a. m. Debe ser después del recordatorio de la mañana y de la escalación, para que alcances a cargar los reportes. Si cambias la hora, pulsa "Instalar o reinstalar" para que se aplique.',
-  HORA_VISPERA_DESCARGA: 'Hora (0 a 23) del mensaje de Chat y correo del día hábil anterior a que el Rep1 deje de cubrir los avisos: "mañana toca descargar el Rep1". Por ejemplo 16 = 4:00 p. m. Si la cambias, reinstala los recordatorios.',
-  HORA_RECORDATORIO: 'Hora (0 a 23) del recordatorio de la mañana: te dice si hoy toca cargar el Rep9 (todos los días hábiles) y el Rep1 (los días de descarga). Por ejemplo 8 = 8:00 a. m. Debe ir antes de la escalación y del envío automático. Si la cambias, reinstala los recordatorios.',
-  HORA_ESCALACION: 'Hora (0 a 23) del segundo aviso si a esa hora siguen sin cargarse los reportes. Por ejemplo 9 = 9:00 a. m. Va después del recordatorio de la mañana y antes del envío automático. Si la cambias, reinstala los recordatorios.',
+  HORA_ENVIO_AUTOMATICO: 'Hora del día (0 a 23) en que la plataforma manda sola los avisos que ya están listos. Por ejemplo 10 = 10:00 a. m. Debe ser después del recordatorio de la mañana y de la escalación, para que alcances a cargar los reportes. Si cambias la hora, se aplica sola al guardar.',
+  HORA_VISPERA_DESCARGA: 'Hora (0 a 23) del mensaje de Chat y correo del día hábil anterior a que el Rep1 deje de cubrir los avisos: "mañana toca descargar el Rep1". Por ejemplo 16 = 4:00 p. m. Si la cambias, se aplica sola al guardar.',
+  HORA_RECORDATORIO: 'Hora (0 a 23) del recordatorio de la mañana: te dice si hoy toca cargar el Rep9 (todos los días hábiles) y el Rep1 (los días de descarga). Por ejemplo 8 = 8:00 a. m. Debe ir antes de la escalación y del envío automático. Si la cambias, se aplica sola al guardar.',
+  HORA_ESCALACION: 'Hora (0 a 23) del segundo aviso si a esa hora siguen sin cargarse los reportes. Por ejemplo 9 = 9:00 a. m. Va después del recordatorio de la mañana y antes del envío automático. Si la cambias, se aplica sola al guardar.',
   CHAT_MENCION: 'A quién se menciona en los mensajes del Chat. Escribe all para avisar a todo el espacio, o el ID de una persona con el formato users/123456789. Vacío = el mensaje llega sin mencionar a nadie.',
   ENVIAR_CON_REPORTES_VIEJOS: 'Encendido (lo recomendado): si el Rep9 no es de hoy, los avisos que le tocan al cliente salen igual con los saldos del último Rep9, y en el Centro de avisos ves una advertencia con la fecha. Tú decides: descartar el aviso de quien ya pagó, o cargar el Rep9 de hoy para actualizar los montos. Apagado: no sale nada hasta cargar los reportes de hoy.',
   TOPE_EDAD_REP9_DIAS_HABILES: 'Protección: si el Rep9 tiene más días hábiles que este número, los avisos se bloquean aunque se permita enviar con reportes viejos. Con 3, un Rep9 del viernes todavía sirve el lunes y el martes, pero uno de la semana pasada no.',
@@ -4146,7 +4443,7 @@ function pintarConfig() {
     if (gr.chat) {
       cu += '<div class="ajuste-param"><label>Conexión con Chat' + nivel('c') + ayudaTxt('Conexión con Chat', 'Pega el enlace (webhook) del espacio de Chat. Se guarda en las propiedades del script, no en la hoja ni en el código; trátalo como una contraseña. Usa "Enviar mensaje de prueba" para comprobar que llega.') + '<small>' + (c.chatConfigurado ? 'Conectado.' : 'Todavía no está conectado.') + '</small></label><div class="control" style="gap:8px;flex-wrap:wrap">' +
         (admin ? '<input id="cfg-hook" type="password" placeholder="https://chat.googleapis.com/v1/spaces/…" autocomplete="off" style="max-width:280px"><button class="btn chico principal" id="cfg-guardar-hook">Guardar</button><button class="btn chico" id="cfg-probar">Enviar mensaje de prueba</button>' : '') + '</div></div>' +
-        '<div class="ajuste-param"><label>Horarios programados' + nivel('c') + ayudaTxt('Horarios programados', 'Son las tareas que se ejecutan solas a cada hora: víspera, recordatorio de la mañana, escalación, envío automático y respaldo. Pulsa "Instalar o reinstalar" después de cambiar horas o de encender el envío automático.') + '<small>' + (c.triggers.length ? 'Activos: ' + esc(c.triggers.join(', ')) + '.' : 'No hay ninguno instalado.') + '</small></label><div class="control">' + (admin ? '<button class="btn chico" id="cfg-triggers">Instalar o reinstalar</button>' : '') + '</div></div>';
+        '<div class="ajuste-param"><label>Horarios programados' + nivel('c') + ayudaTxt('Horarios programados', 'Son las tareas que se ejecutan solas a cada hora: víspera, recordatorio de la mañana, escalación, envío automático y respaldo. Se actualizan solos al cambiar una hora o encender el envío automático; "Instalar o reinstalar" los vuelve a poner si alguno faltara.') + '<small>' + (c.triggers.length ? 'Activos: ' + esc(c.triggers.join(', ')) + '.' : 'No hay ninguno instalado.') + '</small></label><div class="control">' + (admin ? '<button class="btn chico" id="cfg-triggers">Instalar o reinstalar</button>' : '') + '</div></div>';
     }
     gr.p.forEach(p => { if (!(p[0] in val)) return; if (p[4] === 't') { tecnicos.push(p); return; } cu += fila(p); });
     if (gr.prueba && admin && String(val.MODO_PRUEBA).toUpperCase() === 'TRUE')
@@ -4180,7 +4477,8 @@ function pintarConfig() {
         inp.addEventListener('input', () => { inp.classList.remove('invalido'); m.remove(); }, { once: true }); return;
       }
       ctl.classList.remove('recien'); void ctl.offsetWidth; ctl.classList.add('recien'); setTimeout(() => ctl.classList.remove('recien'), 1900);
-      S.hoja = null; await refrescarEstado(); if (inp.dataset.clave === 'MODO_PRUEBA') cargarConfig(); if (S.cola) cargarCola(true);
+      if (r.horarios === false) toast(r.avisoHorarios, 'error'); else if (r.horarios) toast('Guardado. Los horarios ya quedaron actualizados.');
+      S.hoja = null; await refrescarEstado(); if (inp.dataset.clave === 'MODO_PRUEBA' || r.horarios) cargarConfig(); if (S.cola) cargarCola(true);
     }));
     $$('[data-dias]', raiz).forEach(g => g.addEventListener('click', async ev => {
       const b = ev.target.closest('.dia-chip'); if (!b || b.disabled) return;

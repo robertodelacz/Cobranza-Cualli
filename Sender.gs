@@ -40,7 +40,7 @@ function sinRespuesta_() { return cfgBool_('ENVIO_SIN_RESPUESTA', true); }
 
 function replyTo_() {
   // NOTIFICAR_A puede traer varios correos: para que el cliente responda se usa solo el primero
-  return cfgStr_('REPLY_TO', '') || parsearDestinatarios_(cfgStr_('NOTIFICAR_A', ''))[0] || usuarioActual_().email;
+  return cfgStr_('REPLY_TO', '') || cfgStr_('CONTACTO_CLIENTES_CORREO', '') || parsearDestinatarios_(cfgStr_('NOTIFICAR_A', ''))[0] || usuarioActual_().email;
 }
 
 // ─── VISTA PREVIA ──────────────────────────────────────────────────────────

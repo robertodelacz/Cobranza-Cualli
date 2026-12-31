@@ -267,7 +267,7 @@ function leerIdsArchivo_(forzar) {
 
 /**
  * Busca líneas en el Maestro (el mismo archivo y pestaña de los IDs) y devuelve lo que ahí está
- * capturado para completar los datos faltantes: correo, cuenta STP y tasa. Las columnas se ubican por
+ * capturado para completar los datos faltantes: correo, cuenta STP, tasa y teléfonos. Las columnas se ubican por
  * su encabezado ("Correo", "Cuenta Clabe STP Pago Cliente", "Tasa"), así que no importa si se mueven.
  * Devuelve { ok, datos: { línea: { correo, stp, tasa, cliente, estatus } } }. Nunca lanza.
  */
@@ -290,6 +290,7 @@ function leerDatosMaestro_(forzar) {
     for (let i = 0; i < Math.min(vals.length, 10) && fila < 0; i++) {
       const h = vals[i].map(norm);
       const c = { correo: h.indexOf('correo'), stp: h.findIndex(x => x.indexOf('stp') >= 0 && x.indexOf('clabe') >= 0), tasa: h.indexOf('tasa'),
+        contacto: h.indexOf('interlocutor'), telefono: h.indexOf('telefono'), celular: h.findIndex(x => x === 'movil' || x === 'celular'),
         cliente: h.indexOf('cliente'), estatus: h.indexOf('estatus'), linea: h.findIndex(x => x.indexOf('no. de contrato') === 0) };
       if (c.correo >= 0 || c.stp >= 0) { fila = i; col = c; }
     }
@@ -304,6 +305,9 @@ function leerDatosMaestro_(forzar) {
       let tasa = col.tasa >= 0 ? num_(r[col.tasa]) : 0; if (tasa > 0 && tasa <= 1.5) tasa = Math.round(tasa * 100000) / 1000;   // 0.36 → 36
       datos[l] = { correo: correos.join(', '), stp: stp.length === 18 ? stp : '', tasa: tasa > 0 ? tasa : '',
         cliente: col.cliente >= 0 ? txt(r[col.cliente]) : '', estatus: col.estatus >= 0 ? txt(r[col.estatus]) : '' };
+      const tel = c => c >= 0 ? telefonosParaCampo_(r[c]) : '', crudoTel = c => c >= 0 && Object.prototype.toString.call(r[c]) !== '[object Date]' ? txt(r[c]).replace(/\s+/g, ' ') : '';
+      const conTel = { contacto: col.contacto >= 0 ? txt(r[col.contacto]).replace(/\s+/g, ' ') : '', telefono: tel(col.telefono), celular: tel(col.celular) };
+      if (conTel.contacto || conTel.telefono || conTel.celular) Object.assign(datos[l], conTel, { telOriginal: [crudoTel(col.telefono), crudoTel(col.celular)].filter(Boolean).join(' · ') });
     }
     const res = { ok: true, datos: datos };
     if (cache) { try { cache.put(cacheKey, JSON.stringify(res), 1800); } catch (e) {} }
@@ -679,7 +683,7 @@ function leerBitacoraMapa_() {
     if (!linea || !venc) return;
     const ts = r[0];
     const tsKey = (Object.prototype.toString.call(ts) === '[object Date]') ? Utilities.formatDate(ts, TZ, 'yyyy-MM-dd') : fechaKeyDeHoja_(ts);
-    if (!tsKey) return;
+    if (!tsKey || String(r[2] || '') === 'POSVENC') return;   // el de pago pendiente no es ninguno de los dos avisos
     const key = linea + '|' + venc;
     let e = map.get(key);
     if (!e) { e = { previo: null, vispera: null, ultimo: null, reenvios: 0 }; map.set(key, e); }

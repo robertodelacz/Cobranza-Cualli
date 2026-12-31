@@ -46,7 +46,7 @@ function construirCorreo_(item, opts) {
   const fechaLarga = formatearFechaLarga_(item.fechaPago);
   const fechaCorta = formatearFechaCorta_(item.fechaPago);
   const esVispera = item.accion === 'VISPERA' || (item.previo && !item.accion && opts.esReenvio && item.estado !== 'PROGRAMADA');
-  const prefijo = esVispera ? 'Recordatorio de pago' : 'Aviso de Pago';
+  const prefijo = item.posvenc ? 'Pago pendiente' : esVispera ? 'Recordatorio de pago' : 'Aviso de Pago';
   const asunto = 'Cualli / ' + prefijo + ' / 🗓️ Vencimiento ' + fechaCorta + ' / Línea ' + item.linea;
   const actualizado = opts.montoAnterior !== undefined && opts.montoAnterior !== null && Math.abs(opts.montoAnterior - item.total) > 0.01;
   const html = construirHTML_(item, fechaLarga, moneda, esVispera, actualizado ? opts.montoAnterior : null);
@@ -74,10 +74,13 @@ function construirHTML_(item, fechaLarga, moneda, esVispera, montoAnterior) {
     ? '<tr><td style="padding:0 36px 15px 36px;"><p style="font-family: Arial, sans-serif; margin:0; font-size:12px; color:' + COLOR.GRAY_INST + '; line-height:1.6; text-align: justify;"><strong style="color:' + COLOR.GRAY_DARK + ';">Aclaraciones o quejas:</strong> ' + escaparHtml_(contacto) + '</p></td></tr>\n'
     : '';
 
-  const intro = esVispera
+  const intro = item.posvenc
+    ? 'A la fecha no hemos identificado el pago de su línea de crédito No. <strong style="color:' + COLOR.GRAY_DARK + ';">' + linea + '</strong> correspondiente al <strong style="color:' + COLOR.GRAY_DARK + ';">' + escaparHtml_(fechaLarga) + '</strong>. Este es el saldo pendiente de su línea al ' + escaparHtml_(formatearFechaLarga_(item.corte)) + ':'
+    : esVispera
     ? 'Le enviamos un segundo recordatorio: el próximo <strong style="color:' + COLOR.GRAY_DARK + ';">' + escaparHtml_(fechaLarga) + '</strong> le corresponde realizar el pago de su línea de crédito No. <strong style="color:' + COLOR.GRAY_DARK + ';">' + linea + '</strong>, por el importe que se detalla a continuación:'
     : 'Por medio del presente le recordamos que el próximo <strong style="color:' + COLOR.GRAY_DARK + ';">' + escaparHtml_(fechaLarga) + '</strong> le corresponde realizar el pago de su línea de crédito No. <strong style="color:' + COLOR.GRAY_DARK + ';">' + linea + '</strong>, por el importe que se detalla a continuación:';
 
+  const contactoCli = textoContactoCliente_(true);
   const notaVencido = conVencido
     ? '<p style="font-family: Arial, sans-serif; margin:0 0 14px 0; font-size:13px; color:' + COLOR.GRAY_INST + '; line-height:1.55; text-align: justify;">Su línea presenta saldos vencidos; el importe incluye lo vencido y los intereses moratorios calculados a la fecha de pago.</p>'
     : '';
@@ -93,7 +96,7 @@ function construirHTML_(item, fechaLarga, moneda, esVispera, montoAnterior) {
 '<tr><td style="padding:26px 36px 0 36px; background-color:#FFFFFF;">\n' +
 '<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%"><tr>\n' +
 '<td valign="top" width="140"><img src="' + LOGO_URL + '" alt="Cualli Financiera" width="112" style="display:block; width:112px; max-width:112px; height:auto; border:0;"></td>\n' +
-'<td align="right" valign="top" style="padding-top:10px;"><div style="font-family: Arial, Helvetica, sans-serif; font-size:26px; line-height:1.15; font-weight:bold; color:' + COLOR.GRAY_DARK + '; letter-spacing:0.01em;">' + (esVispera ? 'Recordatorio de pago' : 'Aviso de pago') + '</div></td>\n' +
+'<td align="right" valign="top" style="padding-top:10px;"><div style="font-family: Arial, Helvetica, sans-serif; font-size:26px; line-height:1.15; font-weight:bold; color:' + COLOR.GRAY_DARK + '; letter-spacing:0.01em;">' + (item.posvenc ? 'Pago pendiente' : esVispera ? 'Recordatorio de pago' : 'Aviso de pago') + '</div></td>\n' +
 '</tr></table></td></tr>\n' +
 '<tr><td style="background-color:#FFFFFF; line-height:0; font-size:0; padding:0;"><img src="cid:' + ONDAS_CID + '" alt="" width="718" style="display:block; width:100%; max-width:718px; height:auto; border:0;"></td></tr>\n' +
 // Saludo
@@ -105,7 +108,7 @@ notaVencido + notaActualizado +
 // Monto
 '<tr><td style="padding:6px 36px 28px 36px;">\n' +
 '<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="background-color:' + COLOR.GRAY_100 + '; border:1px solid ' + COLOR.GRAY_200 + '; border-radius:8px;"><tr><td style="padding:22px 24px;">\n' +
-'<div align="center" style="font-family: Arial, sans-serif; font-size:14px; color:' + COLOR.GRAY_500 + '; letter-spacing:0.04em; font-weight:bold; text-transform:uppercase; margin-bottom:6px;">Cantidad a pagar</div>\n' +
+'<div align="center" style="font-family: Arial, sans-serif; font-size:14px; color:' + COLOR.GRAY_500 + '; letter-spacing:0.04em; font-weight:bold; text-transform:uppercase; margin-bottom:6px;">'  + (item.posvenc ? 'Saldo pendiente' : 'Cantidad a pagar') + '</div>\n' +
 '<div align="center" style="font-family: Arial, sans-serif; font-size:26px; color:' + COLOR.GRAY_INST + '; font-weight:bold; line-height:1.2;">' + escaparHtml_(totalFmt) + ' <span style="font-size:14px; color:' + COLOR.GRAY_500 + '; font-weight:normal;">' + escaparHtml_(moneda) + '</span></div>\n' +
 '</td></tr></table></td></tr>\n' +
 // Cuenta
@@ -117,9 +120,9 @@ notaVencido + notaActualizado +
 '<tr><td style="font-weight:bold; padding:6px 0; vertical-align:top;">CLABE:</td><td style="font-weight:bold; letter-spacing:0.04em;">' + stp + '</td></tr>\n' +
 '</table></td></tr>\n' +
 // Horario
-'<tr><td style="padding:0 36px 22px 36px;"><p style="font-family: Arial, sans-serif; margin:0; font-size:14px; color:' + COLOR.GRAY_INST + '; line-height:1.55; padding-top:14px; border-top:2px solid ' + COLOR.YELLOW + '; text-align: justify;">Es importante realizar su pago en tiempo y forma para mantener su cuenta al corriente y evitar la generación de intereses moratorios y/o comisiones. Considere que la hora límite de recepción de pagos a fin de mes es a las <strong style="color:#000000;">5:00 pm</strong>; los depósitos realizados después de esta hora se aplicarán con fecha del día hábil siguiente.</p></td></tr>\n' +
+'<tr><td style="padding:0 36px 22px 36px;"><p style="font-family: Arial, sans-serif; margin:0; font-size:14px; color:' + COLOR.GRAY_INST + '; line-height:1.55; padding-top:14px; border-top:2px solid ' + COLOR.YELLOW + '; text-align: justify;">' + (item.posvenc ? 'Le pedimos realizar su pago a la brevedad; mientras el saldo siga pendiente, los intereses moratorios pueden aumentar el importe. Si ya realizó su pago, le agradeceremos compartirnos el comprobante para identificarlo.' : 'Es importante realizar su pago en tiempo y forma para mantener su cuenta al corriente y evitar la generación de intereses moratorios y/o comisiones. Considere que la hora límite de recepción de pagos a fin de mes es a las <strong style="color:#000000;">5:00 pm</strong>; los depósitos realizados después de esta hora se aplicarán con fecha del día hábil siguiente.') + '</p></td></tr>\n' +
 // Cierre y firma
-'<tr><td style="padding:0 36px 15px 36px;"><p style="font-family: Arial, sans-serif; margin:0; font-size:13px; color:' + COLOR.GRAY_INST + '; line-height:1.6; text-align: justify;">Agradecemos su confirmación de depósito por este medio. Cualquier duda o aclaración estamos a sus órdenes.</p></td></tr>\n' +
+'<tr><td style="padding:0 36px 15px 36px;"><p style="font-family: Arial, sans-serif; margin:0; font-size:13px; color:' + COLOR.GRAY_INST + '; line-height:1.6; text-align: justify;">' + contactoCli + '</p></td></tr>\n' +
 aclaraciones +
 '<tr><td style="padding:0 36px 30px 36px;"><p style="font-family: Arial, sans-serif; margin:0 0 6px 0; font-size:13px; color:' + COLOR.GRAY_INST + ';">Atentamente,</p><p style="font-family: Arial, sans-serif; margin:0; font-size:14px; font-weight:bold; color:' + COLOR.GRAY_DARK + ';">' + firma + '</p></td></tr>\n' +
 // Pie
@@ -133,22 +136,38 @@ aclaraciones +
 '</table>\n</td></tr></table>\n</body></html>';
 }
 
+/**
+ * Cómo confirma o aclara el cliente. Si el aviso sale como "no responder" no se le puede pedir que conteste
+ * ese correo: se le da el correo o teléfono de CONTACTO_CLIENTES_* (o REPLY_TO) y, si no hay, no se promete ninguno.
+ */
+function textoContactoCliente_(html) {
+  const tel = cfgStr_('CONTACTO_CLIENTES_TELEFONO', '').trim();
+  if (!sinRespuesta_()) return 'Agradecemos su confirmación de depósito por este medio. Cualquier duda o aclaración estamos a sus órdenes' + (tel ? ' en el teléfono ' + (html ? escaparHtml_(tel) : tel) : '') + '.';
+  const correo = parsearDestinatarios_(cfgStr_('CONTACTO_CLIENTES_CORREO', '') || cfgStr_('REPLY_TO', ''))[0] || '';
+  const c = !correo ? '' : html ? '<a href="mailto:' + escaparHtml_(correo) + '" style="color:' + COLOR.GRAY_DARK + ';font-weight:bold;">' + escaparHtml_(correo) + '</a>' : correo;
+  const t = html ? escaparHtml_(tel) : tel;
+  if (correo) return 'Esta dirección no recibe respuestas. Agradecemos enviar su comprobante de depósito a ' + c + (tel ? ' o comunicarse al ' + t : '') + ', donde también atendemos cualquier duda o aclaración.';
+  if (tel) return 'Esta dirección no recibe respuestas. Para confirmar su depósito o aclarar cualquier duda, comuníquese al ' + t + '.';
+  return 'Esta dirección no recibe respuestas. Para cualquier duda o aclaración, comuníquese con su ejecutivo de Financiera Cualli.';
+}
+
 // ─── TEXTO PLANO ───────────────────────────────────────────────────────────
 
 function construirTextoPlano_(item, fechaLarga, moneda, esVispera, montoAnterior) {
   const nombre = item.cliente || item.nombreRep1 || '';
   const lineas = [
-    esVispera ? 'RECORDATORIO DE PAGO' : 'AVISO DE PAGO', '',
+    item.posvenc ? 'PAGO PENDIENTE' : esVispera ? 'RECORDATORIO DE PAGO' : 'AVISO DE PAGO', '',
     'Estimado Cliente: ' + nombre, '',
+    item.posvenc ? 'A la fecha no hemos identificado el pago de su línea de crédito No. ' + item.linea + ' correspondiente al ' + fechaLarga + '. Este es el saldo pendiente de su línea al ' + formatearFechaLarga_(item.corte) + '.' :
     (esVispera ? 'Le enviamos un segundo recordatorio: el próximo ' : 'Por medio del presente le recordamos que el próximo ') + fechaLarga +
       ' le corresponde realizar el pago de su línea de crédito No. ' + item.linea + ', por el importe que se detalla a continuación.', ''
   ];
   if (item.plantilla === 'B') lineas.push('Su línea presenta saldos vencidos; el importe incluye lo vencido y los intereses moratorios calculados a la fecha de pago.', '');
   if (montoAnterior !== null) lineas.push('El importe se actualizó respecto del aviso anterior (' + formatearMoney_(montoAnterior, moneda) + ') por movimientos aplicados en su cuenta.', '');
-  lineas.push('Cantidad a pagar: ' + formatearMoney_(item.total, moneda) + ' ' + moneda);
+  lineas.push((item.posvenc ? 'Saldo pendiente: ' : 'Cantidad a pagar: ') + formatearMoney_(item.total, moneda) + ' ' + moneda);
   lineas.push('', 'Cuenta de depósito:', '  Banco: ' + BANCO_FIJO, '  Beneficiario: ' + BENEFICIARIO_FIJO, '  CLABE: ' + (item.cuentaSTP || '—'), '',
-    'Es importante realizar su pago en tiempo y forma para evitar la generación de intereses moratorios y/o comisiones. La hora límite de recepción de pagos a fin de mes es las 5:00 pm; los depósitos posteriores se aplican con fecha del día hábil siguiente.', '',
-    'Agradecemos su confirmación de depósito por este medio. Cualquier duda o aclaración estamos a sus órdenes.', '');
+    item.posvenc ? 'Le pedimos realizar su pago a la brevedad; mientras el saldo siga pendiente, los intereses moratorios pueden aumentar el importe. Si ya realizó su pago, le agradeceremos compartirnos el comprobante para identificarlo.' : 'Es importante realizar su pago en tiempo y forma para evitar la generación de intereses moratorios y/o comisiones. La hora límite de recepción de pagos a fin de mes es las 5:00 pm; los depósitos posteriores se aplican con fecha del día hábil siguiente.', '',
+    textoContactoCliente_(false), '');
   const contacto = cfgStr_('CONTACTO_ACLARACIONES', '').trim();
   if (contacto) lineas.push('Aclaraciones o quejas: ' + contacto, '');
   lineas.push('Atentamente,', cfgStr_('FIRMA_NOMBRE', 'Karelia Monroy'), '--', 'Financiera Cualli SAPI de CV SOFOM ENR', 'cualli.mx', '',

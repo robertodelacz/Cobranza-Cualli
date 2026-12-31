@@ -29,7 +29,8 @@ const SHEETS = {
   CACHE_REP11: 'Cache_Rep11',
   HIST_REP11: 'Hist_Rep11',
   SEGUIMIENTO: 'Seguimiento',
-  GESTION: 'Gestion_Lineas'
+  GESTION: 'Gestion_Lineas',
+  TELEFONOS: 'Telefonos'
 };
 
 // Parámetros nuevos de la v2. inicializarV2() los agrega a Config SOLO si no existen.
@@ -44,14 +45,14 @@ const CONFIG_DEFAULTS = [
   ['BASE_MORATORIOS', 'NOMINAL', 'Hasta qué fecha se proyectan los moratorios: NOMINAL (fecha del Rep1) o EFECTIVA (día hábil de pago).'],
   ['CHAT_RESUMEN_VENCIMIENTOS', true, 'TRUE = cada día hábil se publica en el Chat un resumen de los clientes que pagan hoy y en los próximos días, con su total a pagar.'],
   ['CHAT_RESUMEN_DIAS', 3, 'Cuántos días hacia adelante cubre el resumen de vencimientos del Chat (además de hoy). Con 3, de hoy a dentro de 3 días.'],
-  ['HORA_RESUMEN_VENCIMIENTOS', 9, 'Hora (0-23) del resumen diario de vencimientos en el Chat. Si la cambias, reinstala los triggers.'],
+  ['HORA_RESUMEN_VENCIMIENTOS', 9, 'Hora (0-23) del resumen diario de vencimientos en el Chat. Se aplica al guardarla desde la plataforma.'],
   ['ID_ARCHIVO_SHEETS', '1QdhZO6I575sja1FcaipM7h_bDqei_M-7iW3kjsc9Su0', 'Archivo de Google Sheets (ID o enlace) del que se toma el ID de cada cliente para Próximos vencimientos y el Chat. Debe estar compartido con quien instaló la plataforma.'],
   ['ID_HOJA_GID', '1105318301', 'Número de la pestaña del archivo de IDs (lo que va después de gid= en el enlace). Vacío = la primera pestaña.'],
   ['ID_COL_LINEA', 'H', 'Columna del archivo de IDs donde viene el número de línea de crédito.'],
   ['CALC_PENA_PORCENTAJE', 1, 'Calculadora de saldos: porcentaje mensual de pena por pago tardío que propone el asistente cuando eliges que sí aplica (sobre el capital vigente). 1 = 1 %.'],
   ['ID_COL_ID', 'O', 'Columna del archivo de IDs donde viene el ID del cliente.'],
   ['CHAT_SEGUIMIENTO', true, 'TRUE = cada día hábil se publica en el Chat el seguimiento de cobranza: promesas de pago de hoy o vencidas, avisados que todavía no se sabe si pagaron y cuotas vencidas sin gestión.'],
-  ['HORA_SEGUIMIENTO', 12, 'Hora (0-23) del aviso de seguimiento de cobranza en el Chat. Si la cambias, reinstala los triggers.'],
+  ['HORA_SEGUIMIENTO', 12, 'Hora (0-23) del aviso de seguimiento de cobranza en el Chat. Se aplica al guardarla desde la plataforma.'],
   ['SEGUIMIENTO_DIAS', 20, 'Cuántos días hacia atrás se vigilan los avisos enviados cuya cuota ya venció, para confirmar si pagaron.'],
   ['CARTERA_DIAS_MIN', 2, 'En "Cartera vencida": desde cuántos días vencido cuenta un contrato. Con 2, lo que lleva 1 día vencido todavía no se cuenta (da tiempo de que el pago se refleje).'],
   ['SEGUIMIENTO_TOLERANCIA', 3, 'Días de margen al comparar la fecha de la cuota con los días vencidos del Rep 11 (cubre fines de semana y días inhábiles).'],
@@ -61,6 +62,12 @@ const CONFIG_DEFAULTS = [
   ['MAX_EDAD_REP1_DIAS_HABILES', '', 'Antigüedad máxima del Rep1 en días hábiles. Con DIAS_DESCARGA vacío = días entre descargas - 1; con días elegidos, vacío = sin tope (el Rep1 vale hasta donde llegue lo cargado).'],
   ['CORREOS_ACTIVOS', true, 'TRUE = la plataforma puede mandar correos a los clientes. FALSE = PAUSA TOTAL: no sale ningún correo (ni desde el Centro de avisos ni el envío automático). El Chat sigue funcionando igual.'],
   ['ENVIO_AUTOMATICO', false, 'TRUE = un trigger envía solo las cuotas LISTAS a HORA_ENVIO_AUTOMATICO, todos los días (con CONTEO_DIAS_AVISO = NATURALES también sábado, domingo e inhábiles). FALSE = solo se envía desde la plataforma.'],
+  ['VIGILANTE_ENVIOS', true, 'TRUE = todos los días (también sábado, domingo e inhábiles) se revisa si salieron los avisos que tocaban. Si faltó alguno se avisa por Chat y por correo, con el motivo; si salieron todos, se confirma por Chat.'],
+  ['HORA_VIGILANTE', 13, 'Hora (0-23) en que se revisa si salieron los avisos del día. Debe ir después del envío automático.'],
+  ['POSVENC_DIAS_HABILES', 2, 'Aviso de pago pendiente: cuántos días hábiles después del día de pago se ofrece enviarlo. Nunca sale solo.'],
+  ['POSVENC_MAX_DIAS', 15, 'Aviso de pago pendiente: hasta cuántos días después del día de pago se ofrece. Después es cobranza administrativa.'],
+  ['CONTACTO_CLIENTES_CORREO', '', 'Correo que ve el cliente en el aviso para mandar su comprobante o aclarar dudas cuando el aviso sale como "no responder".'],
+  ['CONTACTO_CLIENTES_TELEFONO', '', 'Teléfono que ve el cliente en el aviso para aclarar dudas. Vacío = no aparece.'],
   ['HORA_RECORDATORIO', 8, 'Hora (0-23) del recordatorio por Chat para descargar reportes.'],
   ['HORA_VISPERA_DESCARGA', 16, 'Hora (0-23) del aviso del día anterior: "mañana toca descargar".'],
   ['HORA_ESCALACION', 9, 'Hora (0-23) en que se avisa por Chat si todavía no se cargaron los reportes.'],

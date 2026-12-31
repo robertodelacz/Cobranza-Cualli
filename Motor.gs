@@ -364,6 +364,7 @@ function auditarCatalogos_() {
     });
   } catch (e) { logErr_('dominios de correo', e); }
   try { out.rebotados = rebotesPendientes_(contactos).filter(x => !liquidadas.has(x.linea) && !fondeo.has(x.linea)); } catch (e) { logErr_('rebotes pendientes', e); out.rebotados = []; }
+  try { out.sinTelefono = clientesSinTelefono_(); } catch (e) { logErr_('clientes sin teléfono', e); out.sinTelefono = []; }
   tasas.forEach((v, l) => { if (v.duplicada) out.tasasDuplicadas.push({ linea: l }); });
   contactos.forEach((v, l) => { if (v.duplicado) out.contactosDuplicados.push({ linea: l }); });
   return out;
