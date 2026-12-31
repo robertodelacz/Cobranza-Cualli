@@ -143,6 +143,42 @@ const log = []; const check = (n, ok, x) => { log.push((ok ? 'ok   - ' : 'FALLA 
   await page.setViewportSize({ width: 390, height: 800 }); await page.evaluate(() => { S.calc = null; irA('calc'); }); await page.waitForSelector('#calc-q');
   check('Móvil: sin desbordar horizontalmente', await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
   await shot('calc_4_movil');
+  // ── Alternar entre "Los de la plataforma" y "Subir Rep1, Rep9 y Rep11" ──
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const a9b = libro('saldos_b.xlsx', [['Hoja1', [e9].concat(f9, [[Number(cli.linea), cli.cliente, 5001, 'MXN', 80000, 10000, 16, 500, 80, 100, 16, 50, 8, '16%', 0, 0, 10174, 90754, 0]])]]);
+  const ir = f => page.click('[data-calc-fuente="' + f + '"]'), listo = () => page.waitForSelector('.calc-sel .cs-info'), total = () => txt('#calc-res .cr-total');
+  const calcular = async () => { await page.click('[data-calc-calcular]'); await page.waitForSelector('#calc-res .cr-total'); await page.waitForTimeout(50); };
+  const vista = () => page.evaluate(() => ({ cli: (document.querySelector('.calc-sel b') || {}).textContent || '', lin: S.calc.sel && S.calc.sel.linea, tasa: (document.querySelector('#calc-tasa') || {}).value, fecha: document.querySelector('#calc-fecha').value, pena: S.calc.penaSi, total: (document.querySelector('#calc-res .cr-total') || {}).textContent || '', vieja: !!document.querySelector('#calc-res.vieja') }));
+  const igual = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  await page.fill('#calc-q', cli.linea); await page.click('#calc-sug [data-calc-sel="' + cli.linea + '"]'); await listo();
+  await page.fill('#calc-tasa', '41'); await page.fill('#calc-fecha', '2026-12-28'); await page.click('[data-calc-pena="si"]'); await page.fill('#calc-pct', '2'); await calcular();
+  const enPlat = await vista(); await ir('archivos');
+  check('Alternar: sin Rep9 subido dice a quién va a buscar', (await txt('#v-calc')).indexOf('busco ahí a ' + cli.cliente) >= 0);
+  await ir('plataforma'); check('Alternar: al regresar sigue el mismo cliente, tasa, fecha, pena y saldo', igual(await vista(), enPlat) && !enPlat.vieja, JSON.stringify(await vista()));
+  await ir('archivos'); await page.setInputFiles('#calc-archivos', [a9b, a1, a11]); await listo(); const ll = await vista();
+  check('Alternar: al subir el Rep9 trae solo al cliente con lo que ya se había capturado', String(ll.lin) === String(cli.linea) && ll.tasa === '41' && ll.fecha === '2026-12-28' && ll.pena && ll.total === '' && await page.inputValue('#calc-pct') === '2', JSON.stringify(ll));
+  await calcular(); const enArch = await vista(); check('Alternar: cada opción calcula con sus propios reportes', enArch.total !== enPlat.total && /Reportes subidos/.test(await txt('.cr-chips')), enPlat.total + ' / ' + enArch.total);
+  let bien = true; for (let i = 0; i < 6; i++) { await ir('plataforma'); bien = bien && igual(await vista(), enPlat) && !/Reportes subidos/.test(await txt('.cr-chips')); await ir('archivos'); bien = bien && igual(await vista(), enArch) && /Reportes subidos/.test(await txt('.cr-chips')); }
+  check('Alternar 12 veces: ningún saldo se pierde ni se mezcla', bien);
+  await page.evaluate(() => { for (let i = 0; i < 21; i++) document.querySelector('[data-calc-fuente="' + (i % 2 ? 'archivos' : 'plataforma') + '"]').click(); });
+  check('Alternar 21 clics seguidos: queda en la última opción con su saldo', igual(await vista(), enPlat));
+  check('Alternar: dice que lo subido sigue guardado', /Los 3 reportes que subiste siguen guardados/.test(await txt('.calc-paso')));
+  // a media consulta: la respuesta cae en la opción donde se pidió
+  await page.evaluate(() => { document.querySelector('[data-calc-calcular]').click(); document.querySelector('[data-calc-fuente="archivos"]').click(); }); await page.waitForTimeout(400);
+  check('Alternar mientras calcula: el resultado no cae en la otra opción', igual(await vista(), enArch) && await page.isEnabled('[data-calc-calcular]')); await ir('plataforma'); check('Alternar mientras calcula: el saldo queda donde se pidió', igual(await vista(), enPlat) && await page.isEnabled('[data-calc-calcular]'));
+  await page.fill('#calc-q', otro.linea); await page.evaluate(() => { document.querySelector('#calc-sug [data-calc-sel]').click(); document.querySelector('[data-calc-fuente="archivos"]').click(); }); await page.waitForTimeout(400);
+  check('Alternar mientras lee la línea: no toca al cliente de la otra opción', igual(await vista(), enArch)); await ir('plataforma'); const v2 = await vista(); check('Alternar mientras lee la línea: al regresar ya está lista', String(v2.lin) === String(otro.linea) && v2.cli === otro.cliente && !(await page.$('.cargando-p')), JSON.stringify(v2));
+  // a media lectura de los archivos
+  await ir('archivos'); await page.evaluate(() => { const o = calcLeerLibro; window.__o = o; calcLeerLibro = async f => { await new Promise(r => setTimeout(r, 250)); return o(f); }; });
+  await page.setInputFiles('#calc-archivos', [a9]); await ir('plataforma'); await page.waitForTimeout(600); check('Alternar mientras lee los archivos: la plataforma sigue igual', igual(await vista(), v2));
+  await page.evaluate(() => { calcLeerLibro = window.__o; }); await ir('archivos'); check('Si el cliente ya no viene en el Rep9 nuevo, lo dice y no deja un saldo viejo', (await txt('#v-calc')).indexOf(cli.cliente + ' (línea ' + cli.linea + ') no está en el Rep9 que subiste') >= 0 && !(await page.$('#calc-res')));
+  await shot('calc_8_no_esta');
+  // el resultado de reportes anteriores no se cuela al quitar uno mientras calcula
+  await page.fill('#calc-q', '909001'); await page.click('#calc-sug [data-calc-sel="909001"]'); await listo(); await page.fill('#calc-tasa', '36'); await page.evaluate(() => { document.querySelector('[data-calc-calcular]').click(); document.querySelector('[data-calc-quitar-rep="rep11"]').click(); }); await page.waitForTimeout(400); const v3 = await vista();
+  check('Quitar un reporte mientras calcula: conserva cliente y tasa, sin saldo viejo', v3.lin === '909001' && v3.tasa === '36' && v3.total === '' && await page.isEnabled('[data-calc-calcular]'), JSON.stringify(v3));
+  await page.setViewportSize({ width: 390, height: 800 }); await page.evaluate(() => document.querySelector('[data-calc-fuente="plataforma"]').scrollIntoView({ block: 'center', behavior: 'instant' }));
+  const y = () => page.evaluate(() => Math.round(document.querySelector('[data-calc-fuente="plataforma"]').getBoundingClientRect().top)); const y1 = await y(); await ir('plataforma'); const y2 = await y(); await ir('archivos'); const y3 = await y();
+  check('Móvil: al alternar los botones no se mueven de lugar', Math.abs(y1 - y2) <= 2 && Math.abs(y1 - y3) <= 2, [y1, y2, y3].join(' '));
   check('Sin errores en la consola', errs.length === 0, errs.join(' | '));
   console.log(log.join('\n')); await browser.close(); process.exit(process.exitCode || 0);
 })();
