@@ -176,7 +176,7 @@ function getCola() {
   return envolver_(() => {
     requerir_('ver');
     const c = calcularCola_();
-    if (c.ok) { c.tanda = estadoTanda_(); c.ventana = ventanaContacto_(); }
+    if (c.ok) { c.tanda = estadoTanda_(); c.ventana = ventanaContacto_(); c.envioAuto = cfgBool_('ENVIO_AUTOMATICO', false); c.horaAuto = Math.round(cfgNum_('HORA_ENVIO_AUTOMATICO', 10)); }
     return c;
   });
 }

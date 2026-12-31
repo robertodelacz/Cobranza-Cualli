@@ -9,7 +9,7 @@
 const S = {
   estado: null, cola: null, cartera: null, ccli: null, filtroCcli: 'activas', mostrarCcli: 80, resumen: null, hoja: null, saldosV: null, cortes: null, bitacora: null, ajustes: null, datos: null, config: null,
   vista: 'hoy', carga: { rep1: null, rep9: null }, cargaSeq: 0, excl: new Set(), busqueda: '',
-  filtroCartera: 'todos', mostrarCartera: 80, filtroHist: { status: '', texto: '' }, listaDatos: 'sinTasa',
+  filtroCartera: 'todos', mostrarCartera: 80, filtroHist: { status: '', texto: '', vista: 'dia', cuota: '' }, listaDatos: 'sinTasa',
   hojaTab: 'hoja', hojaFiltro: 'todos', hojaMoneda: '', hojaBusqueda: '', resaltar: null
 };
 
@@ -3566,8 +3566,88 @@ async function abrirCliente(linea, foco) {
 async function cargarHistorial() {
   const raiz = $('#v-historial');
   raiz.innerHTML = '<div class="titulo-pag"><div><h2>Historial de envíos</h2><p class="para">Registro de cada correo enviado, con quién lo mandó. Aquí también se reenvía.</p></div></div><div class="cargando"><span class="giro"></span>Cargando…</div>';
-  S.bitacora = await api('getBitacora', { limite: 600 });
+  const [b] = await Promise.all([api('getBitacora', { limite: 600 }), S.cola && S.cola.ok ? null : cargarCola(true)]);
+  S.bitacora = b;
   pintarHistorial();
+}
+
+/* Nombre de cada aviso con su anticipación: "1er aviso · 5 días antes" */
+function nombreAviso(tipo, corto) {
+  const d = S.cola && S.cola.ok ? S.cola.dias : null;
+  const ant = n => n === undefined || n === null ? '' : ' · ' + (n === 1 ? '1 día antes' : n + ' días antes');
+  if (tipo === 'PREVENTIVO' || tipo === 'T-5') return '1er aviso' + (corto || !d ? '' : ant(d.a1));
+  if (tipo === 'VISPERA' || tipo === 'T-1' || tipo === 'T+0') return '2º aviso' + (corto || !d ? '' : ant(d.a2));
+  return { REENVIO: 'Reenvío', REBOTE: 'No se entregó' }[tipo] || tipo;
+}
+/* "Vence dom 3 ene · paga lun 4 ene" (o "Vence y paga …" si es el mismo día) */
+function venceYPaga(vence, paga) {
+  if (!vence && !paga) return '';
+  if (!paga || paga === vence) return 'Vence y paga ' + dCorta(vence || paga);
+  return 'Vence ' + dCorta(vence) + ' · paga ' + dCorta(paga);
+}
+/* La cuota en la que va un envío, con sus dos avisos: "1º ✓ mié 30 dic · 2º sáb 2 ene" */
+function itemDeCuota(linea, vence) { return S.cola && S.cola.ok ? S.cola.items.find(i => i.linea === linea && i.fechaNominal === vence) : null; }
+function estadoAvisoTxt(a, i, n) {
+  if (!a) return n + 'º —';
+  if (a.estado === 'ENVIADO') return n + 'º ✓ ' + dCorta(a.fecha);
+  if (a.estado === 'OMITIDO') return n + 'º no aplica';
+  if (i && i.accionDescartada && ((n === 1 && i.accionDescartada === 'PREVENTIVO') || (n === 2 && i.accionDescartada === 'VISPERA'))) return n + 'º descartado';
+  if (i && (i.estado === 'VENCIDA' || i.estado === 'VENCE_HOY')) return n + 'º no salió';
+  return n + 'º ' + (a.estado === 'HOY' ? 'sale hoy' : a.estado === 'ATRASADO' ? 'atrasado' : 'sale ' + dCorta(a.fecha));
+}
+/* ¿El aviso cae en sábado, domingo o inhábil y no hay envío automático? Entonces nadie lo manda. */
+function avisoEnRiesgo(a) {
+  if (!a || a.estado === 'ENVIADO' || a.estado === 'OMITIDO' || !S.cola || S.cola.envioAuto) return false;
+  const d = pk(a.fecha).getUTCDay();
+  return d === 0 || d === 6;
+}
+
+/* Vista "Por cliente": cada cuota del Rep1 cargado con sus dos avisos y en qué va. */
+function historialPorCuotaHTML() {
+  const c = S.cola;
+  if (!c || !c.ok) return '<div class="panel"><div class="vacio"><b>Sin Rep1 cargado</b>Para ver el estado de los avisos por cliente se necesita el Rep1 y el Rep9.</div></div>';
+  const f = S.filtroHist, hoy = c.hoy;
+  const fase = i => {
+    const a1 = i.calendario.a1, a2 = i.calendario.a2;
+    if (i.fondeo) return 'fondeo';
+    if (i.descarte) return 'descartado';
+    const env1 = a1 && a1.estado === 'ENVIADO', env2 = a2 && (a2.estado === 'ENVIADO' || a2.estado === 'OMITIDO');
+    if (i.estado === 'VENCIDA' || i.estado === 'VENCE_HOY') return env1 && env2 ? 'completo' : 'falto';
+    if (avisoEnRiesgo(a1) || avisoEnRiesgo(a2) || (a1 && a1.estado === 'ATRASADO')) return 'riesgo';
+    if (env1 && env2) return 'completo';
+    if (env1) return 'falta2';
+    return 'falta1';
+  };
+  let its = c.items.filter(i => !i.fondeo).map(i => Object.assign({ _f: fase(i) }, i));
+  if (f.texto) { const q = f.texto.toLowerCase(); its = its.filter(i => (i.linea + ' ' + i.cliente).toLowerCase().indexOf(q) >= 0); }
+  const cuenta = k => its.filter(i => !k || i._f === k).length;
+  const filtros = [['', 'Todas'], ['falta1', 'Falta el 1er aviso'], ['falta2', 'Salió el 1º, falta el 2º'], ['completo', 'Con sus dos avisos'], ['riesgo', 'En riesgo'], ['falto', 'Les faltó un aviso']];
+  const lista = its.filter(i => !f.cuota || i._f === f.cuota).sort((a, b) => a.fechaPago < b.fechaPago ? -1 : a.fechaPago > b.fechaPago ? 1 : a.cliente < b.cliente ? -1 : 1);
+  const est = {
+    falta1: ['suave', 'Aún no sale ningún aviso'], falta2: ['amarillo', 'Falta el 2º aviso'], completo: ['oscuro', 'Avisos completos'],
+    riesgo: ['rojo', 'Aviso en riesgo'], falto: ['rojo', 'Le faltó un aviso'], descartado: ['', 'Descartado']
+  };
+  const celda = (a, i, n) => {
+    const txt = estadoAvisoTxt(a, i, n), ok = a && a.estado === 'ENVIADO', r = avisoEnRiesgo(a);
+    return '<div class="cuando"><span class="av-est' + (ok ? ' ok' : r || /atrasado|no salió/.test(txt) ? ' mal' : '') + '">' + esc(txt) + '</span>' +
+      (r ? '<small class="rojo-t">Cae en fin de semana y el envío automático está apagado: nadie lo va a mandar.</small>' : ok && a.fecha === hoy ? '<small>hoy</small>' : '') + '</div>';
+  };
+  let h = '<div class="pildoras" style="margin:0 0 12px">' + filtros.map(x => '<button aria-pressed="' + (f.cuota === x[0]) + '" data-hcuota="' + x[0] + '">' + x[1] + '<b>' + cuenta(x[0]) + '</b></button>').join('') + '</div>';
+  if (!c.envioAuto && its.some(i => avisoEnRiesgo(i.calendario.a1) || avisoEnRiesgo(i.calendario.a2)))
+    h += '<div class="banner alerta-gest" role="alert">' + ico('warn') + '<span><b>Hay avisos que caen en sábado o domingo y el envío automático está apagado.</b> Con días naturales, el 2º aviso sale exactamente un día antes del vencimiento, aunque sea fin de semana. Si nadie lo manda ese día, no sale. Enciende el envío automático en Configuración › Envío.</span>' + (can('config') ? '<button class="btn principal chico" data-ir="config">Ir a Configuración</button>' : '') + '</div>';
+  if (!lista.length) return h + '<div class="panel"><div class="vacio"><b>Sin cuotas en este filtro</b>Cambia el filtro o la búsqueda.</div></div>';
+  h += '<div class="tabla-wrap"><table class="tabla"><thead><tr><th>Cliente</th><th>Vencimiento y pago</th><th>1er aviso</th><th>2º aviso</th><th class="der">Monto</th><th>Estado</th></tr></thead><tbody>' +
+    lista.map(i => { const e = est[i._f] || ['', '']; return '<tr class="clic" data-hficha="' + esc(i.linea) + '"><td>' + quienHTML({ cliente: i.cliente, linea: i.linea }) + '</td><td><div class="cuando">' + esc(venceYPaga(i.fechaNominal, i.fechaPago)) + '<small>' + (i.fechaPago < hoy ? 'ya pasó' : i.fechaPago === hoy ? 'paga hoy' : 'en ' + pl(Math.round((pk(i.fechaPago) - pk(hoy)) / 864e5), 'día', 'días')) + '</small></div></td><td>' + celda(i.calendario.a1, i, 1) + '</td><td>' + celda(i.calendario.a2, i, 2) + '</td><td class="der monto num">' + dinero(i.total, i.moneda) + '</td><td><span class="chip ' + e[0] + '">' + esc(e[1]) + '</span></td></tr>'; }).join('') +
+    '</tbody></table></div><p class="grupo-nota" style="padding-left:2px;margin-top:10px">Son las cuotas del Rep1 cargado. Lo que ya salió viene del registro de envíos; lo que falta, del calendario de avisos (' + (c.dias.natural ? 'días naturales' : 'días hábiles') + ': 1er aviso ' + pl(c.dias.a1, 'día', 'días') + ' antes y 2º aviso ' + pl(c.dias.a2, 'día', 'días') + ' antes del vencimiento).</p>';
+  return h;
+}
+
+/** En qué va la cuota de este envío: "1º ✓ mié 30 dic · 2º sale sáb 2 ene" */
+function cuotaHist(r) {
+  if (!/^(PREVENTIVO|VISPERA|REENVIO|T-5|T-1|T\+0)$/.test(r.tipo)) return '';
+  const i = itemDeCuota(r.linea, r.fechaVenc); if (!i) return '';
+  const a1 = i.calendario.a1, a2 = i.calendario.a2, riesgo = avisoEnRiesgo(a2) || avisoEnRiesgo(a1);
+  return '<span class="hist-cuota' + (riesgo ? ' mal' : '') + '" title="' + (riesgo ? 'Cae en fin de semana y el envío automático está apagado' : 'Cómo van los dos avisos de esta cuota') + '">' + esc(estadoAvisoTxt(a1, i, 1) + ' · ' + estadoAvisoTxt(a2, i, 2)) + (riesgo ? ' ⚠' : '') + '</span>';
 }
 
 /** Copia oculta anotada en la bitácora (desde que se registra): "Copia oculta a 3", con la lista al pasar el cursor. */
@@ -3587,7 +3667,18 @@ function pintarHistorial() {
   const sts = [['', 'Todos'], ['ENVIADO', 'Enviados'], ['ENVIADO_PRUEBA', 'Pruebas'], ['REBOTADO', 'No entregados'], ['ERROR', 'Con error'], ['OMITIDO', 'Omitidos']];
   const tipo = { PREVENTIVO: 'Primer aviso', VISPERA: 'Segundo aviso', REENVIO: 'Reenvío', REBOTE: 'No se entregó', 'T-5': 'Primer aviso', 'T-1': 'Segundo aviso', 'T+0': 'Segundo aviso' };
   const chip = s => ({ ENVIADO: '<span class="chip oscuro">Enviado</span>', ENVIADO_PRUEBA: '<span class="chip suave">Prueba</span>', REBOTADO: '<span class="chip rojo">No entregado</span>', ERROR: '<span class="chip rojo">Error</span>', OMITIDO: '<span class="chip">Omitido</span>' })[s] || '<span class="chip">' + esc(s) + '</span>';
-  let h = '<div class="titulo-pag"><div><h2>Historial de envíos</h2><p class="para">Registro de cada correo enviado, con quién lo mandó. Aquí también se reenvía.</p><p class="lead">Cada intento queda registrado con el corte de los reportes que se usó. Se muestran los últimos ' + b.registros.length + ' movimientos.</p></div></div>' +
+  const vistaTabs = '<div class="pildoras hist-vista" style="margin-bottom:14px"><button aria-pressed="' + (f.vista !== 'cuota') + '" data-hvista="dia">Por día de envío</button><button aria-pressed="' + (f.vista === 'cuota') + '" data-hvista="cuota">Por cliente: estado de sus avisos</button></div>';
+  if (f.vista === 'cuota') {
+    raiz.innerHTML = '<div class="titulo-pag"><div><h2>Historial de envíos</h2><p class="para">En qué va cada cliente: si ya salió su 1er aviso, si falta el 2º y cuándo vence.</p></div></div>' + vistaTabs +
+      '<div class="herramientas"><input class="buscar" type="search" placeholder="Buscar cliente o línea" value="' + esc(f.texto) + '" aria-label="Buscar"></div>' + historialPorCuotaHTML();
+    $$('[data-hvista]', raiz).forEach(x => x.addEventListener('click', () => { S.filtroHist.vista = x.dataset.hvista; pintarHistorial(); }));
+    $$('[data-hcuota]', raiz).forEach(x => x.addEventListener('click', () => { S.filtroHist.cuota = x.dataset.hcuota; pintarHistorial(); }));
+    $$('[data-hficha]', raiz).forEach(x => x.addEventListener('click', () => abrirCliente(x.dataset.hficha, 'historial')));
+    const bq = $('.buscar', raiz); bq.addEventListener('input', () => { S.filtroHist.texto = bq.value; const p = bq.selectionStart; pintarHistorial(); const n = $('.buscar', $('#v-historial')); n.focus(); n.setSelectionRange(p, p); });
+    enlazarGeneral(raiz);
+    return;
+  }
+  let h = '<div class="titulo-pag"><div><h2>Historial de envíos</h2><p class="para">Registro de cada correo enviado, con quién lo mandó. Aquí también se reenvía.</p><p class="lead">Cada intento queda registrado con el corte de los reportes que se usó. Se muestran los últimos ' + b.registros.length + ' movimientos.</p></div></div>' + vistaTabs +
     '<div class="herramientas"><div class="pildoras">' + sts.map(s => '<button aria-pressed="' + (f.status === s[0]) + '" data-st="' + s[0] + '">' + s[1] + '</button>').join('') + '</div>' + '' + '<button class="btn chico" data-hist-xls>' + icoI('descarga') + 'Descargar Excel para auditoría</button><input class="buscar" type="search" placeholder="Buscar cliente, línea o correo" value="' + esc(f.texto) + '" aria-label="Buscar"></div>';
   if (!regs.length) h += '<div class="panel"><div class="vacio"><b>Sin movimientos</b>Aquí aparecerán los envíos.</div></div>';
   let dia = '', abierto = false;
@@ -3596,13 +3687,14 @@ function pintarHistorial() {
     const d = fechaDe(r.timestamp);
     if (d !== dia) { cierra(); dia = d; abierto = true; h += '<p class="dia-cab">' + (d ? dLargaAnio(d) : 'Sin fecha') + '</p><div class="tabla-wrap"><table class="tabla"><tbody>'; }
     h += '<tr class="clic" data-hist="' + b.registros.indexOf(r) + '" title="Ver el detalle del envío"><td class="num" style="color:var(--g500);width:64px">' + horaDe(r.timestamp) + '</td><td>' + quienHTML({ cliente: r.cliente, linea: r.linea }) + '</td>' +
-      '<td><div class="cuando">' + (tipo[r.tipo] || esc(r.tipo)) + '<small>Pago ' + (r.pagoEfectivo ? dCorta(r.pagoEfectivo) : (r.fechaVenc ? dCorta(r.fechaVenc) : '')) + '</small></div></td><td class="der monto num">' + dinero(r.total, r.moneda) + '</td>' +
-      '<td><div class="cuando">' + chip(r.status) + '<small>' + esc(r.status === 'ENVIADO' || r.status === 'ENVIADO_PRUEBA' ? (r.usuario || '').split('@')[0] : r.status === 'REBOTADO' ? String(r.mensaje || '').replace(/^Rebote de\s+([^\s:·]+)\s*:?\s*([^·]*).*$/i, 'No llegó a $1: $2').trim() : r.mensaje) + '</small>' + ccoHist(r) + '</div></td>' +
+      '<td><div class="cuando">' + esc(nombreAviso(r.tipo)) + '<small>' + esc(venceYPaga(r.fechaVenc, r.pagoEfectivo)) + '</small></div></td><td class="der monto num">' + dinero(r.total, r.moneda) + '</td>' +
+      '<td><div class="cuando">' + chip(r.status) + cuotaHist(r) + '<small>' + esc(r.status === 'ENVIADO' || r.status === 'ENVIADO_PRUEBA' ? (r.usuario || '').split('@')[0] : r.status === 'REBOTADO' ? String(r.mensaje || '').replace(/^Rebote de\s+([^\s:·]+)\s*:?\s*([^·]*).*$/i, 'No llegó a $1: $2').trim() : r.mensaje) + '</small>' + ccoHist(r) + '</div></td>' +
       '<td class="der"><span class="hist-acc">' + (r.status === 'ENVIADO' && can('enviar') ? '<button class="btn chico" data-reenv="' + esc(r.linea + '|' + r.fechaVenc) + '">Reenviar</button>' : '') + FLECHA + '</span></td></tr>';
   });
   cierra();
   raiz.innerHTML = h;
   $$('[data-st]', raiz).forEach(x => x.addEventListener('click', () => { S.filtroHist.status = x.dataset.st; pintarHistorial(); }));
+  $$('[data-hvista]', raiz).forEach(x => x.addEventListener('click', () => { S.filtroHist.vista = x.dataset.hvista; pintarHistorial(); }));
   const hx = $('[data-hist-xls]', raiz); if (hx) hx.addEventListener('click', () => abrirDescargaAuditoria({ titulo: 'Historial de envíos', texto: 'Trae todos los envíos con las mismas columnas de la hoja de bitácora: quién los mandó, a qué hora, a qué correos, con qué corte de reportes y si salieron bien. Incluye pruebas y errores.', api: 'exportarHistorialEnvios', hoja: 'Historial de envíos', archivo: 'Historial_de_envios' }));
   const buscar = $('.buscar', raiz);
   buscar.addEventListener('input', () => { S.filtroHist.texto = buscar.value; const p = buscar.selectionStart; pintarHistorial(); const n = $('.buscar', $('#v-historial')); n.focus(); n.setSelectionRange(p, p); });
@@ -3645,7 +3737,7 @@ async function reenviarDesdeHistorial(key) {
 /** Detalle de un envío: todo lo que quedó registrado en la bitácora en el momento de enviarlo. */
 function abrirDetalleEnvio(r) {
   if (!r) return;
-  const tipo = { PREVENTIVO: 'Primer aviso', VISPERA: 'Segundo aviso', REENVIO: 'Reenvío', 'T-5': 'Primer aviso', 'T-1': 'Segundo aviso', 'T+0': 'Segundo aviso' }[r.tipo] || r.tipo;
+  const tipo = nombreAviso(r.tipo, true);
   const est = { ENVIADO: ['oscuro', 'Enviado'], ENVIADO_PRUEBA: ['suave', 'Prueba'], ERROR: ['rojo', 'Con error'], OMITIDO: ['', 'Omitido'] }[r.status] || ['', r.status];
   const d = fechaDe(r.timestamp);
   const velo = abrirLateral(r.cliente || ('Línea ' + r.linea), tipo + ' · ' + (d ? dLargaAnio(d) : '') + ' a las ' + horaDe(r.timestamp));
