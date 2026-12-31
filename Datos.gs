@@ -445,7 +445,7 @@ function guardarCache_(tipo, rows, meta) {
   // pendientes se conservan, para no perder sus avisos. Las que caen dentro del rango
   // de este archivo se reemplazan (si ya no vienen, se pagaron o cambiaron).
   let conservadas = [];
-  if (esRep1) conservadas = cuotasPendientesAnteriores_(sh, n, minK, maxK);
+  if (esRep1) conservadas = cuotasPendientesAnteriores_(sh, n, minK, maxK, meta && meta.previas);
   const grabar = conservadas.length ? salida.concat(conservadas).sort((a, b) => {
     const ka = fechaKeyDeHoja_(a[REP1.FECHA_VENC]) || '', kb = fechaKeyDeHoja_(b[REP1.FECHA_VENC]) || '';
     return ka < kb ? -1 : ka > kb ? 1 : 0;
@@ -478,8 +478,8 @@ function guardarCache_(tipo, rows, meta) {
  * pago todavía no llega. Lo que cae dentro de esas fechas se reemplaza: si ya no
  * viene, se pagó o cambió. Devuelve filas ya en el formato de la hoja.
  */
-function cuotasPendientesAnteriores_(sh, n, minK, maxK) {
-  const previas = leerCache_(sh, n);
+function cuotasPendientesAnteriores_(sh, n, minK, maxK, desde) {
+  const previas = desde || leerCache_(sh, n);
   if (!previas.length || !minK || !maxK) return [];
   const hoy = hoyKey_();
   return previas.filter(r => {
@@ -489,6 +489,33 @@ function cuotasPendientesAnteriores_(sh, n, minK, maxK) {
     if (k > maxK && k > addDays_(maxK, 31)) return false;   // muy lejos de lo que trae el archivo nuevo: no se arrastra
     return habilesEntre_(hoy, siguienteHabil_(k)) > 0;
   });
+}
+
+/**
+ * Vuelve a dejar como Rep1 vigente una carga anterior, tomada de su copia en Hist_Rep1.
+ * Se arma igual que cuando esa carga se subió: sus cuotas más las pendientes de la carga
+ * que había antes de ella. Lo que se subió después (por ejemplo, un archivo equivocado) se descarta.
+ * Queda como una carga nueva en el historial, marcada como restaurada.
+ */
+function restaurarCargaRep1_(corteId) {
+  const cortes = leerCortes_(400).filter(c => c.reporte === 'Rep1');       // del más nuevo al más viejo
+  const i = cortes.findIndex(c => c.corte === corteId);
+  if (i < 0) return { ok: false, error: 'No encontré esa carga del Rep1 en el historial.' };
+  const sh = spreadsheet_().getSheetByName(SHEETS.HIST_REP1);
+  if (!sh || sh.getLastRow() < 2) return { ok: false, error: 'No hay copias guardadas de cargas anteriores del Rep1.' };
+  const todas = sh.getRange(2, 1, sh.getLastRow() - 1, HIST_REP1_HEADERS.length).getValues();
+  const filasDe = id => todas.filter(r => String(r[0]) === id).map(r => {
+    const k = fechaKeyDeHoja_(r[2]);
+    return [k ? k + 'T12:00:00' : r[2], r[3], r[4], r[6], r[7], r[8], r[9], r[10], r[5]];   // al orden de REP1_HEADERS
+  });
+  const elegidas = filasDe(corteId);
+  if (!elegidas.length) return { ok: false, error: 'Esa carga no tiene copia guardada (es anterior a que la plataforma guardara el histórico). Vuelve a subir su archivo.' };
+  let previas = [];
+  for (let j = i + 1; j < cortes.length && !previas.length; j++) previas = filasDe(cortes[j].corte).map(r => { const k = String(r[0]).slice(0, 10); r[0] = /^\d{4}-\d{2}-\d{2}$/.test(k) ? fechaDeKey_(k) : r[0]; return r; });
+  const c = cortes[i];
+  const r = guardarCache_('rep1', [REP1_HEADERS].concat(elegidas), { archivo: 'Restaurada: ' + (c.archivo || c.corte) + ' (' + (c.usuario || '').split('@')[0] + ', ' + c.fechaHora.slice(8, 10) + '/' + c.fechaHora.slice(5, 7) + ' ' + c.fechaHora.slice(11, 16) + ')', previas: previas });
+  if (r.ok) r.restaurada = c;
+  return r;
 }
 
 function leerCache_(sh, numCols) {

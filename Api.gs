@@ -954,4 +954,11 @@ function getCoberturaInicio(n) {
 function getHojaTrabajo() { return envolver_(() => { requerir_('ver'); return armarHojaTrabajo_(); }); }
 function getSaldosVencidos() { return envolver_(() => { requerir_('ver'); return armarSaldosVencidos_(); }); }
 function getReporteCargado(tipo) { return envolver_(() => { requerir_('ver'); return leerReporteCargado_(tipo); }); }
-function getCortes() { return envolver_(() => { requerir_('ver'); return ({ ok: true, cortes: leerCortes_(80), catalogos: { tasas: leerTasas_().size, correos: leerContactos_().size } }); }); }
+function restaurarCargaRep1(corteId) {
+  return envolver_(() => {
+    requerir_('cargar');
+    return conCandado_(() => { const r = restaurarCargaRep1_(String(corteId || '')); if (r.ok) invalidarConfig_(); return r; });
+  });
+}
+
+function getCortes() { return envolver_(() => { requerir_('ver'); const s1 = spreadsheet_().getSheetByName(SHEETS.CACHE_REP1); return ({ ok: true, actualRep1: s1 ? leerCorteMeta_(s1).corteId : '', cortes: leerCortes_(80), catalogos: { tasas: leerTasas_().size, correos: leerContactos_().size } }); }); }

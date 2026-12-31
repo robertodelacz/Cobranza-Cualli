@@ -1308,12 +1308,32 @@ function pintarReportes() {
     '<div class="titulo-pag"><div><h2>Cargar reportes</h2><p class="para">Aquí subes los dos reportes del día. Se revisan solos y se guardan.</p><p class="lead">Cada reporte va en su propia tarjeta. Hoy, el Rep1 va de vencimientos del ' + dma(v.nominalDesde) + ' al ' + dma(v.nominalHasta) + ' y el Rep9 con corte de hoy.</p></div></div>' +
     '<div class="cargas" data-cargas>' + tarjetaCarga('rep1') + tarjetaCarga('rep9') + '</div>' +
     '<div class="panel"><div class="panel-cab"><div><h3>Historial de cargas</h3><p>Cada archivo que se subió, quién lo hizo y cuándo</p></div></div>' +
-    (c && c.ok && c.cortes.length ? '<div class="tabla-wrap" style="border:0;border-radius:0;max-height:420px"><table class="tabla"><thead><tr><th>Reporte</th><th>Fecha y hora</th><th>Cargado por</th><th>Archivo</th><th class="der">Filas</th><th class="oculta-m">Vencimientos</th><th class="der oculta-m">Control</th></tr></thead><tbody>' +
-      c.cortes.map(x => '<tr><td><span class="chip ' + (x.reporte === 'Rep1' ? 'suave' : '') + '">' + esc(x.reporte) + '</span></td><td>' + esc(dma(fechaDe(x.fechaHora)) + ' ' + horaDe(x.fechaHora)) + '</td><td>' + esc((x.usuario || '').split('@')[0]) + '</td><td>' + esc(x.archivo || '—') + '</td><td class="der num">' + x.filas + '</td><td class="oculta-m">' + (x.vencMin ? dma(x.vencMin) + ' al ' + dma(x.vencMax) : '—') + '</td><td class="der num oculta-m">' + n2(x.control) + '</td></tr>').join('') + '</tbody></table></div>'
+    (c && c.ok && c.cortes.length ? '<div class="tabla-wrap" style="border:0;border-radius:0;max-height:420px"><table class="tabla"><thead><tr><th>Reporte</th><th>Fecha y hora</th><th>Cargado por</th><th>Archivo</th><th class="der">Filas</th><th class="oculta-m">Vencimientos</th><th class="der oculta-m">Control</th><th></th></tr></thead><tbody>' +
+      c.cortes.map(x => '<tr><td><span class="chip ' + (x.reporte === 'Rep1' ? 'suave' : '') + '">' + esc(x.reporte) + '</span></td><td>' + esc(dma(fechaDe(x.fechaHora)) + ' ' + horaDe(x.fechaHora)) + '</td><td>' + esc((x.usuario || '').split('@')[0]) + '</td><td>' + esc(x.archivo || '—') + '</td><td class="der num">' + x.filas + '</td><td class="oculta-m">' + (x.vencMin ? dma(x.vencMin) + ' al ' + dma(x.vencMax) : '—') + '</td><td class="der num oculta-m">' + n2(x.control) + '</td><td class="der">' + (x.reporte !== 'Rep1' ? '' : x.corte === c.actualRep1 ? '<span class="chip amarillo">En uso</span>' : can('cargar') ? '<button class="btn chico" data-restaurar-carga="' + esc(x.corte) + '">Restaurar</button>' : '') + '</td></tr>').join('') + '</tbody></table></div>'
       : '<div class="vacio"><b>Todavía no hay cargas</b>Cuando subas un reporte quedará registrado aquí.</div>') + '</div>' +
     '<div class="panel"><div class="panel-cab"><div><h3>Catálogos</h3><p>No vienen en los reportes; se mantienen en el libro Maestro</p></div><button class="btn chico" data-ir="datos">Ver datos faltantes</button></div>' +
     '<div class="panel-cuerpo"><div class="cc-datos"><div><b>' + (cat ? cat.tasas : '—') + '</b><span>contratos con tasa registrada</span></div><div><b>' + (cat ? cat.correos : '—') + '</b><span>contratos con correo y cuenta STP</span></div></div></div></div>';
   enlazarGeneral(raiz); enlazarCargas(raiz);
+  $$('[data-restaurar-carga]', raiz).forEach(b => b.addEventListener('click', () => restaurarCargaUI(b.dataset.restaurarCarga)));
+}
+
+/* Volver a una carga anterior del Rep1 (por ejemplo, después de subir un archivo equivocado) */
+function restaurarCargaUI(corte) {
+  const x = S.cortes.cortes.find(c => c.corte === corte); if (!x) return;
+  const velo = abrirModal({
+    titulo: 'Restaurar esta carga del Rep1',
+    cuerpo: '<p>Vuelve a quedar como Rep1 vigente la carga del <b>' + esc(dma(fechaDe(x.fechaHora)) + ' ' + horaDe(x.fechaHora)) + '</b> que subió <b>' + esc((x.usuario || '').split('@')[0]) + '</b>' + (x.archivo ? ' (' + esc(x.archivo) + ')' : '') + ', con vencimientos del ' + esc(x.vencMin ? dma(x.vencMin) + ' al ' + dma(x.vencMax) : '—') + '.</p>' +
+      '<p>Lo que se subió después se descarta y la lista de avisos se recalcula. Los avisos que ya se enviaron no se tocan. Queda registrado en el historial como una carga restaurada.</p>',
+    pie: '<button class="btn" data-cerrar>Cancelar</button><button class="btn principal" data-ok>Restaurar</button>'
+  });
+  $('[data-cerrar]', velo).addEventListener('click', cerrarModal);
+  $('[data-ok]', velo).addEventListener('click', async e => {
+      const btn = e.currentTarget;
+      const r = await accion(btn, () => api('restaurarCargaRep1', corte), { cargando: 'Restaurando…' });
+      if (!r || !r.ok) { toast((r && r.error) || 'No se pudo restaurar.', 'error'); return; }
+      toast('Listo: se restauró la carga. ' + pl(r.filas, 'cuota', 'cuotas') + ' en el Rep1 vigente.');
+      S.cortes = null; S.cola = null; S.resumen = null; cerrarModal(); await refrescarEstado(); cargarReportes();
+  });
 }
 
 /* ═══════════════════════ ACCESOS ═══════════════════════════════════════════ */
