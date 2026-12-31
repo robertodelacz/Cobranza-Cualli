@@ -176,6 +176,17 @@ const log = []; const check = (n, ok, x) => { log.push((ok ? 'ok   - ' : 'FALLA 
   // el resultado de reportes anteriores no se cuela al quitar uno mientras calcula
   await page.fill('#calc-q', '909001'); await page.click('#calc-sug [data-calc-sel="909001"]'); await listo(); await page.fill('#calc-tasa', '36'); await page.evaluate(() => { document.querySelector('[data-calc-calcular]').click(); document.querySelector('[data-calc-quitar-rep="rep11"]').click(); }); await page.waitForTimeout(400); const v3 = await vista();
   check('Quitar un reporte mientras calcula: conserva cliente y tasa, sin saldo viejo', v3.lin === '909001' && v3.tasa === '36' && v3.total === '' && await page.isEnabled('[data-calc-calcular]'), JSON.stringify(v3));
+  // ── Días vencidos escritos a mano (aquí ya no hay Rep11) ──
+  await page.fill('#calc-fecha', '2026-12-28'); await page.click('[data-calc-pena="si"]');
+  check('Días a mano: sin Rep11 invita a escribirlos', /No hay Rep11\. Si los sabes, escríbelos/.test(await txt('#calc-dv-nota')));
+  await page.fill('#calc-dv', '12'); check('Días a mano: dice desde cuándo está vencida', /Vencida desde el 05\/12\/2026/.test(await txt('#calc-dv-nota'))); await page.screenshot({ path: OUT + '/calc_9_dias.png', fullPage: true });
+  const refDias = d => REF.calcularSaldo(Object.assign({}, parRef, { rep11: [{ 'Proy. Financiero': 909001, 'DIAS VENCIDO': d }] })).resumen.total.toLocaleString('en-US', { minimumFractionDigits: 2 });
+  await calcular(); const td = await total(); check('Días a mano: el mismo total que con un Rep11 de 12 días en su calculadora', td.indexOf(refDias(12)) >= 0, td + ' vs ' + refDias(12));
+  check('Días a mano: el resultado lo dice y no habla de un Rep11 que no existe', /Días vencidos escritos a mano: 12 al 17\/12\/2026/.test(await txt('.cr-notas')) && !/Rep11 no trae|no están en Rep11/.test(await txt('.cr-notas')));
+  await page.fill('#calc-dv', '20'); check('Días a mano: al cambiarlos avisa que hay que recalcular', await page.isVisible('.cr-vieja'));
+  await page.fill('#calc-dv', '1.5'); await page.click('[data-calc-calcular]'); check('Días a mano: no acepta decimales', /deben ser un número entero/.test(await txt('#v-calc')));
+  await page.fill('#calc-dv', '12'); await page.fill('#calc-corte', '2026-12-18'); await page.dispatchEvent('#calc-corte', 'change'); await page.waitForTimeout(300);
+  check('Días a mano: si los reportes son de otro día, sigue vencida desde la misma fecha', await page.inputValue('#calc-dv') === '13' && /05\/12\/2026/.test(await txt('#calc-dv-nota')));
   await page.setViewportSize({ width: 390, height: 800 }); await page.evaluate(() => document.querySelector('[data-calc-fuente="plataforma"]').scrollIntoView({ block: 'center', behavior: 'instant' }));
   const y = () => page.evaluate(() => Math.round(document.querySelector('[data-calc-fuente="plataforma"]').getBoundingClientRect().top)); const y1 = await y(); await ir('plataforma'); const y2 = await y(); await ir('archivos'); const y3 = await y();
   check('Móvil: al alternar los botones no se mueven de lugar', Math.abs(y1 - y2) <= 2 && Math.abs(y1 - y3) <= 2, [y1, y2, y3].join(' '));

@@ -87,6 +87,27 @@ t('igual que su calculadora: con pena en días naturales', () => { const n = com
 t('igual que su calculadora: con pena en días hábiles y los mismos inhábiles', () => {
   const cal = m.plain(m.run("calcInhabiles_('2026-06-01','2027-03-31')")); assert.deepStrictEqual(cal.slice(0, 2), ['2026-09-16', '2026-11-02']);
   const n = comparar({ aplica: true, porcentaje: 0.01, modoDias: 'habiles', comisionCubiertaHasta: '2026-08-20' }, cal); assert.ok(n > MIN); console.log('   ' + n + ' cálculos idénticos'); });
+t('días vencidos a mano: lo mismo que su calculadora con un Rep11 que dijera esos días', () => {
+  let n = 0; const CL = ['resumen', 'conceptos', 'vigente', 'vencido', 'vencidoDetalle', 'proyeccion'], plano = x => JSON.parse(JSON.stringify(x));
+  rep9.filter((f, i) => i % 8 === (PARTE || 0)).forEach(f => [0, 12, 45].forEach(d => ['habiles', 'naturales'].forEach(modo => [true, false].forEach(con => {
+    const L = lin(f), rc = recorte(f), pena = { aplica: true, porcentaje: 0.01, modoDias: modo }, suyas = rep11.filter(x => x['Proy. Financiero'] === L), hay = suyas.some(x => x['DIAS VENCIDO'] > 0);
+    if (!con) { rc.rep11 = rc.rep11.filter(x => x['Proy. Financiero'] !== L); }
+    const mios = rc.rep11.map(x => x['Proy. Financiero'] === L && (!hay || x['DIAS VENCIDO'] > 0) ? Object.assign({}, x, { 'DIAS VENCIDO': d }) : x);
+    if (!mios.some(x => x['Proy. Financiero'] === L) && d) mios.push({ 'Proy. Financiero': L, 'DIAS VENCIDO': d });
+    const inh = m.plain(m.run("calcInhabiles_('2026-06-01','2027-03-31')"));
+    const pr = { linea: L, fechaPromesa: masDias(10), fechaCorte: FC, rep9: rc.rep9, rep1: rc.rep1, rep11: mios, tasaManual: 0.36, tasaOrigen: 'Captura manual', pena: Object.assign({}, pena, { diasInhabiles: modo === 'habiles' ? inh : [] }) };
+    const suyo = REF.calcularSaldo(pr), mio = m.plain(m.run('calcSaldo(' + JSON.stringify({ linea: L, fechaPromesa: masDias(10), tasa: 0.36, tasaOrigen: 'Captura manual', pena: Object.assign({}, pena, { diasVencidos: d }), reportes: rc }) + ')'));
+    assert.strictEqual(mio.ok, suyo.ok); if (!suyo.ok) return; suyo.proyeccion = REF.proyectarPagoTardio(pr);
+    CL.forEach(c => assert.deepStrictEqual(mio[c], plano(suyo[c]), [L, d, modo, con, c].join(' ')));
+    assert.ok(mio.avisosPlataforma.some(x => x.indexOf('Días vencidos escritos a mano: ' + d + ' al 26/08/2026') === 0)); n++;
+  })))); assert.ok(n > 50, String(n)); console.log('   ' + n + ' cálculos idénticos');
+});
+t('días vencidos a mano: vacío usa el Rep11, sin pena no cuentan, y no acepta valores raros', () => {
+  const f = rep9.find(x => rep11.some(y => y['Proy. Financiero'] === lin(x) && y['DIAS VENCIDO'] > 0)), q = pena => m.plain(m.run('calcSaldo(' + JSON.stringify({ linea: lin(f), fechaPromesa: masDias(10), tasa: 0.36, pena, reportes: recorte(f) }) + ')')), P = x => Object.assign({ aplica: true, porcentaje: 0.01 }, x);
+  assert.deepStrictEqual(q(P({ diasVencidos: null })).resumen, q(P({})).resumen); assert.deepStrictEqual(q({ aplica: false, diasVencidos: 90 }).resumen, q({ aplica: false }).resumen);
+  assert.ok(q(P({ diasVencidos: 200 })).resumen.total > q(P({ diasVencidos: 100 })).resumen.total);
+  [-1, 1.5, 'x', 9999].forEach(d => assert.ok(/número entero/.test(q(P({ diasVencidos: d })).error), String(d)));
+});
 t('misma tasa sugerida que su calculadora', () => { let con = 0; rep9.forEach(f => { const e = JSON.parse(JSON.stringify(REF.estimarTasa({ linea: lin(f), fechaCorte: FC, rep9, rep1, rep11 }))), p = m.plain(m.run('calcPreparar(' + JSON.stringify({ linea: lin(f), reportes: recorte(f) }) + ')')); assert.ok(p.ok, p.error); assert.strictEqual(p.tasaSugerida ? p.tasaSugerida.tasa : null, e.ok ? e.tasa : null); if (e.ok) con++; }); console.log('   ' + con + ' con tasa estimada'); });
 t('subir reportes no toca nada de la plataforma', () => {
   const foto = () => JSON.stringify(['Cache_Rep1', 'Cache_Rep9', 'Config', 'Tasas', 'Bitacora_Envios'].map(k => m.sheets[k] && m.sheets[k].grid)); const a = foto(), f = rep9[3], x = JSON.stringify({ linea: lin(f), fechaPromesa: masDias(5), tasa: 0.36, reportes: recorte(f) });

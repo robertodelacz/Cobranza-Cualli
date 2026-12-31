@@ -2144,11 +2144,11 @@ const linNum = v => { const n = parseInt(String(v === null || v === undefined ? 
 const numT = v => { const n = typeof v === 'number' ? v : parseFloat(String(v === null || v === undefined ? '' : v).replace(/[$,\s%]/g, '')); return isNaN(n) ? 0 : n; };
 const aPct = t => Math.round(t * 1000000) / 10000;   // 0.36 → 36
 
-const REP_CALC = { rep9: ['Rep9', 'Saldos e intereses', 'Obligatorio'], rep1: ['Rep1', 'Próximos vencimientos', 'Opcional: sin él no se consideran cuotas que venzan antes de la fecha de pago'], rep11: ['Rep11', 'Antigüedad de saldos', 'Opcional: da los días vencidos para la pena'] };
+const REP_CALC = { rep9: ['Rep9', 'Saldos e intereses', 'Obligatorio'], rep1: ['Rep1', 'Próximos vencimientos', 'Opcional: sin él no se consideran cuotas que venzan antes de la fecha de pago'], rep11: ['Rep11', 'Antigüedad de saldos', 'Opcional: da los días vencidos para la pena. Si ya los sabes, escríbelos en el paso 4'] };
 
 /* Cada opción de reportes ("plataforma" o "archivos") guarda su propio trabajo: cliente, fecha, tasa, pena y resultado.
    El de la opción a la vista está en S.calc; el de la otra espera en S.calc.mesas. */
-const CALC_MESA = ['q', 'sel', 'prep', 'cargando', 'fecha', 'penaSi', 'penaPct', 'penaDias', 'inhabiles', 'cubierta', 'tasaTxt', 'res', 'ctx', 'ultimo', 'firma', 'ocupado', 'error', 'turno', 'tasaMano', 'penaMano', 'traer', 'rehacer'];
+const CALC_MESA = ['q', 'sel', 'prep', 'cargando', 'fecha', 'penaSi', 'penaPct', 'penaDias', 'diasVenc', 'corteDias', 'inhabiles', 'cubierta', 'tasaTxt', 'res', 'ctx', 'ultimo', 'firma', 'ocupado', 'error', 'turno', 'tasaMano', 'penaMano', 'traer', 'rehacer'];
 function calcNuevo(plat) {
   const p = plat || {}, hay = !!(p.lineas && p.lineas.length), A0 = S.calc && S.calc.arch, previo = A0 && (A0.rep9 || A0.rep1 || A0.rep11 || A0.leyendo) ? S.calc : null;   // lo subido aquí sobrevive a una recarga de datos
   S.calc = { plat: p, fuente: !hay ? 'archivos' : previo ? previo.fuente : 'plataforma', arch: previo ? A0 : { rep9: null, rep1: null, rep11: null, corte: hoyK(), malos: [], leyendo: false }, penaBase: p.penaPct || 1, formulas: true, mesas: {} };
@@ -2160,13 +2160,13 @@ function calcOlvidar() { const A = S.calc && S.calc.arch; if (A && (A.rep9 || A.
 function calcVaciar() { calcSinCliente(); Object.assign(S.calc, { fecha: '', inhabiles: '', ctx: null, firma: '' }); }
 /* Quita solo al cliente (cambió de línea o de reportes); la fecha de pago se queda. El turno nuevo descarta lo que venga en camino. */
 let calcTurno = 0;
-function calcSinCliente() { Object.assign(S.calc, { q: '', sel: null, prep: null, res: null, ultimo: null, cargando: false, ocupado: false, error: '', tasaTxt: '', tasaMano: false, penaSi: false, penaMano: false, penaPct: String(S.calc.penaBase), penaDias: 'habiles', cubierta: '', traer: null, rehacer: false, turno: ++calcTurno }); }
+function calcSinCliente() { Object.assign(S.calc, { q: '', sel: null, prep: null, res: null, ultimo: null, cargando: false, ocupado: false, error: '', tasaTxt: '', tasaMano: false, penaSi: false, penaMano: false, penaPct: String(S.calc.penaBase), penaDias: 'habiles', diasVenc: '', corteDias: '', cubierta: '', traer: null, rehacer: false, turno: ++calcTurno }); }
 /* Dónde escribir una respuesta del servidor: en la pantalla o en el trabajo guardado de la otra opción. null = ya no aplica. */
 function calcDestino(C, fuente, turno) { const T = C !== S.calc ? null : C.fuente === fuente ? C : C.mesas[fuente]; return T && T.turno === turno ? T : null; }
 /* Lo que la persona ya había decidido, para no pedírselo otra vez al releer la línea. */
 function calcLlevar() {
   const C = S.calc;
-  return { linea: C.sel.linea, cliente: C.sel.cliente, fecha: C.fecha, tasaTxt: C.tasaMano ? C.tasaTxt : null, pena: C.penaMano ? { penaSi: C.penaSi, penaPct: C.penaPct, penaDias: C.penaDias, inhabiles: C.inhabiles } : null };
+  return { linea: C.sel.linea, cliente: C.sel.cliente, fecha: C.fecha, tasaTxt: C.tasaMano ? C.tasaTxt : null, pena: C.penaMano ? { penaSi: C.penaSi, penaPct: C.penaPct, penaDias: C.penaDias, inhabiles: C.inhabiles, diasVenc: C.diasVenc, corteDias: C.corteDias } : null };
 }
 async function calcCambiarFuente(f) {
   const C = S.calc, b0 = $('[data-calc-fuente="' + f + '"]'), y0 = b0 ? b0.getBoundingClientRect().top : 0; if (C.fuente === f) return;
@@ -2337,6 +2337,15 @@ function calcClienteHTML() {
   }
   return '<div class="calc-busca"><span class="ic">' + icoI('buscar') + '</span><input class="buscar" id="calc-q" type="search" autocomplete="off" placeholder="Nombre, línea o ID del cliente" aria-label="Buscar cliente" value="' + esc(C.q) + '"></div><div class="calc-sug" id="calc-sug">' + (C.q ? calcSugHTML() : '') + '</div>' + cli + tasa;
 }
+/* De dónde salen los días vencidos y desde qué fecha cuentan, para comprobarlos antes de calcular. */
+function calcDiasNota() {
+  const C = S.calc, P = C.prep, R = P && P.rep11, v = String(C.diasVenc).trim(), n = Number(v);
+  if (!P) return 'Elige al cliente para ver los que trae el Rep11.';
+  const al = dma(P.corte9);
+  if (v !== '' && Number.isInteger(n) && n >= 0 && n <= 1500) return (n ? 'Vencida desde el <b>' + dma(sumaDiasK(P.corte9, -n)) + '</b>. ' : 'Sin días vencidos al ' + al + '. ') + (R.enRep11 ? (R.dias !== n ? 'El Rep11 dice ' + R.dias + '; se usa el tuyo.' : 'Igual que el Rep11.') : 'La pena usa el capital vigente de toda la línea.');
+  if (v !== '') return 'Escribe un número entero, de 0 a 1500.';
+  return R.enRep11 ? 'El Rep11 dice <b>' + pl(R.dias, 'día', 'días') + '</b>. Déjalo vacío para usarlo.' : (R.cargado ? 'La línea no viene en el Rep11.' : 'No hay Rep11.') + ' Si los sabes, escríbelos: días naturales, contados al ' + al + '.';
+}
 function calcPenaHTML() {
   const C = S.calc, P = C.prep, M = P && P.maestro; let nota = 'Solo aplica en créditos en cuenta corriente. Elige al cliente para revisarlo en el Maestro.', ojo = false;
   if (M && !M.ok) { nota = 'No pude revisar el Maestro (' + M.error + '). Si es cuenta corriente, márcala a mano.'; ojo = true; }
@@ -2348,6 +2357,7 @@ function calcPenaHTML() {
   }
   const campos = !C.penaSi ? '' : '<div class="calc-fila"><div class="campo"><label for="calc-pct">Pena mensual (%)</label><input id="calc-pct" type="number" step="0.01" min="0" inputmode="decimal" value="' + esc(C.penaPct) + '"><small>Sobre el capital vigente, entre 30 por día.</small></div>' +
     '<div class="campo"><label for="calc-dias">Días que cuenta</label><select id="calc-dias"><option value="habiles"' + (C.penaDias === 'habiles' ? ' selected' : '') + '>Hábiles (sin sábado ni domingo)</option><option value="naturales"' + (C.penaDias === 'naturales' ? ' selected' : '') + '>Naturales (igual que el Rep11)</option></select><small>En hábiles no se cuenta el día del pago.</small></div></div>' +
+    '<div class="campo"><label for="calc-dv">Días que ya lleva vencida <em>(opcional)</em></label><input id="calc-dv" type="number" step="1" min="0" max="1500" inputmode="numeric" placeholder="' + (P && P.rep11.enRep11 ? P.rep11.dias + ' (Rep11)' : 'Ej. 12') + '" value="' + esc(C.diasVenc) + '"><small id="calc-dv-nota">' + calcDiasNota() + '</small></div>' +
     (C.penaDias === 'habiles' ? '<div class="campo"><label for="calc-inh">Otros días inhábiles <em>(opcional)</em></label><input id="calc-inh" type="text" autocomplete="off" placeholder="dd/mm/aaaa, dd/mm/aaaa" value="' + esc(C.inhabiles) + '"><small>Los del calendario de la plataforma ya se descuentan solos.</small></div>' : '') +
     (P && P.comisionRep9 > 0 ? '<div class="campo"><label for="calc-cubierta">Hasta qué fecha cubre la comisión del Rep9</label><input id="calc-cubierta" type="date" value="' + esc(C.cubierta) + '"><small>El Rep9 ya trae ' + dinero(P.comisionRep9, P.moneda) + ' de comisión. Solo se cobran los días posteriores a esa fecha; si la dejas vacía, se cuenta desde la fecha de los reportes.</small></div>' : '');
   return '<div class="calc-seg" role="radiogroup" aria-label="Pena por pago tardío"><button role="radio" aria-checked="' + !C.penaSi + '" data-calc-pena="no">No lleva pena</button><button role="radio" aria-checked="' + C.penaSi + '" data-calc-pena="si">Sí lleva pena</button></div><p class="calc-sub' + (ojo ? ' ojo' : '') + '">' + esc(nota) + '</p>' + campos;
@@ -2445,14 +2455,14 @@ function calcSugHTML() {
 /* Lo que se escribió en los campos se guarda en S.calc antes de repintar, para no perderlo. */
 function calcLeerCampos() {
   const C = S.calc;
-  [['#calc-fecha', 'fecha'], ['#calc-cubierta', 'cubierta'], ['#calc-tasa', 'tasaTxt'], ['#calc-pct', 'penaPct'], ['#calc-dias', 'penaDias'], ['#calc-inh', 'inhabiles']].forEach(x => { const e = $(x[0]); if (e) C[x[1]] = e.value; });
+  [['#calc-fecha', 'fecha'], ['#calc-cubierta', 'cubierta'], ['#calc-tasa', 'tasaTxt'], ['#calc-pct', 'penaPct'], ['#calc-dias', 'penaDias'], ['#calc-dv', 'diasVenc'], ['#calc-inh', 'inhabiles']].forEach(x => { const e = $(x[0]); if (e) C[x[1]] = e.value; });
 }
 /* Lo que se manda a calcular, sin los renglones de los reportes. */
 function calcDatos() {
   const C = S.calc, P = C.prep, t = Number(C.tasaTxt) / 100, igual = x => x && Math.abs(aPct(x) - Number(C.tasaTxt)) < 1e-6;
   const deCat = P && igual(P.tasa), deEst = P && P.tasaSugerida && igual(P.tasaSugerida.tasa);
   return { linea: P ? P.linea : '', fechaPromesa: C.fecha, tasa: deCat ? P.tasa : t, tasaOrigen: deCat ? 'Catálogo de tasas' : deEst ? 'Estimada con Rep1 y Rep9' : 'Captura manual',
-    pena: C.penaSi ? { aplica: true, porcentaje: (Number(C.penaPct) || 0) / 100, comisionCubiertaHasta: C.cubierta || null, modoDias: C.penaDias, diasInhabiles: C.penaDias === 'habiles' ? C.inhabiles.split(/[,;\n]+/).map(x => x.trim()).filter(Boolean) : [] } : { aplica: false } };
+    pena: C.penaSi ? { aplica: true, porcentaje: (Number(C.penaPct) || 0) / 100, comisionCubiertaHasta: C.cubierta || null, modoDias: C.penaDias, diasVencidos: String(C.diasVenc).trim() === '' ? null : Number(C.diasVenc), diasInhabiles: C.penaDias === 'habiles' ? C.inhabiles.split(/[,;\n]+/).map(x => x.trim()).filter(Boolean) : [] } : { aplica: false } };
 }
 function calcMarcarViejo() { const C = S.calc, e = $('#calc-res'); if (e) e.classList.toggle('vieja', C.firma !== JSON.stringify(calcDatos())); }
 
@@ -2482,8 +2492,8 @@ function enlazarCalc(raiz) {
   clic('[data-calc-calcular]', () => { calcLeerCampos(); calcCalcular(); });
   clic('[data-calc-limpiar]', () => { calcVaciar(); pintarCalc(); const n = $('#calc-q'); if (n) n.focus(); });
   const dias = $('#calc-dias', raiz); if (dias) dias.addEventListener('change', () => { C.penaMano = true; calcLeerCampos(); pintarCalc(); });
-  $$('#calc-fecha, #calc-cubierta, #calc-tasa, #calc-pct, #calc-inh', raiz).forEach(i => {
-    i.addEventListener('input', () => { if (i.id === 'calc-tasa') C.tasaMano = !!i.value; else if (i.id === 'calc-pct' || i.id === 'calc-inh') C.penaMano = true; calcLeerCampos(); calcMarcarViejo(); });
+  $$('#calc-fecha, #calc-cubierta, #calc-tasa, #calc-pct, #calc-inh, #calc-dv', raiz).forEach(i => {
+    i.addEventListener('input', () => { if (i.id === 'calc-tasa') C.tasaMano = !!i.value; else if (i.id === 'calc-pct' || i.id === 'calc-inh' || i.id === 'calc-dv') C.penaMano = true; calcLeerCampos(); if (i.id === 'calc-dv') { C.corteDias = C.prep ? C.prep.corte9 : ''; $('#calc-dv-nota').innerHTML = calcDiasNota(); } calcMarcarViejo(); });
     i.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); calcLeerCampos(); calcCalcular(); } });
   });
   const vf = $('#calc-formulas', raiz); if (vf) vf.addEventListener('change', () => { C.formulas = vf.checked; $('#calc-res').classList.toggle('sin-formulas', !vf.checked); });
@@ -2509,6 +2519,8 @@ async function calcElegir(linea, llevar) {
     T.prep = p; if (!T.tasaMano) T.tasaTxt = p.tasa ? String(aPct(p.tasa)) : p.tasaSugerida ? String(aPct(p.tasaSugerida.tasa)) : '';
     const M = p.maestro; if (!T.penaMano && M && M.ok && M.encontrado && M.esCuentaCorriente && M.pena > 0) { T.penaSi = true; T.penaPct = String(aPct(M.pena)); }
   }
+  // Los días son a la fecha de los reportes: si los nuevos son de otro día, se recorren para que siga vencida desde la misma fecha.
+  if (T.prep && Number(T.diasVenc) > 0) { if (T.corteDias && T.corteDias !== T.prep.corte9) T.diasVenc = String(Math.max(0, Number(T.diasVenc) + Math.round((pk(T.prep.corte9) - pk(T.corteDias)) / 864e5))); T.corteDias = T.prep.corte9; }
   if (T === C) pintarCalc();
 }
 
@@ -2523,6 +2535,7 @@ async function calcCalcular() {
   const d = calcDatos();
   if (C.penaSi) {
     if (!(Number(C.penaPct) > 0 && Number(C.penaPct) <= 100)) return falta('Escribe el porcentaje mensual de la pena, por ejemplo 1.');
+    const dv = d.pena.diasVencidos; if (dv !== null && !(Number.isInteger(dv) && dv >= 0 && dv <= 1500)) return falta('Los días vencidos deben ser un número entero, de 0 a 1500.');
     const mala = (d.pena.diasInhabiles || []).find(x => { const m = x.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/); return !m || +m[1] > 31 || +m[2] > 12 || !+m[1] || !+m[2]; });
     if (mala) return falta('Revisa los días inhábiles: "' + mala + '" no es una fecha con el formato dd/mm/aaaa.');
   }

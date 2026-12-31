@@ -740,6 +740,19 @@ function calcDiasLinea_(R, linea) {
   const suyos = R.rep11.map(calcFilaNorm_).filter(f => CalcSaldo.lineaNum(f['proy. financiero']) === Number(linea));
   return { cargado: R.info11.cargado, fecha: R.info11.fecha, ajuste: R.info11.ajuste, enRep11: suyos.length > 0, dias: suyos.reduce((m, f) => Math.max(m, num_(f['dias vencido'])), 0) };
 }
+/**
+ * Días vencidos escritos a mano (naturales, a la fecha de los reportes), con la forma del Rep 11 para que el motor los use igual.
+ * Si el Rep 11 trae la línea, sustituyen a los de sus contratos vencidos (o a todos, si ninguno lo está); si no, cuentan para toda la línea.
+ */
+function calcDiasManuales_(rep11, linea, dias) {
+  const datos = f => { const n = calcFilaNorm_(f); return { suya: CalcSaldo.lineaNum(n['proy. financiero']) === Number(linea), dias: num_(n['dias vencido']) }; };
+  const suyas = rep11.map(datos).filter(x => x.suya), hayVencidos = suyas.some(x => x.dias > 0);
+  if (!suyas.length) return dias > 0 ? rep11.concat([{ 'Proy. Financiero': Number(linea), 'DIAS VENCIDO': dias }]) : rep11;
+  return rep11.map(f => {
+    const x = datos(f); if (!x.suya || (hayVencidos && !(x.dias > 0))) return f;
+    const o = {}; Object.keys(f).forEach(k => { o[k] = CalcSaldo.norm(k) === 'dias vencido' ? dias : f[k]; }); return o;
+  });
+}
 function calcFilaNorm_(f) { return CalcSaldo.normalizarFila(f); }
 
 /**
@@ -828,7 +841,7 @@ function calcInhabiles_(desde, hasta) {
 
 /**
  * payload: { linea, fechaPromesa (aaaa-mm-dd), tasa (opcional, 0.36 o 36), tasaOrigen (opcional),
- *            pena: { aplica, porcentaje (decimal), comisionCubiertaHasta, modoDias: 'habiles'|'naturales', diasInhabiles: [fechas] },
+ *            pena: { aplica, porcentaje (decimal), comisionCubiertaHasta, modoDias: 'habiles'|'naturales', diasInhabiles: [fechas], diasVencidos (a mano, opcional) },
  *            reportes (opcional): { fechaCorte, rep9, rep1, rep11, hayRep1, hayRep11, rep1Hasta } subidos en la Calculadora }
  */
 function calcSaldo_(p) {
@@ -842,7 +855,11 @@ function calcSaldo_(p) {
   const tasaOrigen = p.tasa > 0 ? (p.tasaOrigen || 'Captura manual') : 'Catálogo de tasas';
   const pn = p.pena || {}, modo = pn.modoDias === 'naturales' ? 'naturales' : 'habiles';
   const extra = (Array.isArray(pn.diasInhabiles) ? pn.diasInhabiles : []).slice(0, 200).map(String);
-  const dv = calcDiasLinea_(R, linea);
+  const mano = pn.aplica && pn.diasVencidos !== null && pn.diasVencidos !== undefined && pn.diasVencidos !== '' ? Number(pn.diasVencidos) : null;
+  if (mano !== null && !(mano >= 0 && mano <= 1500 && Math.floor(mano) === mano)) return { ok: false, error: 'Los días vencidos deben ser un número entero, de 0 a 1500.' };
+  const dvRep = calcDiasLinea_(R, linea);
+  if (mano !== null) R.rep11 = calcDiasManuales_(R.rep11, linea, mano);
+  const dv = mano === null ? dvRep : Object.assign({}, dvRep, { dias: mano, manual: true });
   // La tabla "si no paga a tiempo" llega a 30 días después del primer vencimiento, que puede ser posterior a la promesa.
   const tope = addDays_(R.corte, 1100), lejos = R.rep1Hasta && R.rep1Hasta > p.fechaPromesa ? (R.rep1Hasta < tope ? R.rep1Hasta : tope) : p.fechaPromesa;
   const inh = pn.aplica && modo === 'habiles' ? calcInhabiles_(addDays_(R.corte, -Math.min(dv.dias, 1500) - 1), addDays_(lejos, 40)).concat(extra) : [];
@@ -860,8 +877,14 @@ function calcSaldo_(p) {
   if (R.corte < hoyKey_()) av.push('El Rep9 es del ' + fechaDMA_(R.corte) + ': los pagos posteriores a ese corte no están reflejados.');
   if (!R.c1) av.push('No hay un Rep1 cargado: no se consideraron cuotas que venzan antes de la fecha promesa.');
   else if (R.rep1Hasta && R.rep1Hasta < p.fechaPromesa) av.push('El Rep1 cargado llega hasta el ' + fechaDMA_(R.rep1Hasta) + ': las cuotas posteriores a esa fecha no se consideraron.');
-  if (pn.aplica && dv.enRep11 && !R.subidos) av.push('Los días vencidos de la pena salen del Rep 11 del ' + fechaDMA_(dv.fecha) + (dv.ajuste ? ', ajustados ' + (dv.ajuste > 0 ? '+' : '') + dv.ajuste + ' día(s) al corte del Rep9' : '') + '.');
-  if (pn.aplica && !dv.cargado && res.conceptos.capitalVencido > 0) av.push('No hay un Rep 11 cargado: sin él no se conocen los días que ya lleva vencida la línea y la pena puede salir de menos.');
+  if (mano !== null) {
+    if (!dvRep.enRep11) res.advertencias = (res.advertencias || []).filter(x => !/^Rep11 no trae "CAP\. VIGENTE"|^Rep1 trae parcialidades que vencen antes de la promesa/.test(x));
+    av.push('Días vencidos escritos a mano: ' + mano + ' al ' + fechaDMA_(R.corte) + (mano > 0 ? ' (vencida desde el ' + fechaDMA_(addDays_(R.corte, -mano)) + ')' : '') + '.' +
+      (dvRep.enRep11 ? (dvRep.dias !== mano ? ' El Rep 11 dice ' + dvRep.dias + '.' : '') : mano > 0 ? ' Sin los contratos del Rep 11, la pena usa el capital vigente de toda la línea.' : ''));
+    (res.parametros = res.parametros || []).push(['Días vencidos', mano + ' naturales al ' + fechaDMA_(R.corte) + ', escritos a mano']);
+  }
+  if (mano === null && pn.aplica && dv.enRep11 && !R.subidos) av.push('Los días vencidos de la pena salen del Rep 11 del ' + fechaDMA_(dv.fecha) + (dv.ajuste ? ', ajustados ' + (dv.ajuste > 0 ? '+' : '') + dv.ajuste + ' día(s) al corte del Rep9' : '') + '.');
+  if (mano === null && pn.aplica && !dv.cargado && res.conceptos.capitalVencido > 0) av.push('No hay un Rep 11 cargado: sin él no se conocen los días que ya lleva vencida la línea y la pena puede salir de menos. Si los sabes, escríbelos en la pena.');
   res.avisosPlataforma = av;
   res.contexto = { corte9: R.corte, corte1: R.c1 ? R.c1.fechaKey : null, rep1Hasta: R.rep1Hasta, rep11: dv, tasaOrigen: tasaOrigen, subidos: R.subidos,
     moneda: String((R.rep9.map(calcFilaNorm_).find(f => CalcSaldo.lineaNum(f['linea de credito']) === Number(linea)) || {})['moneda'] || 'MXN').toUpperCase() };
