@@ -149,7 +149,7 @@ function notificarEquipo_(asunto, lineas, conMencion, subtitulo) {
   const mm = asunto.match(/^([^A-Za-zÁÉÍÓÚáéíóú¿¡\s]+)\s+(.*)$/), titulo = mm ? mm[1] + ' *' + mm[2] + '*' : '*' + asunto + '*';
   const res = { chat: null, correo: null };
   if (webhookChat_()) res.chat = chatEnviar_(titulo + (subtitulo ? ' (' + subtitulo + ')' : '') + '\n' + cuerpo.join('\n'), conMencion);
-  const to = cfgStr_('NOTIFICAR_A', '');
+  const to = parsearDestinatarios_(cfgStr_('NOTIFICAR_A', '')).join(',');   // uno o varios, separados por coma o punto y coma
   if (to) {
     try {
       const limpio = asunto.replace(/^[^A-Za-zÁÉÍÓÚáéíóú¿¡]+/, '');

@@ -4049,7 +4049,7 @@ const CONFIG_TABS = [
       ['HORA_SEGUIMIENTO', 'Hora del aviso de seguimiento', 'Hora (0 a 23). Por ejemplo 12 = 12:00 p. m. Si la cambias, reinstala los recordatorios.', 'num', 'c'],
       ['HORA_ESCALACION', 'Segundo aviso si siguen sin cargarse', 'Hora (0 a 23). Va después del recordatorio y antes del envío automático.', 'num', 'c'],
       ['HORA_VISPERA_DESCARGA', 'Aviso del día anterior ("mañana toca descargar")', 'Hora (0 a 23). Se manda el día hábil antes de que el Rep1 deje de cubrir los avisos.', 'num', 'c'],
-      ['NOTIFICAR_A', 'Correo del equipo que recibe los recordatorios', 'Los recordatorios llegan también a este correo, además del Chat.', 'txt', 'h'],
+      ['NOTIFICAR_A', 'Correos del equipo que reciben los recordatorios', 'Los recordatorios de reportes llegan también a estos correos, además del Chat. Puedes poner varios separados por coma.', 'txt', 'h'],
       ['CHAT_MENCION', 'A quién mencionar en el Chat', 'Escribe all para avisar a todo el espacio, o el ID de una persona (users/123…). Vacío = sin mencionar a nadie.', 'txt', 'h']] },
     { t: 'Seguimiento de cobranza', n: 'Cómo se vigila qué pasó con los clientes que ya recibieron su aviso.', p: [
       ['SEGUIMIENTO_DIAS', 'Días que se vigila un aviso', 'Cuántos días hacia atrás se revisan los avisos enviados cuya cuota ya venció, para confirmar si pagaron.', 'num', 'h'],
