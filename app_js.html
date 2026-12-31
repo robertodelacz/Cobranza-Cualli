@@ -1053,7 +1053,7 @@ function pasosTour() {
   const d = S.estado.tanda.dias, un = d.natural ? 'días antes del vencimiento' : 'días hábiles antes del pago';
   const todos = [
     { vista: 'hoy', sel: null, t: 'Te damos la bienvenida', p: 'Esta plataforma manda por correo dos avisos de pago a cada cliente: el primero ' + d.a1 + ' ' + un + ' y el segundo ' + d.a2 + (d.a2 === 1 ? ' día' : ' días') + ' antes. Después te ayuda a dar seguimiento a quien no paga. Te enseño para qué sirve cada sección.' },
-    { vista: 'hoy', sel: '#nav', t: 'El menú está arriba', p: 'Hoy (lo del día), Cobranza (seguimiento de quien no pagó), Clientes y consulta (cartera y datos) Calculadora y Administración (ajustes, accesos y reglas). Las partes de cada una aparecen en la franja amarilla.' },
+    { vista: 'hoy', sel: ['#nav', '#btn-menu'], t: MOVIL.matches ? 'Todo está en el botón Menú' : 'El menú está arriba', p: MOVIL.matches ? 'Tócalo para ver todas las secciones, en cualquier pantalla. A su lado se deslizan las partes de la sección abierta.' : 'Hoy (lo del día), Cobranza (seguimiento de quien no pagó), Clientes y consulta (cartera y datos) Calculadora y Administración (ajustes, accesos y reglas). Las partes de cada una aparecen en la franja amarilla.' },
     { vista: 'hoy', sel: '.pasos', t: 'Hoy: tu día en tres pasos', p: 'Cada día es igual: 1) cargas los reportes, 2) revisas lo que tenga observaciones y 3) envías. Inicio siempre te marca cuál paso sigue con la etiqueta "Ahora".' },
     { vista: 'hoy', sel: '#cobertura-root', t: 'Hasta dónde llegan tus avisos', p: 'La barra amarilla muestra los días en que ya puedes mandar avisos con el Rep1 que cargaste. Son días de envío, no de pago. Cuando se acerca el final, toca descargar uno nuevo. Toca cualquier día para ver qué se descarga y qué avisos salen.' },
     { vista: 'hoy', sel: '#mod-tabs', t: 'Pestañas de Hoy', p: 'Inicio: qué sigue hoy. Cargar reportes: aquí subes el Rep 1 y el Rep 9. Centro de avisos: revisas y envías los avisos. Historial de envíos: todo lo que ya salió, con hora y quién lo mandó; ahí mismo se descarga en Excel para auditoría.' },
@@ -4813,6 +4813,69 @@ function pintarConfig() {
     if (q('#inh-g')) q('#inh-g').addEventListener('click', async () => { const r = await api('guardarInhabil', q('#inh-f').value, q('#inh-d').value, q('#inh-e').value); if (!r.ok) toast(r.error, 'error'); else { toast('Calendario actualizado.'); await refrescarEstado(); cargarConfig(); } });
   }
 }
+
+/* ═══════════════════════ CELULAR: menú completo y tablas como tarjetas ═════════════ */
+// En pantallas angostas los módulos no caben en una fila: un botón "Menú" en la franja amarilla (siempre a la vista) los abre todos.
+const MOVIL = window.matchMedia('(max-width: 760px)');
+function menuMovil() {
+  const sec = $('.cab-sec'); if (!sec || $('#btn-menu')) return;
+  const b = document.createElement('button');
+  b.className = 'btn-menu'; b.id = 'btn-menu'; b.type = 'button'; b.setAttribute('aria-haspopup', 'dialog'); b.setAttribute('aria-expanded', 'false');
+  b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>Menú';
+  sec.insertBefore(b, sec.firstChild);
+  b.addEventListener('click', abrirMenuMovil);
+}
+function cerrarMenuMovil() {
+  const m = $('#menu-m'); if (!m) return;
+  m.remove(); document.documentElement.style.overflow = '';
+  const b = $('#btn-menu'); if (b) { b.setAttribute('aria-expanded', 'false'); b.focus({ preventScroll: true }); }
+}
+function abrirMenuMovil() {
+  if ($('#menu-m') || sinAcceso()) return;
+  // Los números son los mismos que ya calculó el menú de arriba.
+  const num = v => $$('#nav .cuenta, #mod-tabs .cuenta').filter(x => !x.classList.contains('oculto') && x.closest('[data-nav="' + v + '"]')).map(x => '<span class="' + esc(x.className) + '">' + esc(x.textContent) + '</span>').join('');
+  const numMod = id => { const x = $('#cm-' + id); return x && !x.classList.contains('oculto') ? '<span class="' + esc(x.className) + '">' + esc(x.textContent) + '</span>' : ''; };
+  const m = document.createElement('div');
+  m.className = 'menu-m'; m.id = 'menu-m'; m.setAttribute('role', 'dialog'); m.setAttribute('aria-modal', 'true'); m.setAttribute('aria-label', 'Menú');
+  m.innerHTML = '<div class="menu-m-cab"><b>Menú</b><button type="button" aria-label="Cerrar el menú">×</button></div><div class="menu-m-lista">' +
+    MODULOS.filter(x => vistasDe(x).length).map(x => { const vs = vistasDe(x), abierto = moduloDe(S.vista) === x;
+      return (vs.length > 1 ? '<h3>' + esc(x.n) + (abierto ? '' : ' ' + numMod(x.id)) + '</h3>' : '') + vs.map(v => '<button type="button" data-menu-v="' + v + '"' + (v === S.vista ? ' aria-current="page"' : '') + '><svg aria-hidden="true"><use href="#i-' + (TAB_IC[v] || x.ic) + '"/></svg><span>' + esc(TAB_TXT[v] || x.n) + '</span>' + (abierto ? num(v) : vs.length > 1 ? '' : numMod(x.id)) + '</button>').join(''); }).join('') + '</div>';
+  document.body.appendChild(m); document.documentElement.style.overflow = 'hidden';
+  $('#btn-menu').setAttribute('aria-expanded', 'true');
+  $('.menu-m-cab button', m).addEventListener('click', cerrarMenuMovil);
+  m.addEventListener('click', e => { const b = e.target.closest('[data-menu-v]'); if (!b) return; cerrarMenuMovil(); irA(b.dataset.menuV); });
+  m.addEventListener('keydown', e => {
+    if (e.key === 'Escape') { e.stopPropagation(); cerrarMenuMovil(); return; }
+    if (e.key !== 'Tab') return;
+    const f = $$('button', m), i = f.indexOf(document.activeElement);
+    if (e.shiftKey && i <= 0) { e.preventDefault(); f[f.length - 1].focus(); } else if (!e.shiftKey && i === f.length - 1) { e.preventDefault(); f[0].focus(); }
+  });
+  const act = $('[aria-current="page"]', m) || $('.menu-m-cab button', m); act.focus({ preventScroll: true }); act.scrollIntoView({ block: 'nearest' });
+}
+/* Cada celda lleva el nombre de su columna para que la tabla se lea como tarjeta. Las hojas de cálculo y las tablas de cifras se quedan como tabla. */
+function tablasMovil() {
+  if (!MOVIL.matches) return;
+  $$('.tabla:not(.hoja):not(.cd-tabla)').forEach(t => {
+    if (t.closest('.cr-venc, .correo, iframe') || $('#rep-cuerpo', t)) return;
+    const cab = t.tHead && !t.tHead.classList.contains('cab-mk') ? Array.from(t.tHead.rows[0] ? t.tHead.rows[0].cells : []).map(h => (h.classList.contains('col-tilde') ? '' : h.textContent.trim())) : [];
+    t.classList.add('tj');
+    Array.from(t.tBodies).forEach(b => Array.from(b.rows).forEach(r => {
+      if (r.dataset.tj) return; r.dataset.tj = '1';
+      let c = 0;
+      Array.from(r.cells).forEach(d => {
+        const n = d.colSpan > 1 ? '' : cab[c] || ''; c += d.colSpan;
+        const quien = !!$('.quien', d), acc = !!$('.btn, .celda-acc', d), txt = d.textContent.trim();
+        if (quien) d.classList.add('con-quien'); else if (acc) d.classList.add('con-acc'); else if (!txt && $('svg', d) && !$('input', d)) d.classList.add('solo-flecha');
+        if (n && !d.classList.contains('solo-flecha') && !d.classList.contains('col-tilde')) d.dataset.t = n;
+      });
+    }));
+  });
+}
+{ let pend = false;
+  const luego = () => { if (pend || !MOVIL.matches) return; pend = true; requestAnimationFrame(() => { pend = false; tablasMovil(); }); };
+  new MutationObserver(luego).observe(document.body, { childList: true, subtree: true });
+  MOVIL.addEventListener('change', () => { if (!MOVIL.matches) cerrarMenuMovil(); luego(); });
+  menuMovil(); luego(); }
 
 /* ═══════════════════════ ENCABEZADO: logo, cuenta y "Tu día" ═════════════ */
 // Al bajar solo queda la franja amarilla: el logo se encoge y se acomoda en ella.
