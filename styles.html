@@ -2370,4 +2370,20 @@ a.btn { text-decoration: none; }
   #v-directorio .tabla td.oculta-m { display: none; }
   #v-directorio .quien b { white-space: normal; }
 }
+
+/* ─── Probar el correo ─── */
+.pc-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 28px; align-items: start; }
+.pc-form, .pc-lado { display: grid; gap: 14px; min-width: 0; }
+.pc-form textarea { min-height: 0; }
+.pc-form h4 { margin: 8px 0 0; }
+.pc-form details > .campo { margin-top: 12px; }
+.pc-form summary { cursor: pointer; font-weight: 600; }
+.pc-form .campo small { color: var(--g500); font-size: 12.5px; }
+.pc-check { display: flex; align-items: center; gap: 10px; }
+.pc-color { display: flex; align-items: center; gap: 12px; }
+.pc-color input { width: 64px; height: 42px; padding: 4px; flex: none; }
+.pc-asunto { overflow-wrap: anywhere; }
+.pc-lado .marco-correo { width: 100%; height: 640px; margin: 0; }
+.pc-lado .btn.grande { justify-self: start; }
+@media (max-width: 1000px) { .pc-cols { grid-template-columns: minmax(0, 1fr); } }
 </style>

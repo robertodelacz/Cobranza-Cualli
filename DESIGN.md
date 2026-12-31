@@ -123,3 +123,6 @@ En computadora el logo va en un colgante blanco de base curva con filo amarillo 
 - **Pago pendiente**: tipo `POSVENC` en la Bitácora. No cuenta como primer ni segundo aviso, no se reenvía y nunca sale solo.
 - **Resultados**: usa los históricos de Rep1 y Rep9. No afirma que el aviso sea la causa del pago.
 - **Horarios**: al guardar una clave de `CLAVES_HORARIO` se reinstalan solos; `vigilanteEnvios` revisa cada día lo que salió.
+
+## Probar el correo
+Configuración › Correo. `PruebaCorreo.gs` arma el aviso con `construirCorreo_` y cambia textos, título, logo y color solo para esa prueba. Solo manda a correos del dominio de quien prueba, sin copias ni Bitácora.

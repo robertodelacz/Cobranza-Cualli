@@ -4401,6 +4401,68 @@ const AYUDA_CFG = {
   DIAS_TIPO_T_MENOS_1: 'Cuántos días antes del vencimiento sale el segundo aviso. Con 1, a quien vence el 17 se le avisa el 16.'
 };
 
+/* ═══════════════════════ PROBAR EL CORREO (Configuración › Correo) ═════════
+   Los cambios viven solo en esta pantalla (S.pc.p): no tocan los avisos reales. */
+function pruebaCorreoHTML() {
+  return '<div class="panel" id="pc-panel"><div class="panel-cab"><div><h3>Probar el correo</h3><p>Cambia textos, logo o color y mándate una prueba. No le llega a ningún cliente, no cuenta como aviso y los avisos reales no cambian.</p></div></div><div class="panel-cuerpo" id="pc"><div class="cargando"><span class="giro"></span>Preparando la prueba…</div></div></div>';
+}
+async function iniciarPruebaCorreo() {
+  const o = await api('opcionesPruebaCorreo'), c = $('#pc'); if (!c) return;
+  if (!o.ok) { c.innerHTML = '<p>' + esc(o.error) + '</p>'; return; }
+  if (!S.pc) S.pc = { p: { tipo: 'PREVENTIVO', conVencido: false, key: '', titulo: '', logo: '', color: '', textos: {} }, para: o.yo, r: null };
+  S.pc.o = o; if (S.pc.p.key && !o.avisos.some(a => a.key === S.pc.p.key)) S.pc.p.key = '';
+  await verPruebaCorreoUI(true);
+}
+async function verPruebaCorreoUI(completa) {
+  const s = S.pc, n = s.n = (s.n || 0) + 1, r = await api('verPruebaCorreo', s.p);
+  if (n !== s.n || !$('#pc')) return;                       // ya hay un cambio más nuevo, o se salió de la pantalla
+  if (r.ok) s.r = r;
+  if (completa || !$('#pc-vista')) pintarPruebaCorreo();
+  const e = $('#pc-err'); e.hidden = !!r.ok; e.textContent = r.ok ? '' : r.error;
+  if (r.ok) { $('#pc-asunto').textContent = r.asunto; $('#pc-vista').srcdoc = r.html; }
+}
+/* El molde guarda {1}, {2}… donde van la fecha, la línea o el nombre, para que el cambio sirva con cualquier cliente */
+const pcAMolde = (b, texto) => b.valores.reduce((t, v, i) => t.split('*' + v + '*').join('{' + (i + 1) + '}'), texto);
+function pintarPruebaCorreo() {
+  const caja = $('#pc'), s = S.pc, p = s.p, r = s.r; if (!caja) return;
+  if (!r) { caja.innerHTML = '<p class="error-ds" id="pc-err" role="alert" hidden></p><b id="pc-asunto"></b><iframe id="pc-vista" hidden></iframe>'; return; }
+  const corte = r.bloques.findIndex(b => /^Atentamente/.test(b.original)), ini = corte < 0 ? r.bloques.length : corte;
+  const area = (b, i) => '<div class="campo"><label for="pc-t' + i + '">' + esc(b.original.replace(/\*/g, '').split(/\s+/).slice(0, 4).join(' ')) + '…</label><textarea id="pc-t' + i + '" data-pc-txt="' + i + '" rows="' + Math.min(6, Math.max(1, Math.ceil(b.texto.length / 62))) + '" maxlength="2000">' + esc(b.texto) + '</textarea></div>';
+  const nombre = a => a.cliente + ' · ' + a.linea + ' · ' + dCorta(a.fechaPago), sel = s.o.avisos.find(a => a.key === p.key);
+  caja.innerHTML = '<div class="pc-cols"><div class="pc-form">' +
+    '<div class="form-grid"><div class="campo"><label for="pc-tipo">Qué aviso</label><select id="pc-tipo"><option value="PREVENTIVO">Primer aviso</option><option value="VISPERA"' + (p.tipo === 'VISPERA' ? ' selected' : '') + '>Segundo aviso</option></select></div>' +
+    '<div class="campo"><label for="pc-key">Con los datos de</label><input id="pc-key" list="pc-lista" value="' + esc(sel ? nombre(sel) : '') + '" placeholder="Cliente de ejemplo" autocomplete="off"><datalist id="pc-lista">' + s.o.avisos.map(a => '<option value="' + esc(nombre(a)) + '"></option>').join('') + '</datalist><small>Vacío usa datos inventados. Escribe para jalar un aviso cargado; al cliente no se le envía nada.</small></div></div>' +
+    (p.key ? '' : '<label class="pc-check"><input type="checkbox" class="tilde" id="pc-venc"' + (p.conVencido ? ' checked' : '') + '> Como si tuviera saldo vencido</label>') +
+    '<div class="form-grid"><div class="campo"><label for="pc-titulo">Título</label><input id="pc-titulo" maxlength="80" value="' + esc(p.titulo) + '" placeholder="' + esc(r.titulo) + '"></div><div class="campo"><label for="pc-color">Color de acento</label><div class="pc-color"><input type="color" id="pc-color" value="' + esc(p.color || s.o.colorBase) + '"><small>Cambia las líneas. La franja de curvas es una imagen y conserva su color.</small></div></div></div>' +
+    '<div class="campo"><label for="pc-logo">Enlace del logo</label><input id="pc-logo" maxlength="500" value="' + esc(p.logo) + '" placeholder="' + esc(s.o.logoBase) + '" spellcheck="false" autocomplete="off"></div>' +
+    '<h4>Textos</h4><p class="explica">Lo que va entre *asteriscos* sale en negritas.</p>' + r.bloques.slice(0, ini).map(area).join('') +
+    (ini < r.bloques.length ? '<details><summary>Firma y pie del correo</summary>' + r.bloques.slice(ini).map((b, i) => area(b, i + ini)).join('') + '</details>' : '') +
+    '<div class="acciones"><button class="btn chico" id="pc-reset">Volver al original</button><button class="btn chico" id="pc-copiar">Copiar mis cambios</button></div></div>' +
+    '<div class="pc-lado"><p class="pc-asunto">Asunto: <b id="pc-asunto">' + esc(r.asunto) + '</b></p><iframe class="marco-correo" id="pc-vista" sandbox title="Vista previa de la prueba"></iframe><p class="error-ds" id="pc-err" role="alert" hidden></p>' +
+    '<div class="campo"><label for="pc-para">Mandar la prueba a <em>(solo correos internos)</em></label><input id="pc-para" value="' + esc(s.para) + '" autocomplete="off" spellcheck="false"></div>' +
+    '<p class="explica">' + (s.o.asuntoNoreply ? 'Sale de noreply' + (s.o.responden ? ' y las respuestas van a ' + esc(s.o.responden.split(',').join(', ')) + '.' : '; nadie recibe respuestas.') : 'Sale de la cuenta que publicó la plataforma.') + '</p>' +
+    '<button class="btn principal grande" id="pc-enviar">' + icoI('enviar') + 'Enviar prueba</button></div></div>';
+  const q = id => $('#' + id, caja), al = (id, f, completa) => { const e = q(id); if (e) e.addEventListener('change', () => { if (f(e) !== false) verPruebaCorreoUI(completa); }); };
+  al('pc-tipo', e => { p.tipo = e.value; }, true); al('pc-venc', e => { p.conVencido = e.checked; }, true);
+  al('pc-key', e => {
+    const v = e.value.trim(), a = s.o.avisos.find(x => nombre(x) === v) || s.o.avisos.find(x => v && x.linea === v);
+    if (v && !a) { q('pc-err').hidden = false; q('pc-err').textContent = 'Elige un aviso de la lista, o deja el campo vacío para usar datos inventados.'; return false; }
+    p.key = a ? a.key : '';
+  }, true);
+  al('pc-titulo', e => { p.titulo = e.value.trim(); }); al('pc-logo', e => { p.logo = e.value.trim(); }); al('pc-color', e => { p.color = e.value.toUpperCase() === s.o.colorBase.toUpperCase() ? '' : e.value; });
+  $$('[data-pc-txt]', caja).forEach(t => t.addEventListener('change', () => { const b = r.bloques[+t.dataset.pcTxt], m = pcAMolde(b, t.value.trim()); if (m === b.molde) delete p.textos[b.molde]; else p.textos[b.molde] = m; verPruebaCorreoUI(); }));
+  q('pc-para').addEventListener('input', e => { s.para = e.target.value; });
+  q('pc-reset').addEventListener('click', () => { Object.assign(p, { titulo: '', logo: '', color: '', textos: {} }); verPruebaCorreoUI(true); });
+  q('pc-copiar').addEventListener('click', () => {
+    const l = [p.titulo && 'Título: ' + p.titulo, p.color && 'Color: ' + p.color, p.logo && 'Logo: ' + p.logo].filter(Boolean).concat(Object.keys(p.textos).map(k => 'Antes: ' + k + '\nAhora: ' + p.textos[k]));
+    if (!l.length) { toast('Todavía no has cambiado nada.'); return; } copiarTexto(l.join('\n\n'), 'Cambios copiados.');
+  });
+  q('pc-enviar').addEventListener('click', async () => {
+    const x = await accion(q('pc-enviar'), () => api('enviarPruebaCorreo', s.p, s.para), { cargando: 'Enviando…', listo: 'Enviado', espera: 400 }), e = $('#pc-err'); if (!e) return;
+    e.hidden = !!x.ok; if (!x.ok) { e.textContent = x.error; return; } toast('Prueba enviada a ' + x.para.join(', ') + '.');
+  });
+}
+
 async function cargarConfig() {
   const raiz = $('#v-config');
   raiz.innerHTML = '<div class="titulo-pag"><div><h2>Configuración</h2><p class="para">Cada cuántos días se descarga, a quién se copia, Chat, modo prueba y días inhábiles.</p></div></div><div class="cargando"><span class="giro"></span>Cargando…</div>';
@@ -4458,7 +4520,9 @@ function pintarConfig() {
     h += panel('Otros parámetros', 'Se editan igual que los demás; los que traen datos de cuenta aparecen bloqueados.', resto.length ? resto.map(p => '<div class="ajuste-param"><label>' + esc(p.clave) + nivel('t') + (p.descripcion ? '<small>' + esc(p.descripcion) + '</small>' : '') + '</label><div class="control"><input data-clave="' + esc(p.clave) + '" value="' + esc(p.valor) + '"' + (admin && !p.sensible ? '' : ' disabled') + '></div></div>').join('') : '<div class="vacio" style="padding:18px"><b>No hay otros parámetros</b></div>');
   }
   if (tecnicos.length) h += '<details class="plegable"><summary>' + ico('info') + '<h3>Ajustes técnicos</h3><span class="cuantos">' + tecnicos.length + '</span><span class="mas">No los muevas sin avisar ' + ico('abajo') + '</span></summary><div class="panel-cuerpo">' + tecnicos.map(fila).join('') + '</div></details>';
+  if (tab.id === 'correo' && admin) h += pruebaCorreoHTML();
   raiz.innerHTML = h;
+  if (tab.id === 'correo' && admin) { iniciarPruebaCorreo(); }
   $$('[data-cfgtab]', raiz).forEach(b => b.addEventListener('click', () => { S.cfgTab = b.dataset.cfgtab; pintarConfig(); window.scrollTo(0, 0); }));
   if (admin) {
     const q = id => $(id, raiz);
