@@ -178,14 +178,14 @@ function revisarRebotes(opts) {
       const fila = r.slice(0, BITACORA_COLS);
       fila[0] = ahora; fila[2] = 'REBOTE'; fila[7] = 'REBOTADO'; fila[8] = 'Rebote de ' + dir + ': ' + mot + ' · ' + r[18];
       fila[9] = 'sistema'; fila[17] = 'AUTO'; fila[18] = 'RB-' + r[3] + '-' + Utilities.formatDate(ahora, TZ, 'yyyyMMddHHmmss');
-      nuevas.push(fila); avisos.push('• Línea ' + r[3] + ' · ' + r[4] + ' → ' + dir + ' (' + mot + ')');
+      nuevas.push(fila); avisos.push('• *' + r[4] + '* · ' + dir + ' — Línea ' + r[3] + ' · ' + mot);
       nuevos.push({ linea: normLinea_(r[3]), cliente: String(r[4] || ''), correo: dir, motivo: mot });
       break;
     }
   });
   if (nuevas.length) {
     agregarBitacora_(nuevas);
-    chatEnviar_('⚠️ *Correos no entregados* (el cliente no recibió el aviso):\n' + avisos.join('\n') + '\nCorrige el correo en Datos faltantes › Correos no entregados y reenvía el aviso desde el Historial.', false);
+    chatEnviar_('⚠️ *Correos no entregados* (el cliente no recibió el aviso)\n' + avisos.join('\n') + '\n_Corrige el correo en Datos faltantes › Correos no entregados y reenvía el aviso desde el Historial._' + (urlApp_() ? '\nAbrir: ' + urlApp_() : ''), false);
   }
   return { ok: true, rebotes: nuevas.length, revisados: hilos.length, nuevos: nuevos };
 }

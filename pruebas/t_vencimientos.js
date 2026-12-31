@@ -42,13 +42,13 @@ t('el resumen lista a los clientes que pagan hoy y en los próximos días, con s
   assert.ok(r1.ok, r1.error); assert.ok(r1.clientes > 0);
   assert.ok(/\*Próximos vencimientos de pago\*/.test(r1.texto) && /· hoy/.test(r1.texto) && /Total del periodo/.test(r1.texto), r1.texto);
 });
-t('cada cliente lleva su ID cuando existe en el archivo', () => assert.ok(/• 801 · JORGE FRANCISCO ROJAS SEGURA — \$197,201\.05/.test(r1.texto), r1.texto.slice(0, 600)));
+t('cada cliente lleva su ID cuando existe en el archivo', () => assert.ok(/• \*JORGE FRANCISCO ROJAS SEGURA\* · \$197,201\.05 — 801 · Línea/.test(r1.texto), r1.texto.slice(0, 600)));
 t('el resumen no pasa del límite de Chat y separa pesos y dólares', () => { assert.ok(r1.texto.length <= 4000); assert.ok(/US\$/.test(r1.texto) || /MXN/.test(r1.texto)); });
 t('con un horizonte largo, recorta por día en vez de pasarse del límite', () => { const x = m.plain(m.run('textoResumenVencimientos_(14)')); assert.ok(x.ok && x.texto.length <= 4000); });
 t('publicar en Chat manda un solo mensaje con ese texto', () => {
   const n = m.fetches.length; const r = m.plain(m.run('resumenVencimientosChat_(true)'));
   assert.ok(r.ok && r.enviado); assert.strictEqual(m.fetches.length - n, 1);
-  assert.ok(/Próximos vencimientos de pago/.test(JSON.parse(m.fetches.slice(-1)[0].o.payload).text));
+  assert.ok(/Próximos vencimientos de pago/.test(((p => p.fallbackText || p.text)(JSON.parse(m.fetches.slice(-1)[0].o.payload)))));
 });
 t('sin webhook configurado, avisa en vez de fallar', () => {
   m.run("PropertiesService.getScriptProperties().deleteProperty('CHAT_WEBHOOK_URL')");
@@ -67,3 +67,4 @@ t('solo quien puede enviar publica el resumen desde la plataforma', () => {
   const r = v.plain(v.run('enviarResumenVencimientos()')); assert.strictEqual(r.ok, false);
 });
 console.log(ok + ' ok');
+if (process.env.DUMP_CARDS) { const fs_ = require('fs'); const out = (typeof m !== 'undefined' && m.fetches ? m.fetches : []).map(x => { try { return JSON.parse(x.o.payload); } catch (e) { return null; } }).filter(p => p && p.cardsV2); fs_.appendFileSync(process.env.DUMP_CARDS, out.map(p => JSON.stringify(p)).join('\n') + '\n'); }

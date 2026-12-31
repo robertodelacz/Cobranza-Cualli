@@ -71,6 +71,7 @@ const CONFIG_DEFAULTS = [
   ['FIRMA_NOMBRE', 'Karelia Monroy', 'Nombre que firma el correo.'],
   ['UMBRAL_AJUSTE_APROBACION', 50000, 'Ajustes de saldo por este monto o más requieren aprobación de otra persona (solo si hay APROBADORES).'],
   ['APROBADORES', '', 'Correos (separados por coma) que pueden aprobar ajustes grandes. Vacío = sin aprobación.'],
+  ['CHAT_TARJETAS', true, 'TRUE = los mensajes del Chat se publican como tarjetas ordenadas (título, secciones y botón). FALSE = texto plano.'],
   ['CHAT_MENCION', '', 'A quién mencionar en el Chat: all, o el ID de usuario (users/123...). Vacío = sin mención.'],
   ['ASUNTO_RFC2047', true, 'TRUE conserva la codificación manual del asunto que ya funcionaba en la v1.'],
   ['HORA_CONTACTO_DESDE', 7, 'Hora (0-23) a partir de la cual se pueden enviar avisos. Las disposiciones de CONDUSEF para cobranza fijan contacto entre las 7:00 y las 22:00 (hora del deudor). Solo puede acortarse (entre 7 y 21); no se puede abrir más. Fuera de la ventana la plataforma no envía.'],

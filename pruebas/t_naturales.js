@@ -194,13 +194,13 @@ t('motor: acción y fecha programada de cada cuota coinciden con la regla (19 fe
     w.ctx.__HOY__ = '2026-08-24';
     w.run("guardarWebhookChat('https://chat.googleapis.com/v1/spaces/AAA/messages?key=k&token=t'); cfg_().NOTIFICAR_A = 'mesa@cualli.mx'; cfg_().ENVIO_AUTOMATICO = true; cfg_().HORA_ENVIO_AUTOMATICO = 10;");
     const antes = w.fetches.length; w.run('escalarDescarga()');
-    const textos = w.fetches.slice(antes).map(f => JSON.parse(f.o.payload).text);
+    const textos = w.fetches.slice(antes).map(f => ((p => p.fallbackText || p.text)(JSON.parse(f.o.payload))));
     const p = textos.find(x => /Hoy saldrán avisos/.test(x));
     assert.ok(p, textos.join('\n--\n'));
     assert.ok(/10:00/.test(p) && /Rep9 del/.test(p) && /descarta/.test(p), p);
     w.run("cfg_().ENVIO_AUTOMATICO = false;");
     const n0 = w.fetches.length; w.run('escalarDescarga()');
-    assert.ok(!w.fetches.slice(n0).some(f => /Hoy saldrán avisos/.test(JSON.parse(f.o.payload).text)));
+    assert.ok(!w.fetches.slice(n0).some(f => /Hoy saldrán avisos/.test(((p => p.fallbackText || p.text)(JSON.parse(f.o.payload))))));
   });
   t('el envío manual con Rep9 viejo sale y deja anotado de qué fecha eran los saldos', () => {
     w.ctx.__HOY__ = '2026-08-24'; w.run("cfg_().MODO_PRUEBA = true;");
@@ -218,13 +218,13 @@ t('motor: acción y fecha programada de cada cuota coinciden con la regla (19 fe
   r.run(`guardarWebhookChat('https://chat.googleapis.com/v1/spaces/AAA/messages?key=k&token=t')`); r.run("cfg_().NOTIFICAR_A = 'mesa@cualli.mx'");
   r.run("var __CUBRE = null; maxFechaRep1_ = function () { return __CUBRE; };");
   const cubre = k => r.run(`__CUBRE = ${JSON.stringify(k)}`);
-  const ultimoChat = () => JSON.parse(r.fetches.slice(-1)[0].o.payload).text;
+  const ultimoChat = () => ((p => p.fallbackText || p.text)(JSON.parse(r.fetches.slice(-1)[0].o.payload)));
   const nuevos = f => { const n = r.fetches.length; f(); return r.fetches.length - n; };
   const corte = (c1, c9) => { r.sheets.Cache_Rep1.grid[1][1] = "'" + c1 + ' 09:00:00'; r.sheets.Cache_Rep9.grid[1][1] = "'" + c9 + ' 09:00:00'; };
   t('viernes 11: un Rep1 del jueves que solo llega al 16 sirve para hoy, pero no para el fin de semana → pide el Rep1 hoy con rango 12/12–18/12', () => {
     r.ctx.__HOY__ = '2026-12-11'; corte('2026-12-10', '2026-12-11'); cubre('2026-12-16');
     assert.strictEqual(nuevos(() => r.run('recordatorioDescarga()')), 1);
-    const p = ultimoChat(); assert.ok(p.includes('*Rep1*') && p.includes('12/12/2026') && p.includes('18/12/2026') && p.includes('dom 13-dic') && !p.includes('*Rep9*'), p);
+    const p = ultimoChat(); assert.ok(p.includes('Rep1 · vencimientos') && p.includes('12/12/2026') && p.includes('18/12/2026') && p.includes('dom 13-dic') && !p.includes('Rep9 · saldos'), p);
   });
   t('viernes 11: con el Rep1 que llega al 21 y el Rep9 de hoy no hay nada que recordar', () => {
     cubre('2026-12-21'); assert.strictEqual(nuevos(() => { r.run('recordatorioDescarga()'); r.run('escalarDescarga()'); }), 0);

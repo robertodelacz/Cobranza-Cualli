@@ -660,7 +660,7 @@ function textoSeguimientoChat_() {
   else if (!s.rep11.alDia) L.push('_El Rep 11 cargado es del ' + fechaChat_(s.rep11.fechaReporte) + '. Cárgalo con fecha de mañana para tener los días vencidos de hoy._');
   if (L.length && L[L.length - 1] === '') L.pop();
   const url = urlApp_();
-  const texto = ['*Seguimiento de cobranza* (' + fechaChat_(hoy) + ')', ''].concat(L).concat(url ? ['', 'Detalle: ' + url] : []).join('\n');
+  const texto = ['📌 *Seguimiento de cobranza* (' + fechaChat_(hoy) + ')', ''].concat(L).concat(url ? ['', 'Detalle: ' + url] : []).join('\n');
   return { ok: true, texto: texto.length > 3900 ? texto.slice(0, 3850).replace(/\n[^\n]*$/, '') + '\n… (recortado, ve el detalle en la plataforma)' : texto, resumen: s.resumen };
 }
 

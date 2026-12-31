@@ -9,7 +9,7 @@ const J = x => JSON.parse(JSON.stringify(x));
 const nuevo = o => { const m = build(Object.assign({ hoy: '2026-08-26', dias: '1,4', conteo: 'NATURALES' }, o || {})); m.run('inicializarV2()'); m.sheets.Bitacora_Envios.grid = m.sheets.Bitacora_Envios.grid.slice(0, 2); return m; };
 const cfg = (m, k, v) => { const f = m.sheets.Config.grid.find(x => x[0] === k); if (f) f[1] = v; else m.sheets.Config.grid.push([k, v, '']); m.run('invalidarConfig_()'); };
 const comoUsuario = (m, email) => { m.ctx.Session = { getActiveUser: () => ({ getEmail: () => email }), getEffectiveUser: () => ({ getEmail: () => 'robertodelacruz@cualli.mx' }) }; m.run('_usuario = null'); };
-const chats = m => m.fetches.map(f => JSON.parse(f.o.payload).text);
+const chats = m => m.fetches.map(f => ((p => p.fallbackText || p.text)(JSON.parse(f.o.payload))));
 // avisos ENVIADO en la bitácora de envíos: línea, vencimiento nominal, cliente
 const aviso = (m, linea, venc, cliente, tipo) => m.run(`agregarBitacora_([[new Date(), fechaDeKey_('${venc}'), '${tipo || 'T-5'}', '${linea}', '${cliente}', 'x@x.mx', 1000, 'ENVIADO', 'OK', 'u', '', '', 'MXN', 3, 0, 0, 0, 'MANUAL', 'AV-${linea}-${venc}', fechaDeKey_('${venc}')]])`);
 
@@ -260,3 +260,4 @@ t('inicializarV2 crea Seguimiento, Cache_Rep11 e Hist_Rep11 con sus encabezados'
 });
 t('con la instalación completa no faltan archivos (Seguimiento incluido)', () => assert.deepStrictEqual(J(m.run('archivosDesactualizados_()')), []));
 console.log(ok + ' ok');
+if (process.env.DUMP_CARDS) { const fs_ = require('fs'); const out = (typeof m !== 'undefined' && m.fetches ? m.fetches : []).map(x => { try { return JSON.parse(x.o.payload); } catch (e) { return null; } }).filter(p => p && p.cardsV2); fs_.appendFileSync(process.env.DUMP_CARDS, out.map(p => JSON.stringify(p)).join('\n') + '\n'); }

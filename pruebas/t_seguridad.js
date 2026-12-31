@@ -6,7 +6,7 @@ const listas = m => m.plain(m.run('calcularCola_()')).items.filter(i => i.estado
 const J = x => JSON.parse(JSON.stringify(x));
 const nuevo = (o) => { const m = build(Object.assign({ hoy: '2026-08-26' }, o || {})); setCfg(m, 'MODO_PRUEBA', false); return m; };
 const filasBit = m => m.sheets.Bitacora_Envios.grid.slice(2).filter(r => r && r[7]);
-const chats = m => m.fetches.map(f => JSON.parse(f.o.payload).text);
+const chats = m => m.fetches.map(f => ((p => p.fallbackText || p.text)(JSON.parse(f.o.payload))));
 
 // ── 1. La bitácora se anota correo por correo ──
 t('cada correo queda en la Bitácora antes de enviar el siguiente (si se corta, no se duplica)', () => {

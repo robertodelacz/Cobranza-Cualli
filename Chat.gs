@@ -22,20 +22,92 @@ function mencionChat_() {
   return '<' + (m.indexOf('users/') === 0 ? m : 'users/' + m) + '> ';
 }
 
-/** Publica un mensaje de texto. Devuelve { ok, codigo, error }. */
+/**
+ * Publica un mensaje en el Chat como tarjeta (más ordenada y legible que el texto plano).
+ * Todos los mensajes de la plataforma se escriben con la misma gramática sencilla y aquí se
+ * convierten en tarjeta (ver tarjetaDeTexto_). Si Chat rechaza la tarjeta, se manda como texto.
+ * Devuelve { ok, codigo, error }.
+ */
 function chatEnviar_(texto, conMencion) {
   const url = webhookChat_();
   if (!url) return { ok: false, error: 'No hay webhook de Chat configurado.' };
+  const post = payload => {
+    const resp = UrlFetchApp.fetch(url, { method: 'post', contentType: 'application/json; charset=UTF-8', muteHttpExceptions: true, payload: JSON.stringify(payload) });
+    return resp.getResponseCode();
+  };
   try {
-    const resp = UrlFetchApp.fetch(url, {
-      method: 'post', contentType: 'application/json; charset=UTF-8', muteHttpExceptions: true,
-      payload: JSON.stringify({ text: (conMencion ? mencionChat_() : '') + texto })
-    });
-    const code = resp.getResponseCode();
-    return code >= 200 && code < 300 ? { ok: true, codigo: code } : { ok: false, codigo: code, error: 'Chat respondió ' + code };
+    const plano = (conMencion ? mencionChat_() : '') + texto;
+    let code = 0;
+    if (cfgBool_('CHAT_TARJETAS', true)) {
+      const card = tarjetaDeTexto_(texto);
+      const payload = { fallbackText: plano, cardsV2: [{ cardId: 'cobranza', card: card }] };
+      const men = conMencion ? mencionChat_() : '';
+      if (men) payload.text = men + (card.header ? card.header.title : '');
+      code = post(payload);
+      if (code >= 200 && code < 300) return { ok: true, codigo: code };
+    }
+    code = post({ text: plano });                        // respaldo: texto plano
+    return code >= 200 && code < 300 ? { ok: true, codigo: code, sinTarjeta: true } : { ok: false, codigo: code, error: 'Chat respondió ' + code };
   } catch (e) {
     return { ok: false, error: String(e.message || e) };
   }
+}
+
+/** *negritas* y _cursivas_ del texto del Chat al HTML que aceptan las tarjetas (escapado primero). */
+function htmlChat_(s) {
+  return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/\*([^*\n]+)\*/g, '<b>$1</b>').replace(/(^|[\s(])_([^_\n]+)_(?=$|[\s).,:;])/g, '$1<i>$2</i>');
+}
+
+/**
+ * Convierte el texto de un mensaje en una tarjeta de Google Chat (cardsV2).
+ *  · 1.ª línea "*Título* (subtítulo)"           → encabezado de la tarjeta.
+ *  · "## Sección" o una línea sola "*Sección* (n)" → nueva sección con su título.
+ *  · "• texto — detalle"                         → renglón: el texto arriba y el detalle abajo, en gris.
+ *  · "_nota_"                                    → nota en gris.
+ *  · "Detalle: https://…" / "Cárgalos aquí: …"   → botón para abrir la plataforma.
+ *  · cualquier otra línea                        → párrafo.
+ */
+function tarjetaDeTexto_(texto) {
+  const lineas = String(texto || '').split('\n');
+  let primera = (lineas.shift() || '').trim();
+  const m = primera.match(/^(\S+\s+)?\*([^*]+)\*\s*(?:\((.+)\))?\s*:?\s*(.*)$/);
+  let titulo = primera.replace(/\*/g, ''), subtitulo = '';
+  if (m) { titulo = ((m[1] || '') + m[2]).trim(); subtitulo = [m[3] || '', m[4] || ''].filter(Boolean).join(' · '); }
+  const card = { header: { title: titulo.slice(0, 200) }, sections: [] };
+  if (subtitulo) card.header.subtitle = subtitulo.slice(0, 200);
+  let sec = { widgets: [] }, boton = '';
+  const cerrar = () => {
+    if (!sec.widgets.length) return;
+    if (sec.widgets.length > 7) { sec.collapsible = true; sec.uncollapsibleWidgetsCount = 6; }
+    card.sections.push(sec);
+  };
+  lineas.forEach(raw => {
+    const l = raw.trim();
+    if (!l) return;
+    const url = l.match(/^(Detalle|Cárgalos aquí|Abrir|Plataforma):\s*(https?:\/\/\S+)$/i);
+    if (url) { boton = url[2]; return; }
+    const h = l.match(/^##\s+(.+)$/) || l.match(/^\*([^*]+)\*(\s*\([^)]*\))?$/);
+    if (h) { cerrar(); sec = { header: htmlChat_((h[1] + (h[2] || '')).trim()), widgets: [] }; return; }
+    if (/^[•·-]\s+/.test(l)) {
+      const cuerpo = l.replace(/^[•·-]\s+/, ''), partes = cuerpo.split(' — ');
+      const w = { decoratedText: { text: htmlChat_(partes[0]), wrapText: true } };
+      if (partes.length > 1) w.decoratedText.bottomLabel = partes.slice(1).join(' — ').replace(/\*/g, '');
+      sec.widgets.push(w);
+      return;
+    }
+    if (/^_.+_$/.test(l)) { sec.widgets.push({ textParagraph: { text: '<font color="#6B7280"><i>' + htmlChat_(l.slice(1, -1)) + '</i></font>' } }); return; }
+    sec.widgets.push({ textParagraph: { text: htmlChat_(l) } });
+  });
+  cerrar();
+  if (boton) card.sections.push({ widgets: [{ buttonList: { buttons: [{ text: 'Abrir la plataforma', onClick: { openLink: { url: boton } } }] } }] });
+  if (!card.sections.length) card.sections.push({ widgets: [{ textParagraph: { text: htmlChat_(titulo) } }] });
+  return card;
+}
+
+/** "jueves 31 de diciembre" */
+function fechaChatLarga_(k) {
+  return nombreDia_(k) + ' ' + Number(k.slice(8, 10)) + ' de ' + ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'][Number(k.slice(5, 7)) - 1];
 }
 
 function fechaChat_(k) {
@@ -70,23 +142,48 @@ function lineasRango_(v, diaCorte) {
   ];
 }
 
-/** Manda el mismo texto por Chat y por correo (a NOTIFICAR_A). */
-function notificarEquipo_(asunto, lineas, conMencion) {
+/** Manda el mismo mensaje por Chat (como tarjeta) y por correo (a NOTIFICAR_A). subtitulo va junto al título. */
+function notificarEquipo_(asunto, lineas, conMencion, subtitulo) {
   const url = urlApp_();
   const cuerpo = lineas.concat(url ? ['Cárgalos aquí: ' + url] : []);
+  const mm = asunto.match(/^([^A-Za-zÁÉÍÓÚáéíóú¿¡\s]+)\s+(.*)$/), titulo = mm ? mm[1] + ' *' + mm[2] + '*' : '*' + asunto + '*';
   const res = { chat: null, correo: null };
-  if (webhookChat_()) res.chat = chatEnviar_('*' + asunto + '*\n' + cuerpo.join('\n'), conMencion);
+  if (webhookChat_()) res.chat = chatEnviar_(titulo + (subtitulo ? ' (' + subtitulo + ')' : '') + '\n' + cuerpo.join('\n'), conMencion);
   const to = cfgStr_('NOTIFICAR_A', '');
   if (to) {
     try {
+      const limpio = asunto.replace(/^[^A-Za-zÁÉÍÓÚáéíóú¿¡]+/, '');
       // se escapa primero y después se aplican negritas y enlaces: nada de lo que venga en el texto se interpreta como HTML
-      const html = '<div style="font-family:Arial,sans-serif;font-size:14px;line-height:1.5"><h3 style="margin:0 0 8px">' + escaparHtml_(asunto) + '</h3>' +
-        cuerpo.map(l => '<p style="margin:4px 0">' + escaparHtml_(l).replace(/\*([^*]+)\*/g, '<b>$1</b>').replace(/(https?:\/\/[^\s<>"']+)/g, '<a href="$1">$1</a>') + '</p>').join('') + '</div>';
-      MailApp.sendEmail(to, '[Cobranza] ' + asunto, asunto + '\n\n' + cuerpo.join('\n').replace(/\*/g, ''), { htmlBody: html, name: 'Cobranza Preventiva' });
+      const linea = l => /^##\s+/.test(l) ? '<h4 style="margin:14px 0 4px;color:#111">' + escaparHtml_(l.replace(/^##\s+/, '')) + '</h4>'
+        : '<p style="margin:4px 0' + (/^_.*_$/.test(l) ? ';color:#6B7280;font-style:italic' : '') + '">' + escaparHtml_(l.replace(/^_(.*)_$/, '$1')).replace(/\*([^*]+)\*/g, '<b>$1</b>').replace(/ — /g, ' · ').replace(/(https?:\/\/[^\s<>"']+)/g, '<a href="$1">$1</a>') + '</p>';
+      const html = '<div style="font-family:Arial,sans-serif;font-size:14px;line-height:1.5"><h3 style="margin:0 0 4px">' + escaparHtml_(limpio) + '</h3>' + (subtitulo ? '<p style="margin:0 0 10px;color:#6B7280">' + escaparHtml_(subtitulo) + '</p>' : '') +
+        cuerpo.map(linea).join('') + '</div>';
+      MailApp.sendEmail(to, '[Cobranza] ' + limpio, limpio + (subtitulo ? ' (' + subtitulo + ')' : '') + '\n\n' + cuerpo.map(l => l.replace(/^##\s+/, '').replace(/ — /g, ' · ')).join('\n').replace(/\*/g, ''), { htmlBody: html, name: 'Cobranza Preventiva' });
       res.correo = { ok: true };
     } catch (e) { res.correo = { ok: false, error: String(e.message || e) }; }
   }
   return res;
+}
+
+/** Sección del Rep1 para una descarga hecha el día k: el filtro exacto, qué envíos cubre y la siguiente descarga. */
+function seccionRep1Chat_(k, v) {
+  const out = ['## Rep1 · vencimientos',
+    '• Filtra *Fecha Vencimiento* del *' + fechaDMA_(v.nominalDesde) + '* al *' + fechaDMA_(v.nominalHasta) + '* — ' + fechaChat_(v.nominalDesde) + ' a ' + fechaChat_(v.nominalHasta) + ', producto 304, por línea de crédito'];
+  const fin = ultimoEnvioCiclo_(k, v.longitud), dows = diasDescarga_(), sig = dows ? siguienteDescarga_(k, dows) : null;
+  out.push('• Cubre los avisos ' + (fin === k ? 'del *' + fechaChat_(k) + '*' : 'del *' + fechaChat_(k) + '* al *' + fechaChat_(fin) + '*') + (sig ? ' — la siguiente descarga es el ' + fechaChatLarga_(sig) : ''));
+  const nota = notaInhabiles_(v); if (nota) out.push('_' + nota + '_');
+  return out;
+}
+
+/** Sección del Rep9: corte del día k. */
+function seccionRep9Chat_(k) {
+  return ['## Rep9 · saldos', '• Corte del *' + (k === hoyKey_() ? 'día de hoy' : fechaChat_(k)) + '* (' + fechaDMA_(k) + ') — todas las líneas, en pesos y en dólares'];
+}
+
+/** "Ya está cargado": quién y a qué hora, para que el equipo no lo vuelva a bajar. */
+function lineaCargadoChat_(nombre, c) {
+  const h = String(c && c.fechaHora || '').slice(11, 16), u = String(c && c.usuario || '').split('@')[0];
+  return '• ✅ ' + nombre + ' ya está cargado' + (h ? ' — a las ' + h + (u ? ' por ' + u : '') : '');
 }
 
 /**
@@ -145,16 +242,13 @@ function avisoVisperaDescarga() {
   const sig = siguienteHabil_(addDays_(hoy, 1));
   if (!rep1FaltaManana_(sig)) return;
   const v = ventanaDescarga_(sig);
-  const cuando = sig === addDays_(hoy, 1) ? 'Mañana' : 'El ' + nombreDia_(sig);
-  const dia = cuando === 'Mañana' ? 'mañana' : 'el ' + nombreDia_(sig);
-  const lineas = ['Descárgalos ' + dia + ' a primera hora (' + fechaChat_(sig) + '):'].concat(lineasRango_(v, sig));
+  const manana = sig === addDays_(hoy, 1);
+  const lineas = ['Descárgalo a primera hora, junto con el Rep9 de ese día.'].concat(seccionRep1Chat_(sig, v));
   const ult = ultimoEnvioCubierto_(maxFechaRep1_(spreadsheet_().getSheetByName(SHEETS.CACHE_REP1)), hoy);
-  if (ult && ult >= sig) lineas.push('• Lo que tienes cargado alcanza hasta el ' + fechaChat_(ult) + ', pero no cubre los envíos que siguen (fin de semana o inhábiles): sin Rep1 nuevo, esos días no sale ningún aviso.');
-  else lineas.push('• Lo que tienes cargado llega hasta ' + (ult && ult >= hoy ? 'el ' + fechaChat_(ult) : 'hoy') + ': si no cargas el Rep1 nuevo, ' + dia + ' no sale ningún aviso.');
-  lineas.push('• Los vencimientos de ese día ya no van en el filtro: sus avisos salieron con la descarga anterior.');
-  lineas.push.apply(lineas, lineasCobertura_(sig, v));
-  const nota = notaInhabiles_(v); if (nota) lineas.push('• ' + nota);
-  notificarEquipo_(cuando + ' toca descargar los reportes de cobranza', lineas, false);
+  lineas.push('## Lo que hay cargado');
+  if (ult && ult >= sig) lineas.push('• Alcanza hasta el *' + fechaChat_(ult) + '* — no cubre los envíos que siguen: sin el Rep1 nuevo, esos días no sale ningún aviso');
+  else lineas.push('• Llega hasta ' + (ult && ult >= hoy ? 'el *' + fechaChat_(ult) + '*' : '*hoy*') + ' — sin el Rep1 nuevo, ' + (manana ? 'mañana' : 'el ' + nombreDia_(sig)) + ' no sale ningún aviso');
+  notificarEquipo_('🗓️ ' + (manana ? 'Mañana' : 'El ' + nombreDia_(sig)) + ' toca descargar el Rep1', lineas, false, fechaChatLarga_(sig));
 }
 
 /** Mañana: qué hay que bajar hoy. */
@@ -164,19 +258,18 @@ function recordatorioDescarga() {
   if (s.semana) {
     const rep1 = s.faltan.indexOf('Rep1') >= 0, rep9 = s.faltan.indexOf('Rep9') >= 0;
     if (!rep1 && !rep9) return;
-    const v = t.ventana, lineas = [];
+    const v = t.ventana, dows = diasDescarga_();
+    let lineas = [];
+    if (rep9) lineas = lineas.concat(seccionRep9Chat_(t.hoy));
+    if (rep1) lineas = lineas.concat(seccionRep1Chat_(t.hoy, v));
+    else if (dows) { const sig = siguienteDescarga_(t.hoy, dows); if (sig) lineas.push('## Rep1 · vencimientos', '• Hoy no toca — lo cargado cubre los avisos; la siguiente descarga es el ' + fechaChatLarga_(sig)); }
+    if (!rep9 && s.c9 && s.c9.fechaKey === t.hoy) lineas.push('## Ya cargado', lineaCargadoChat_('El Rep9 de hoy', s.c9));
     let titulo;
-    if (rep1) {
-      lineas.push('• *Rep1*: filtra Fecha Vencimiento del *' + fechaDMA_(v.nominalDesde) + '* al *' + fechaDMA_(v.nominalHasta) + '* (' + fechaChat_(v.nominalDesde) + ' a ' + fechaChat_(v.nominalHasta) + ').');
-      lineas.push.apply(lineas, lineasCobertura_(t.hoy, v));
-      lineas.push('• Los vencimientos de hoy ya no van en el filtro: sus avisos salieron con la descarga anterior.');
-      const nota = notaInhabiles_(v); if (nota) lineas.push('• ' + nota);
-    }
-    if (rep9) lineas.push('• *Rep9*: con corte de hoy (' + fechaChat_(t.hoy) + '), todas las líneas, en pesos y en dólares.');
-    if (rep1 && rep9) titulo = t.inicioTanda ? 'Hoy toca descargar los reportes de cobranza' : 'Atraso: el Rep1 ya no cubre los avisos de hoy';
-    else if (rep1) titulo = t.inicioTanda ? 'Hoy toca descargar el Rep1' : 'Atraso: el Rep1 ya no cubre los avisos de hoy';
-    else titulo = 'Hoy baja el Rep9 con corte de hoy';
-    notificarEquipo_(titulo, lineas, true);
+    if (rep1 && !t.inicioTanda) titulo = '⚠️ Atraso: el Rep1 ya no cubre los avisos de hoy';
+    else if (rep1 && rep9) titulo = '📥 Hoy toca descargar el Rep1 y el Rep9';
+    else if (rep1) titulo = '📥 Hoy toca descargar el Rep1';
+    else titulo = '📥 Hoy toca descargar el Rep9';
+    notificarEquipo_(titulo, lineas, true, fechaChatLarga_(t.hoy));
     return;
   }
   if (t.inicioTanda) {
@@ -208,10 +301,10 @@ function advertirEnvioConSaldosViejos_(s) {
   if (!salen.length) return;
   const hora = Math.round(cfgNum_('HORA_ENVIO_AUTOMATICO', 10));
   const k9 = calc.frescura.rep9.corte && calc.frescura.rep9.corte.fechaKey;
-  const lineas = ['• A las *' + hora + ':00* saldrán *' + salen.length + '* avisos' + (!calc.frescura.rep9.ok && k9 ? ' con los saldos del Rep9 del *' + fechaChat_(k9) + '*' : '') + '.'];
-  if (!calc.frescura.rep9.ok) lineas.push('• Si algún cliente ya pagó o su saldo cambió, carga el Rep9 de hoy (se actualizan solos) o descarta ese aviso en el Centro de avisos.');
-  if (!calc.frescura.rep1.ok) lineas.push('• El Rep1 cargado ya no cubre todos los vencimientos de hoy: puede faltar algún aviso.');
-  notificarEquipo_('Hoy saldrán avisos con saldos que no son de hoy', lineas, true);
+  const lineas = ['• A las *' + hora + ':00* saldrán *' + salen.length + '* avisos' + (!calc.frescura.rep9.ok && k9 ? ' — con los saldos del Rep9 del ' + fechaChat_(k9) : '')];
+  if (!calc.frescura.rep9.ok) lineas.push('• Si algún cliente ya pagó o su saldo cambió — carga el Rep9 de hoy (los avisos se actualizan solos) o descarta ese aviso');
+  if (!calc.frescura.rep1.ok) lineas.push('• El Rep1 cargado ya no cubre todos los vencimientos de hoy — puede faltar algún aviso');
+  notificarEquipo_('⚠️ Hoy saldrán avisos con saldos que no son de hoy', lineas, true, fechaChatLarga_(hoyKey_()));
 }
 
 /** Segundo aviso: si ya pasó la hora límite y los reportes no están cargados. */
@@ -222,8 +315,9 @@ function escalarDescarga() {
   if (s.semana) {
     if (!s.faltan.length) return;
     const v = t.ventana;
-    const detalle = s.faltan.map(x => x === 'Rep1' ? 'Rep1 (vencimientos del ' + fechaDMA_(v.nominalDesde) + ' al ' + fechaDMA_(v.nominalHasta) + ')' : 'Rep9 con corte de hoy');
-    notificarEquipo_(permitirViejos_() ? 'Faltan reportes: los avisos de hoy saldrían con saldos viejos' : 'Faltan reportes: hoy no sale ningún aviso hasta cargarlos', detalle.map(x => '• ' + x), true);
+    const detalle = s.faltan.map(x => x === 'Rep1' ? '• *Rep1* — Fecha Vencimiento del ' + fechaDMA_(v.nominalDesde) + ' al ' + fechaDMA_(v.nominalHasta) : '• *Rep9* — corte de hoy (' + fechaDMA_(t.hoy) + ')');
+    const efecto = permitirViejos_() ? 'Mientras no se carguen, los avisos de hoy salen con saldos viejos.' : 'Mientras no se carguen, hoy no sale ningún aviso.';
+    notificarEquipo_('⏰ Siguen faltando reportes', ['## Falta cargar'].concat(detalle, ['_' + efecto + '_']), true, fechaChatLarga_(t.hoy));
     return;
   }
   if (s.faltan.length) {
@@ -238,8 +332,8 @@ function escalarDescarga() {
 
 /** Resumen posterior a un envío (lo llama la plataforma y el envío automático). */
 function chatResumenEnvio_(res, pendientesRevision, origen) {
-  const lineas = ['*Avisos de cobranza (' + (origen || 'manual') + ')*',
-    '• Enviados: *' + (res.enviados || 0) + '*' + (res.errores ? '  • Con error: *' + res.errores + '*' : '') + (res.omitidos ? '  • Omitidos: ' + res.omitidos : '')];
+  const lineas = ['✉️ *Avisos enviados* (' + (origen === 'automático' || origen === 'AUTO' ? 'envío automático' : 'envío ' + (origen || 'manual')) + ' · ' + fechaChat_(hoyKey_()) + ')',
+    '• Enviados: *' + (res.enviados || 0) + '*' + (res.errores ? ' · Con error: *' + res.errores + '*' : '') + (res.omitidos ? ' · Omitidos: ' + res.omitidos : '')];
   if (res.pendientes && res.pendientes.length) lineas.push('• Quedaron *' + res.pendientes.length + '* por enviar (tiempo o cuota diaria agotados).');
   if (res.conSaldosViejos) lineas.push('• Salieron con los saldos del Rep9 del *' + fechaChat_(res.conSaldosViejos) + '* (no era el de hoy).');
   if (pendientesRevision && pendientesRevision.length) lineas.push('• Esperan revisión o tienen bloqueo: *' + pendientesRevision.length + '*. Revísalas en la plataforma.');
@@ -262,18 +356,18 @@ function textoResumenVencimientos_(dias) {
   const MAX_POR_DIA = 12, fecha = k => { const d = diffDays_(hoy, k); return fechaChat_(k) + (d === 0 ? ' · hoy' : d === 1 ? ' · mañana' : ''); };
   const sumaPorMoneda = arr => { const m = {}; arr.forEach(i => { m[i.moneda] = (m[i.moneda] || 0) + i.desglose.total; }); return Object.keys(m).sort().map(k => formatearMoney_(m[k], k) + (k === 'MXN' ? ' MXN' : '')).join(' y '); };
   const f9 = c.frescura && c.frescura.rep9;
-  const lineas = ['*Próximos vencimientos de pago* (' + fechaChat_(hoy) + ' al ' + fechaChat_(hasta) + ')'];
+  const lineas = ['📅 *Próximos vencimientos de pago* (' + fechaChat_(hoy) + ' al ' + fechaChat_(hasta) + ')'];
   if (f9 && !f9.ok && f9.corte && f9.corte.fechaKey) lineas.push('_Saldos del Rep9 del ' + fechaChat_(f9.corte.fechaKey) + ', no de hoy._');
   Object.keys(porDia).sort().forEach(k => {
     const arr = porDia[k].slice().sort((a, b) => b.desglose.total - a.desglose.total);
-    lineas.push('', '*' + fecha(k) + '* — ' + arr.length + (arr.length === 1 ? ' cliente' : ' clientes') + ' · ' + sumaPorMoneda(arr));
+    lineas.push('', '## ' + fecha(k) + ' · ' + arr.length + (arr.length === 1 ? ' cliente' : ' clientes') + ' · ' + sumaPorMoneda(arr));
     arr.slice(0, MAX_POR_DIA).forEach(i => {
       const atraso = i.desglose.capVencido + i.desglose.intVencidos + i.desglose.moratoriosAcum + i.desglose.moratoriosProy;
-      lineas.push('• ' + (ids[i.linea] ? ids[i.linea] + ' · ' : '') + i.cliente + ' — ' + formatearMoney_(i.desglose.total, i.moneda) + (i.moneda === 'MXN' ? '' : ' ' + i.moneda) + (atraso > 0.005 ? ' (incluye atraso ' + formatearMoney_(atraso, i.moneda) + ')' : ''));
+      lineas.push('• *' + i.cliente + '* · ' + formatearMoney_(i.desglose.total, i.moneda) + (i.moneda === 'MXN' ? '' : ' ' + i.moneda) + ' — ' + (ids[i.linea] ? ids[i.linea] + ' · ' : '') + 'Línea ' + i.linea + (atraso > 0.005 ? ' · incluye atraso ' + formatearMoney_(atraso, i.moneda) : ''));
     });
     if (arr.length > MAX_POR_DIA) lineas.push('… y ' + (arr.length - MAX_POR_DIA) + ' más en la plataforma.');
   });
-  lineas.push('', '*Total del periodo:* ' + sumaPorMoneda(its));
+  lineas.push('', '## Total del periodo', '• *' + sumaPorMoneda(its) + '* — ' + its.length + (its.length === 1 ? ' cliente' : ' clientes'));
   const url = urlApp_(); if (url) lineas.push('Detalle: ' + url);
   let texto = lineas.join('\n');
   if (texto.length > 3900) texto = texto.slice(0, 3850).replace(/\n[^\n]*$/, '') + '\n… (resumen recortado, ve el detalle en la plataforma)';

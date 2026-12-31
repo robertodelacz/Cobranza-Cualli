@@ -97,14 +97,14 @@ t('recordatorio: rango de Rep1 exacto en el mensaje', () => {
   const orig = m.sheets.Cache_Rep1.grid[1][1];
   let n = m.fetches.length; m.run('recordatorioDescarga()'); assert.strictEqual(m.fetches.length, n, 'si ya se cargó todo hoy, no insiste');
   m.sheets.Cache_Rep1.grid[1][1] = "'2026-08-25 11:00:00";
-  m.run('recordatorioDescarga()'); const p = JSON.parse(m.fetches.slice(-1)[0].o.payload).text;
+  m.run('recordatorioDescarga()'); const p = ((p => p.fallbackText || p.text)(JSON.parse(m.fetches.slice(-1)[0].o.payload)));
   m.sheets.Cache_Rep1.grid[1][1] = orig;
   assert.ok(p.includes('27/08/2026') && p.includes('02/09/2026') && p.includes('<users/all>')); console.log('   ' + p.split('\n').join('\n    '));
 });
 t('escalación: callada si los reportes de hoy ya están; avisa si falta el Rep1', () => {
   let n = m.fetches.length; m.run('escalarDescarga()'); assert.strictEqual(m.fetches.length, n);
   m.sheets.Cache_Rep1.grid[1][1] = "'2026-08-25 11:00:00"; m.run('escalarDescarga()'); assert.strictEqual(m.fetches.length, n + 1);
-  assert.ok(JSON.parse(m.fetches.slice(-1)[0].o.payload).text.includes('Rep1'));
+  assert.ok(((p => p.fallbackText || p.text)(JSON.parse(m.fetches.slice(-1)[0].o.payload))).includes('Rep1'));
 });
 t('instalar triggers crea víspera, recordatorio, escalación, resumen de vencimientos, seguimiento de cobranza y respaldo semanal (y no envío automático si está apagado)', () => { const r = m.plain(m.run('instalarTriggers()')); assert.strictEqual(r.triggers.length, 6); assert.ok(r.triggers.some(x => x.startsWith('avisoVisperaDescarga'))); assert.ok(r.triggers.some(x => x.startsWith('respaldoSemanal'))); });
 t('fin de semana: no hay recordatorio', () => { const n = m.fetches.length; m.ctx.__HOY__ = '2026-08-29'; m.run('recordatorioDescarga()'); assert.strictEqual(m.fetches.length, n); });

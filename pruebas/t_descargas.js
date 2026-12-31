@@ -104,25 +104,25 @@ m.run(`guardarWebhookChat('https://chat.googleapis.com/v1/spaces/AAA/messages?ke
 m.run("cfg_().NOTIFICAR_A = 'mesa@cualli.mx'");
 m.run("var __CUBRE = null; maxFechaRep1_ = function () { return __CUBRE; };");
 const cubre = k => m.run(`__CUBRE = ${JSON.stringify(k)}`);
-const ultimoChat = () => JSON.parse(m.fetches.slice(-1)[0].o.payload).text;
+const ultimoChat = () => ((p => p.fallbackText || p.text)(JSON.parse(m.fetches.slice(-1)[0].o.payload)));
 const nuevos = f => { const n = m.fetches.length; f(); return m.fetches.length - n; };
 t('mañana con todo vencido (lunes 7): pide Rep1 con su rango y Rep9 de hoy', () => {
   dias('1,4'); hoy('2026-12-07'); corte('2026-12-04'); cubre(null);
   assert.strictEqual(nuevos(() => m.run('recordatorioDescarga()')), 1);
   const p = ultimoChat(); console.log('   ' + p.split('\n').join('\n    '));
-  assert.ok(p.includes('Hoy toca descargar los reportes') && p.includes('08/12/2026') && p.includes('16/12/2026') && p.includes('Rep9'));
+  assert.ok(p.includes('Hoy toca descargar el Rep1 y el Rep9') && p.includes('08/12/2026') && p.includes('16/12/2026') && p.includes('Rep9'));
   assert.ok(m.mails.slice(-1)[0].to === 'mesa@cualli.mx');
 });
 t('martes con Rep1 vigente: solo recuerda el Rep9 de hoy; si ya lo cargaste, calla', () => {
   hoy('2026-12-08'); cubre('2026-12-16'); m.sheets.Cache_Rep1.grid[1][1] = "'2026-12-07 09:00:00"; m.sheets.Cache_Rep9.grid[1][1] = "'2026-12-07 09:00:00";
   assert.strictEqual(nuevos(() => m.run('recordatorioDescarga()')), 1);
-  assert.ok(ultimoChat().includes('Hoy baja el Rep9') && !ultimoChat().includes('*Rep1*'));
+  assert.ok(ultimoChat().includes('Hoy toca descargar el Rep9') && !ultimoChat().includes('Filtra'));
   m.sheets.Cache_Rep9.grid[1][1] = "'2026-12-08 09:00:00";
   assert.strictEqual(nuevos(() => { m.run('recordatorioDescarga()'); m.run('escalarDescarga()'); }), 0);
 });
 t('escalación: Rep9 sin cargar a las 9 insiste, y dice que no sale ningún aviso', () => {
   m.sheets.Cache_Rep9.grid[1][1] = "'2026-12-07 09:00:00";
-  assert.strictEqual(nuevos(() => m.run('escalarDescarga()')), 1); assert.ok(ultimoChat().includes('Rep9 con corte de hoy') && !ultimoChat().includes('vencimientos del'));
+  assert.strictEqual(nuevos(() => m.run('escalarDescarga()')), 1); assert.ok(ultimoChat().includes('*Rep9* — corte de hoy') && !ultimoChat().includes('Fecha Vencimiento del'));
 });
 t('víspera: miércoles 9 avisa que el jueves el Rep1 ya no cubre; trae rango, fin de semana y por qué', () => {
   hoy('2026-12-09'); cubre('2026-12-16'); const nm = m.mails.length;
@@ -155,7 +155,7 @@ t('miércoles 16 (lunes y jueves) con el Rep1 sin cargar: el filtro es el de la 
 });
 t('Rep1 cargado de todo el mes: el jueves 10 solo falta el Rep9 (no insiste con el Rep1)', () => {
   hoy('2026-12-10'); cubre('2026-12-31'); m.sheets.Cache_Rep9.grid[1][1] = "'2026-12-09 09:00:00";
-  assert.strictEqual(nuevos(() => m.run('recordatorioDescarga()')), 1); assert.ok(ultimoChat().includes('Hoy baja el Rep9') && !ultimoChat().includes('*Rep1*'));
+  assert.strictEqual(nuevos(() => m.run('recordatorioDescarga()')), 1); assert.ok(ultimoChat().includes('Hoy toca descargar el Rep9') && !ultimoChat().includes('Filtra'));
 });
 t('fin de semana y feriado: no hay recordatorios', () => {
   hoy('2026-12-12'); cubre(null); assert.strictEqual(nuevos(() => { m.run('recordatorioDescarga()'); m.run('escalarDescarga()'); m.run('avisoVisperaDescarga()'); }), 0);
@@ -170,3 +170,4 @@ t('configuración: DIAS_DESCARGA valida y se guarda desde la pantalla', () => {
   assert.ok(J(m.run("setConfig('DIAS_DESCARGA', '')")).ok);
 });
 console.log('\n' + ok + ' pruebas OK');
+if (process.env.DUMP_CARDS) { const fs_ = require('fs'); const out = (typeof m !== 'undefined' && m.fetches ? m.fetches : []).map(x => { try { return JSON.parse(x.o.payload); } catch (e) { return null; } }).filter(p => p && p.cardsV2); fs_.appendFileSync(process.env.DUMP_CARDS, out.map(p => JSON.stringify(p)).join('\n') + '\n'); }

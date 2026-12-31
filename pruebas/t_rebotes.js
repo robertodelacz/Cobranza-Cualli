@@ -56,3 +56,4 @@ t('el trigger diario respeta REVISAR_REBOTES apagado', () => {
   assert.ok(call(m, 'revisarRebotes', { triggerUid: 'x' }).omitido);
 });
 console.log(ok + ' pruebas ok');
+if (process.env.DUMP_CARDS) { const fs_ = require('fs'); const out = (typeof m !== 'undefined' && m.fetches ? m.fetches : []).map(x => { try { return JSON.parse(x.o.payload); } catch (e) { return null; } }).filter(p => p && p.cardsV2); fs_.appendFileSync(process.env.DUMP_CARDS, out.map(p => JSON.stringify(p)).join('\n') + '\n'); }
