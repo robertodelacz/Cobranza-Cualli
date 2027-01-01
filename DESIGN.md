@@ -128,3 +128,7 @@ En computadora el logo va en un colgante blanco de base curva con filo amarillo 
 Con noreply Google ignora `replyTo` (probado 31-dic-2026): el aviso trae un botón `mailto:` a REPLY_TO.
 
 Configuración › Correo. `PruebaCorreo.gs` arma el aviso con `construirCorreo_` y cambia textos, título, logo y color solo para esa prueba. Solo manda a correos del dominio de quien prueba, sin copias ni Bitácora.
+
+## Grises y fondos (31-dic-2026)
+
+Grises neutros derivados del gris del logotipo (#525352), sin tinte azul ni cálido. Nada de fondos rosados ni durazno: el rojo va solo en texto, filo o pastilla sólida. La franja del menú combina amarillo con gris institucional (`.cab-info`). Prueba: `pruebas/ui_apariencia.js`.

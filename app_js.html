@@ -4928,6 +4928,14 @@ document.addEventListener('click', e => { const y = $('#cab-yo'); if (y && y.ope
 function pintarLadoDia() {
   const box = $('#lado-dia'); if (!box) return;
   if (!S.estado || !S.estado.inicializado || sinAcceso() || !vistaVisible('hoy')) { box.hidden = true; return; }
+  // Con los reportes ya cargados, los avisos tardan unos segundos en calcularse: mientras, no se dice que falte algo.
+  const c = S.estado.cortes || {}, cargando = !S.cola && !!(c.rep1 && c.rep1.cargado && c.rep9 && c.rep9.cargado);
+  box.classList.toggle('cargando-dia', cargando);
+  if (cargando) {
+    box.hidden = false; box.classList.remove('listo'); box.setAttribute('role', 'status'); box.removeAttribute('tabindex'); box.setAttribute('aria-label', 'Revisando tu día');
+    box.innerHTML = '<div class="anillo"><svg viewBox="0 0 44 44"><circle class="fondo" cx="22" cy="22" r="18"/><circle class="avance" cx="22" cy="22" r="18" stroke-dasharray="28 86"/></svg></div><div class="tx"><b>Tu día</b><span>Revisando…</span></div>';
+    return;
+  }
   const P = pasosHoy(), hechos = P.p.filter(x => x.est === 'hecho' || x.est === 'vacio').length, total = P.p.length;
   const todo = hechos === total, act = P.p.find(x => x.est === 'activo' || x.est === 'aviso');
   const circ = 2 * Math.PI * 18, largo = (hechos / total) * circ;
