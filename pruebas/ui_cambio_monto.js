@@ -43,7 +43,7 @@ const check = (n, ok, x) => { console.log((ok ? 'ok   - ' : 'FALLA - ') + n + (x
   const fl = async k => (await page.textContent('#v-avisos .av-grupo tr[data-key="' + k + '"]')).replace(/\s+/g, ' ');
   check('Más adelante: el renglón marca cuánto bajó y el primer aviso', /Bajó \$179,639\.73/.test(await fl(A.key)) && /Primer aviso: \$/.test(await fl(A.key)));
   check('Más adelante: nada se sale del ancho', await page.evaluate(() => [...document.querySelectorAll('.cm-marca, .cm-antes')].every(e => e.getBoundingClientRect().right <= innerWidth + 1)));
-  if (OUT) await (await page.$('#v-avisos .av-grupo')).screenshot({ path: OUT + '/luego-' + ANCHO + '.png' });
+  if (OUT) await page.screenshot({ path: OUT + '/luego-' + ANCHO + '.png', clip: undefined, style: '.barra-envio, .barra-sel, [class*=barra-env] { visibility: hidden }', fullPage: true });
   await page.click('#v-avisos .cambio-monto [data-cm-ok="' + A.key + '"]'); await page.waitForFunction(() => /Un segundo aviso cambió/.test((document.querySelector('#v-avisos .cambio-monto') || {}).textContent || ''), null, { timeout: 8000 }).catch(() => {});
   check('"Confirmar importe" lo quita de la alerta', /Un segundo aviso cambió/.test(await txt('#v-avisos .cambio-monto')) && !(await txt('#v-avisos .cambio-monto')).includes('Línea ' + A.linea));
   check('... y queda confirmado en el servidor', m.plain(m.run('calcularCola_()')).items.find(i => i.key === A.key).cambioMonto.confirmado === true);
