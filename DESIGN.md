@@ -133,4 +133,9 @@ Configuración › Correo. `PruebaCorreo.gs` arma el aviso con `construirCorreo_
 
 Fondo general BLANCO: junto al amarillo, Roberto percibe rosado cualquier gris claro (probado azulado, cálido y neutro); los paneles se separan con borde gris y sombra. Grises neutros derivados del gris del logotipo (#525352), sin tinte azul ni cálido. Nada de fondos rosados ni durazno: el rojo va solo en texto, filo o pastilla sólida. La franja del menú combina amarillo con gris institucional (`.cab-info`). Prueba: `pruebas/ui_apariencia.js`.
 
-Tarjetas con tono (pedido de Roberto): fondo blanco, cuerpo de tarjeta crema `--tarjeta`, encabezado de panel en gris institucional con filo amarillo. Los campos para escribir siguen blancos.
+### Dirección institucional (31-dic-2026, vigente; manda sobre lo anterior de este documento)
+Papel blanco, estructura en gris institucional `--inst #525352` y amarillo solo como señal (sección activa, acción principal, clasificación elegida, una cifra por pantalla). Roberto rechazó las tarjetas crema por poco profesionales: no usar rellenos crema ni grises claros en superficies grandes.
+- La pestaña activa, el título de página y la portada de Inicio forman un solo bloque gris de orilla a orilla, con los arcos del logo en línea fina.
+- Encabezados de panel, de grupo y de tabla en gris con texto blanco; dentro de un panel, la tabla lleva encabezado blanco con regla gris.
+- Botón secundario blanco con borde gris (gris lleno al apuntarlo); etiquetas blancas con contorno; rojo solo para lo vencido o faltante y verde para lo hecho y Excel.
+- Esquinas de 3 a 6 px, sin degradados ni brillos. Todo vive en styles.html, entre `TARJETAS-TONO` y `FIN-TONO`.
