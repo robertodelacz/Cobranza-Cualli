@@ -2517,6 +2517,25 @@ a.btn { text-decoration: none; }
 .cab-dia.cargando-dia .avance { stroke: var(--inst) !important; }
 @media (prefers-reduced-motion: reduce) { .cab-dia.cargando-dia .anillo svg { animation: none; } }
 
+/* TARJETAS-TONO: fondo blanco y tarjetas con tono. Cuerpo crema, encabezado en gris institucional; los campos y listas para escribir siguen blancos. */
+:root { --tarjeta: #FFF7E0; --tarjeta-borde: #E6D7A6; --tarjeta-linea: #EFE3BE; }
+.panel, .carga-card, .kpi, .plegable, .tabla-wrap, .av-grupo, .sg-rg, .av-tab, .paso, .dia-lado, .ge-caja, .cb-dia-detalle { background-color: var(--tarjeta); border-color: var(--tarjeta-borde); }
+.panel .tabla-wrap, .av-grupo .tabla-wrap, .plegable .panel, .panel .panel { background-color: transparent; }
+.av-grupo summary, .av-grupo[open] > summary { background: linear-gradient(90deg, #FFE08A, #FFF0C2 70%); }
+.pasos .paso:not(.activo), .pasos .paso:not(.activo):hover { background: var(--tarjeta); border-color: var(--tarjeta-borde); }
+.px-cab, .avance-datos, .cfg-leyenda, .vinc-barra, .fila-datos:not(.elegida):not(.hecha), .vc-item.sg-item, .sg-tab { background-color: var(--tarjeta); border-color: var(--tarjeta-borde); }
+.sg-bloque .sg-enc + .sg-item { background: var(--tarjeta); }
+.vc-item.elegida > .vc-fila { background: #FFE9AE; }
+.sg-lista .sg-enc, .sg-bloque .sg-enc { background: #FBEBBB; border-color: var(--tarjeta-borde); }
+.chip.suave, .chip.amarillo { border-color: #E2B93B; }
+.tabla th { background: #FBEBBB; color: var(--g700); }
+.tabla td, .tabla th, .px-dia, .cm-fila, .dl-paso { border-color: var(--tarjeta-linea); }
+.tabla tbody tr.clic:hover td { background: #FFEDB5; }
+.banner.alerta-gest { background: #fff; }
+.panel > .panel-cab { background: var(--inst); border-bottom: 3px solid var(--amarillo); color: #fff; }
+.panel > .panel-cab h3, .panel > .panel-cab p, .panel > .panel-cab .cuantos { color: #fff; }
+.panel > .panel-cab p { color: #ECEDEC; }
+/* FIN-TONO */
 /* ═══ CELULAR (hasta 760 px) ═════════════════════════════════════════════════
    Todo lo de aquí va dentro de la consulta de ancho: en computadora no cambia nada. */
 .btn-menu, .menu-m { display: none; }

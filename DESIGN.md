@@ -132,3 +132,5 @@ Configuración › Correo. `PruebaCorreo.gs` arma el aviso con `construirCorreo_
 ## Grises y fondos (31-dic-2026)
 
 Fondo general BLANCO: junto al amarillo, Roberto percibe rosado cualquier gris claro (probado azulado, cálido y neutro); los paneles se separan con borde gris y sombra. Grises neutros derivados del gris del logotipo (#525352), sin tinte azul ni cálido. Nada de fondos rosados ni durazno: el rojo va solo en texto, filo o pastilla sólida. La franja del menú combina amarillo con gris institucional (`.cab-info`). Prueba: `pruebas/ui_apariencia.js`.
+
+Tarjetas con tono (pedido de Roberto): fondo blanco, cuerpo de tarjeta crema `--tarjeta`, encabezado de panel en gris institucional con filo amarillo. Los campos para escribir siguen blancos.
