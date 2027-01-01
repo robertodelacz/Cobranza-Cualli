@@ -39,9 +39,18 @@ const check = (n, ok, x) => { console.log((ok ? 'ok   - ' : 'FALLA - ') + n + (x
   await page.evaluate(k => confirmarEnvio([k]), B.key); await page.waitForTimeout(400);
   const conf = await page.evaluate(() => document.body.innerText.replace(/\s+/g, ' ')); check('Al enviar: la confirmación lo dice', /cambió desde el primer aviso: de \$/.test(conf), conf.slice(-500));
   await page.evaluate(() => cerrarModal()); await page.waitForTimeout(300);
+  await page.evaluate(() => { cerrarModal(); S.avTab = 'luego'; pintarAvisos(); document.querySelectorAll('#v-avisos details').forEach(d => d.open = true); }); await page.waitForTimeout(300);
+  const fl = async k => (await page.textContent('#v-avisos .av-grupo tr[data-key="' + k + '"]')).replace(/\s+/g, ' ');
+  check('Más adelante: el renglón marca cuánto bajó y el primer aviso', /Bajó \$179,639\.73/.test(await fl(A.key)) && /Primer aviso: \$/.test(await fl(A.key)));
+  check('Más adelante: nada se sale del ancho', await page.evaluate(() => [...document.querySelectorAll('.cm-marca, .cm-antes')].every(e => e.getBoundingClientRect().right <= innerWidth + 1)));
+  if (OUT) await (await page.$('#v-avisos .av-grupo')).screenshot({ path: OUT + '/luego-' + ANCHO + '.png' });
   await page.click('#v-avisos .cambio-monto [data-cm-ok="' + A.key + '"]'); await page.waitForFunction(() => /Un segundo aviso cambió/.test((document.querySelector('#v-avisos .cambio-monto') || {}).textContent || ''), null, { timeout: 8000 }).catch(() => {});
   check('"Confirmar importe" lo quita de la alerta', /Un segundo aviso cambió/.test(await txt('#v-avisos .cambio-monto')) && !(await txt('#v-avisos .cambio-monto')).includes('Línea ' + A.linea));
   check('... y queda confirmado en el servidor', m.plain(m.run('calcularCola_()')).items.find(i => i.key === A.key).cambioMonto.confirmado === true);
+  m.run('confirmarImporteAviso(' + JSON.stringify(B.key) + ',' + B.total + ')'); await page.evaluate(async () => { S.avTab = 'listos'; await cargarCola(true); document.querySelectorAll('#v-avisos details').forEach(d => d.open = true); }); await page.waitForTimeout(300);
+  check('Salen hoy: ya confirmado, el renglón lo sigue diciendo', /Bajó \$5,000\.00, confirmado/.test(await fl(B.key)));
+  if (OUT) await (await page.$('#v-avisos tr[data-key="' + B.key + '"]')).screenshot({ path: OUT + '/hoy-' + ANCHO + '.png' });
+  m.run("PropertiesService.getScriptProperties().deleteProperty('IMPORTES_CONFIRMADOS')"); await page.evaluate(() => cargarCola(true)); await page.waitForSelector('#v-avisos .cambio-monto');
   await page.click('#v-avisos .cambio-monto [data-descartar="' + B.key + '"]'); await page.waitForTimeout(400);
   check('"No enviar" abre el descarte de ese aviso', /motivo/i.test(await page.evaluate(() => document.body.innerText)));
   check('sin errores en la página', !errs.length, errs.join(' | '));

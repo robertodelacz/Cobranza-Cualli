@@ -693,6 +693,11 @@ function porqueCambio(i) {
   if (c.enOtraCuota) p.push('El saldo vencido ahora va en otra cuota de la misma línea que vence antes');
   return p.length ? p.join('. ') + '.' : 'El aviso anterior no guardó su desglose; abre el cálculo para compararlo.';
 }
+/* Marca en el renglón del aviso: cuánto subió o bajó contra lo último que se le avisó al cliente. */
+function marcaCambio(i) {
+  const c = i.cambioMonto; if (!c) return '';
+  return '<small class="cm-marca' + (c.confirmado ? ' ok' : '') + '">' + ico(c.confirmado ? 'ok' : 'warn') + '<span>' + (c.diferencia < 0 ? 'Bajó ' : 'Subió ') + dinero(Math.abs(c.diferencia), i.moneda) + (c.confirmado ? ', confirmado' : '') + '</span></small><small class="cm-antes">' + (i.reenvios ? 'Aviso anterior: ' : 'Primer aviso: ') + dinero(c.antes, i.moneda) + '</small>';
+}
 function cambiosMontoHTML() {
   const l = cambiosMonto(); if (!l.length) return '';
   const manana = new Date(+pk(S.cola.hoy) + 864e5).toISOString().slice(0, 10);
@@ -1596,7 +1601,7 @@ function pintarAvisos() {
   const vacio = (t, d) => '<div class="panel"><div class="vacio"><b>' + t + '</b>' + d + '</div></div>';
   const ctxAv = 'av-' + tab, marcable = tab === 'atendidos' ? can('seguimiento') : puedeEnviar;
   const tdMk = i => marcable ? '<td class="col-tilde">' + casilla(ctxAv, i.key, i.cliente) + '</td>' : '';
-  const filaSimple = (i, col2, extra) => '<tr class="clic" data-key="' + esc(i.key) + '">' + tdMk(i) + '<td>' + quienHTML(i) + '</td><td><div class="cuando">' + col2 + '</div></td><td class="der monto num">' + dinero(i.total, i.moneda) + '</td><td class="der">' + (extra || '') + FLECHA + '</td></tr>';
+  const filaSimple = (i, col2, extra) => '<tr class="clic" data-key="' + esc(i.key) + '">' + tdMk(i) + '<td>' + quienHTML(i) + '</td><td><div class="cuando">' + col2 + '</div></td><td class="der monto num">' + dinero(i.total, i.moneda) + marcaCambio(i) + '</td><td class="der">' + (extra || '') + FLECHA + '</td></tr>';
 
   if (tab === 'listos') {
     if (!listos.length) h += vacio('Hoy no sale ningún aviso', g.listos.length ? 'Prueba con otro nombre o número de línea.' : (cuenta.atencion ? 'Revisa los que necesitan atención.' : 'Cuando haya cuotas por avisar aparecerán aquí.'));
@@ -1615,7 +1620,7 @@ function pintarAvisos() {
           '<span class="av-n">' + pl(its.length, 'aviso', 'avisos') + '</span><span class="av-monto num">' + esc(montosTxt(its)) + '</span></summary>' +
           '<div class="tabla-wrap"><table class="tabla"><tbody>' + its.map(i =>
             '<tr class="clic" data-key="' + esc(i.key) + '"><td class="col-tilde"><input type="checkbox" class="tilde" data-sel ' + (S.excl.has(i.key) ? '' : 'checked') + (puedeEnviar ? '' : ' disabled') + ' aria-label="Incluir ' + esc(i.cliente) + ' en el envío"></td><td>' + quienHTML(i) + '</td>' +
-            '<td class="oculta-m">' + chipAviso(i) + '<small class="av-nota">' + esc(notaAviso(i)) + '</small></td><td class="der monto num">' + dinero(i.total, i.moneda) + '</td><td class="der">' + (puedeEnviar ? '<button class="btn texto chico" data-descartar="' + esc(i.key) + '">No enviar</button>' : '') + FLECHA + '</td></tr>').join('') + '</tbody></table></div></details>';
+            '<td class="oculta-m">' + chipAviso(i) + '<small class="av-nota">' + esc(notaAviso(i)) + '</small></td><td class="der monto num">' + dinero(i.total, i.moneda) + marcaCambio(i) + '</td><td class="der">' + (puedeEnviar ? '<button class="btn texto chico" data-descartar="' + esc(i.key) + '">No enviar</button>' : '') + FLECHA + '</td></tr>').join('') + '</tbody></table></div></details>';
       });
     }
   }
