@@ -2662,6 +2662,30 @@ a.btn { text-decoration: none; }
 .seccion .titulo-pag .btn:not(.principal):not(.texto) > svg, .seccion .titulo-pag .btn:not(.principal):not(.texto) > svg use { color: inherit; stroke: currentColor; }
 @media (max-width: 760px) { .contenido .seccion > .tabla-wrap .tabla.tj > thead > tr > th { background: none; color: var(--g700); } }
 .seccion .titulo-pag .btn[data-importar] > svg { filter: brightness(0) invert(1); } .seccion .titulo-pag .btn[data-importar]:hover > svg { filter: none; }
+/* ── Botones con presencia: siempre color sólido. Amarillo = principal; gris institucional = secundario; verde = hecho/Excel; ladrillo = descartar.
+   Sobre una superficie gris el secundario se vuelve amarillo (panel) o blanco (encabezado). ── */
+.btn, .cal-barra .nav-mes { --b: var(--inst); --bt: #fff; --bh: #333433; --bs: rgba(38, 39, 38, .55); }
+.btn:not(.principal):has(> svg use[href="#i-descarga"]), .btn[data-catalogo], .btn[data-plantilla], .btn[data-importar] { --b: #17794A; --bh: #0F5C37; --bs: rgba(15, 92, 55, .6); }
+.btn[data-descartar]:not(.principal), .btn[data-descartar-uno], .btn[data-descartar-grupo], .btn[data-descartar-sel], .btn[data-liquidar], .btn.peligro { --b: var(--ladrillo); --bh: #8C1A13; --bs: rgba(140, 26, 19, .55); }
+.btn.texto:not([data-descartar]):not([data-descartar-grupo]) { --b: #FFD773; --bt: var(--g900); --bh: var(--amarillo); --bs: rgba(150, 105, 0, .45); }
+.panel > .panel-cab .btn:not(.principal) { --b: var(--amarillo); --bt: var(--g900); --bh: #FFCB45; --bs: rgba(0, 0, 0, .6); }
+.seccion .titulo-pag .btn:not(.principal):not(.texto), .hero2 .btn:not(.principal):not(.texto), .barra-envio .btn:not(.principal):not([data-descartar]):not([data-descartar-grupo]):not([data-descartar-sel]) { --b: #fff; --bt: var(--g900); --bh: #FFE08A; --bs: rgba(0, 0, 0, .6); }
+.contenido .btn.btn:not(.principal):not(:disabled), :is(#modal-root, #lateral-root, #tour-root, #pop-root, .velo) .btn.btn:not(.principal):not(:disabled), .contenido .cal-barra .nav-mes, .seccion .titulo-pag .btn.btn:not(.principal):has(> svg use) {
+  background: var(--b); border: 1px solid var(--b); color: var(--bt); font-weight: 700; text-decoration: none; box-shadow: 0 1px 2px var(--bs), 0 5px 10px -5px var(--bs);
+}
+.contenido .btn.btn:not(.principal):hover:not(:disabled), :is(#modal-root, #lateral-root, #tour-root, #pop-root, .velo) .btn.btn:not(.principal):hover:not(:disabled), .contenido .cal-barra .nav-mes:hover, .seccion .titulo-pag .btn.btn:not(.principal):has(> svg use):hover:not(:disabled) {
+  background: var(--bh); border-color: var(--bh); color: var(--bt); transform: translateY(-1px); box-shadow: 0 2px 4px var(--bs), 0 9px 16px -7px var(--bs);
+}
+.contenido .btn.btn:not(.principal):active:not(:disabled), :is(#modal-root, #lateral-root, #tour-root, #pop-root, .velo) .btn.btn:not(.principal):active:not(:disabled) { transform: none; box-shadow: none; }
+.btn.btn.texto { padding: 0 14px; min-height: 36px; }
+.seccion .titulo-pag .btn.btn[data-importar] > svg { filter: none; color: var(--bt); stroke: var(--bt); }
+.btn.principal, .hero2 .btn.principal { box-shadow: 0 1px 2px rgba(38, 39, 38, .4), 0 6px 12px -5px rgba(38, 39, 38, .55); }
+.btn.principal:hover:not(:disabled), .hero2 .btn.principal:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 2px 4px rgba(38, 39, 38, .4), 0 10px 18px -7px rgba(38, 39, 38, .6); }
+.calc-rap { background: #FFD773; border-color: #FFD773; font-weight: 600; } .calc-rap:hover { background: var(--amarillo); border-color: var(--amarillo); color: var(--g900); }
+.calc-rap:active, .calc-rap.activa { background: var(--inst); border-color: var(--inst); color: #fff; } .calc-rap.activa * { color: #fff; }
+.seccion .titulo-pag .btn.btn:not(.principal):not(.texto):has(> svg use[href="#i-descarga"]), .seccion .titulo-pag .btn.btn[data-importar]:not(.principal):not(.texto) { --b: #1B8752; --bt: #fff; --bh: #0F5C37; }
+.seccion .titulo-pag .btn.btn[data-importar] > svg { filter: brightness(0) invert(1); }
+.copiar { background: #FFD773; border-color: #FFD773; color: var(--g900); font-weight: 600; } .copiar:hover { background: var(--amarillo); border-color: var(--amarillo); color: var(--g900); }
 /* FIN-TONO */
 /* ═══ CELULAR (hasta 760 px) ═════════════════════════════════════════════════
    Todo lo de aquí va dentro de la consulta de ancho: en computadora no cambia nada. */

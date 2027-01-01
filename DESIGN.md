@@ -137,5 +137,5 @@ Fondo general BLANCO: junto al amarillo, Roberto percibe rosado cualquier gris c
 Papel blanco, estructura en gris institucional `--inst #525352` y amarillo solo como señal (sección activa, acción principal, clasificación elegida, una cifra por pantalla). Roberto rechazó las tarjetas crema por poco profesionales: no usar rellenos crema ni grises claros en superficies grandes.
 - La pestaña activa, el título de página y la portada de Inicio forman un solo bloque gris de orilla a orilla, con los arcos del logo en línea fina.
 - Encabezados de panel, de grupo y de tabla en gris con texto blanco; dentro de un panel, la tabla lleva encabezado blanco con regla gris.
-- Botón secundario blanco con borde gris (gris lleno al apuntarlo); etiquetas blancas con contorno; rojo solo para lo vencido o faltante y verde para lo hecho y Excel.
+- Botones SIEMPRE con color sólido (Roberto rechazó los de contorno por minimalistas): amarillo = principal; gris = secundario; amarillo claro `#FFD773` = acción ligera (`.btn.texto`); verde = Excel; ladrillo = descartar. Sobre encabezado de panel gris el secundario es amarillo. Etiquetas blancas con contorno; rojo también para lo vencido o faltante y verde para lo hecho.
 - Esquinas de 3 a 6 px, sin degradados ni brillos. Todo vive en styles.html, entre `TARJETAS-TONO` y `FIN-TONO`.
