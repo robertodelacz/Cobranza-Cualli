@@ -2483,7 +2483,10 @@ a.btn { text-decoration: none; }
 
 /* ── Amarillo con el gris institucional del logotipo (#525352). Grises neutros, sin tinte, y sin fondos rosados ni durazno ── */
 :root {
-  --inst: #525352; --inst-osc: #3F403F; --fondo: #E4E5E4;
+  --inst: #525352; --inst-osc: #3F403F;
+  /* Fondo blanco a propósito: junto a tanto amarillo, cualquier gris claro se percibe rosado. Los paneles se separan con borde gris y sombra. */
+  --fondo: #FFFFFF; --borde: #CBCCCB;
+  --sh-1: 0 1px 2px rgba(50, 51, 50, .10), 0 6px 16px -8px rgba(50, 51, 50, .22);
   --naranja-suave: #FFE49A; --naranja-tinta: #5C4000;
 }
 @media (min-width: 1041px) {
@@ -2507,6 +2510,8 @@ a.btn { text-decoration: none; }
 .paso.pend .p-num, .paso.pend .p-badge { background: var(--g200); color: var(--g700); }
 .kpi.k-naranja .k-ic { background: var(--inst); color: var(--amarillo); }
 .kpi.k-rojo .k-ic { background: var(--g200); }
+.banner.alerta-gest { border-top-color: var(--borde); border-right-color: var(--borde); border-bottom-color: var(--borde); }
+.av-tab { border-color: var(--borde); }
 /* "Tu día" mientras llegan los datos */
 .cab-dia.cargando-dia .anillo svg { animation: gira-act 1s linear infinite; }
 .cab-dia.cargando-dia .avance { stroke: var(--inst) !important; }
